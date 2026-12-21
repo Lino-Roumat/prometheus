@@ -1,0 +1,55 @@
+/* The frame around every page, the list of chats and the start page. */
+.app { height: 100%; display: flex; }
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar { height: 48px; flex: none; display: flex; border-bottom: 1px solid var(--line); }
+.topbar-title { flex: 1; min-width: 0; padding: 0 24px; line-height: 47px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.window-buttons { display: flex; border-left: 1px solid var(--line); }
+.window-buttons .icon-button { width: 46px; height: 47px; border-radius: 0; }
+.window-buttons .icon-button:last-child:hover { background: #c42b1c; color: #fff; }
+
+.side { width: 17rem; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.brand { height: 48px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); font: 500 1.125rem var(--head); letter-spacing: -.01em; }
+.brand svg { pointer-events: none; }
+.new-chat { height: 3rem; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--pri); color: var(--prit); font-weight: 500; }
+.new-chat:hover { opacity: .88; }
+.side-links { flex: none; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.side-links.bottom { padding: 4px 0; border: 0; border-top: 1px solid var(--line); }
+.side-links button { width: 100%; min-height: 2.5rem; padding: 0 16px; display: flex; align-items: center; gap: 12px; }
+.side-links button svg { color: var(--mu); }
+.side-links button:hover, .side-links [aria-current] { background: var(--act); }
+.side-links [aria-current] { font-weight: 500; }
+
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 12px; }
+.chat-list h2 { padding: 16px 16px 6px; font: 400 .8125rem 'Inter Variable', sans-serif; letter-spacing: 0; color: var(--mu); }
+.chat-list > p { padding: 16px; }
+.chat-row { position: relative; display: flex; }
+.chat-row:hover, .chat-row:focus-within, .chat-row[data-current='true'] { background: var(--act); }
+.chat-link { flex: 1; min-width: 0; min-height: 2.25rem; padding: 0 16px; display: flex; align-items: center; gap: 8px; }
+.chat-link span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-row[data-current='true'] .chat-link { font-weight: 500; }
+.chat-row .popover { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); opacity: 0; }
+.chat-row .popover .icon-button { width: 1.875rem; height: 1.875rem; background: var(--act); }
+.chat-row:hover .popover, .chat-row .popover:focus-within, .chat-row .popover:has([aria-expanded='true']) { opacity: 1; }
+.chat-row:hover .chat-link, .chat-row:focus-within .chat-link { padding-right: 40px; }
+.menu.chat-menu { width: 10rem; right: 0; top: calc(100% + 2px); bottom: auto; }
+.busy { width: 7px; height: 7px; flex: none; background: var(--local); animation: blink 1.2s step-end infinite; }
+@keyframes blink { 50% { opacity: .25 } }
+.rename { width: calc(100% - 16px); height: 2.25rem; margin: 0 8px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 6px; background: var(--card); }
+
+.home { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 24px; padding: 24px; overflow-y: auto; }
+.home h1 { margin-bottom: 16px; font-size: 3.75rem; line-height: 1.12; letter-spacing: -.03em; text-align: center; }
+.home .composer { width: 100%; max-width: 45rem; }
+.recent-cells { flex: none; display: flex; border-top: 1px solid var(--line); }
+.recent-cells button { flex: 1 1 0; min-width: 0; padding: 20px 24px 22px; display: flex; flex-direction: column; gap: 8px; }
+.recent-cells button + button { border-left: 1px solid var(--line); }
+.recent-cells button:hover { background: var(--act); }
+.recent-cells small { color: var(--mu); }
+.recent-cells span { max-width: 100%; font-size: 1rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 680px) { .recent-cells { display: none; } .home h1 { font-size: 2.75rem; } }
+
+dialog.search { margin-top: 96px; }
+.search .dialog { padding: 6px 0; gap: 0; }
+.search .find { border: 0; height: 3rem; font-size: 1rem; }
+.results { border-top: 1px solid var(--line); padding-top: 6px; max-height: 26rem; overflow-y: auto; }
+.results .item > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: .25rem 0; }
+.results > p { padding: .75rem .875rem; }

@@ -1,0 +1,18 @@
+[package]
+name = "prometheus-trial"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Simulated model apps, and a web server that runs the real core for the interface tests. Never shipped."
+
+[dependencies]
+axum = "0.8"
+futures-util = "0.3"
+prometheus-core.workspace = true
+serde_json.workspace = true
+tempfile = "3"
+tokio.workspace = true
+tokio-stream = { version = "0.1", features = ["sync"] }
+
+[dev-dependencies]
+zip = { version = "4", default-features = false, features = ["deflate"] }

@@ -1,0 +1,86 @@
+#![allow(dead_code)]
+
+use prometheus_core::events::Event;
+use prometheus_core::secrets::InMemory;
+use prometheus_core::{problem::Problem, App, Config};
+use prometheus_trial::sim::{World, KEY};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tempfile::TempDir;
+
+pub struct Trial {
+    pub app: App,
+    pub world: World,
+    pub events: Arc<Mutex<Vec<Event>>>,
+    pub folder: TempDir,
+}
+
+pub fn open(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>) -> App {
+    let events = events.clone();
+    let tell = Arc::new(move |e| events.lock().unwrap().push(e));
+    App::open(Config { folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell }).unwrap()
+}
+
+impl Trial {
+    /// Starts with these apps open, already looked at.
+    pub async fn new(apps: &[&str]) -> Trial {
+        let world = World::new(apps).await;
+        let (folder, events) = (tempfile::tempdir().unwrap(), Arc::default());
+        let t = Trial { app: open(folder.path(), &world, &events), world, events, folder };
+        t.call("sources", json!({})).await;
+        t
+    }
+
+    pub async fn try_call(&self, name: &str, args: Value) -> Result<Value, Problem> {
+        self.app.call(name, args).await
+    }
+
+    pub async fn call(&self, name: &str, args: Value) -> Value {
+        self.try_call(name, args).await.unwrap_or_else(|p| panic!("{name}: {p:?}"))
+    }
+
+    pub async fn code(&self, name: &str, args: Value) -> String {
+        self.try_call(name, args).await.expect_err(name).code
+    }
+
+    /// Asks in a chat, or in a new one. Returns the chat's id at once.
+    pub async fn ask(&self, chat: Option<&str>, model: &str, text: &str) -> String {
+        let v = self.call("ask", json!({ "chatId": chat, "text": text, "model": model, "effort": "off" })).await;
+        v["chat"]["id"].as_str().unwrap().into()
+    }
+
+    pub async fn chat(&self, id: &str) -> Value {
+        self.call("chat", json!({ "id": id })).await
+    }
+
+    /// Waits for a chat's answer to end and returns it.
+    pub async fn done(&self, id: &str) -> Value {
+        self.until(id, |m, running| !running && m["state"] != "waiting").await
+    }
+
+    pub async fn until(&self, id: &str, ok: impl Fn(&Value, bool) -> bool) -> Value {
+        for _ in 0..1000 {
+            let c = self.chat(id).await;
+            let m = c["messages"].as_array().unwrap().last().unwrap().clone();
+            if ok(&m, !c["running"].is_null()) {
+                return m;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("waited too long: {}", self.chat(id).await);
+    }
+
+    /// Connects the pretend OpenRouter and puts its models in the list.
+    pub async fn connect_online(&self) {
+        let url = format!("{}/v1", self.world.online);
+        let v = self.call("connect", json!({ "kind": "openrouter", "name": "OpenRouter", "url": url, "key": KEY })).await;
+        for m in v["models"].as_array().unwrap() {
+            self.call("choose_model", json!({ "id": "openrouter", "model": m, "on": true })).await;
+        }
+    }
+}
+
+pub const GEMMA: &str = "ollama::gemma3:latest";
+pub const QWEN: &str = "strata::qwen4-35b";

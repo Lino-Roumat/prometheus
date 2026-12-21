@@ -1,0 +1,161 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { call } from '../host'
+import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp } from '../store'
+import { explain, inSettings, text } from '../text'
+import type { Message, OpenChat, Progress } from '../types'
+import { Icon } from '../ui/Icon'
+import { Nano, type Mood } from '../ui/Nano'
+import { Button, CopyButton, IconButton } from '../ui/parts'
+import { FileChip } from './FileChip'
+import { Markdown } from './Markdown'
+
+const t = text.chat
+
+async function again(messageId: string, words?: string) {
+  const model = chosenModel(get())
+  if (!model) return
+  const open = await attempt(call<OpenChat>('again', { messageId, text: words ?? null, model: model.key, effort: chosenEffort(get()) }))
+  if (open) show(open)
+  return open
+}
+
+function Versions({ m, busy }: { m: Message; busy: boolean }) {
+  if (m.versions.length < 2) return null
+  const at = m.versions.indexOf(m.id)
+  const go = async (n: number) => {
+    const open = await attempt(call<OpenChat>('show_version', { id: m.versions[n] }))
+    if (open) show(open)
+  }
+  return (
+    <div className="versions">
+      <IconButton icon="left" size={16} label={t.older} disabled={busy || at === 0} onClick={() => void go(at - 1)} />
+      <span>{t.versions(at + 1, m.versions.length)}</span>
+      <IconButton icon="right" size={16} label={t.newer} disabled={busy || at === m.versions.length - 1} onClick={() => void go(at + 1)} />
+    </div>
+  )
+}
+
+export function Question({ m, busy }: { m: Message; busy: boolean }) {
+  const [editing, setEditing] = useState(false)
+  const [words, setWords] = useState('')
+  const [whole, setWhole] = useState(false)
+  const [tall, setTall] = useState(false)
+  const body = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (body.current) setTall(body.current.scrollHeight > 330)
+  }, [m.body, editing])
+
+  const files = m.files.length > 0 && <div className="chips">{m.files.map((f) => <FileChip key={f.id} file={f} />)}</div>
+  if (editing) {
+    const send = async () => {
+      if ((words.trim() || m.files.length) && (await again(m.id, words))) setEditing(false)
+    }
+    return (
+      <div className="question editing">
+        {files}
+        <textarea
+          autoFocus aria-label={t.edit} value={words} rows={Math.min(14, words.split('\n').length + 1)} onChange={(e) => setWords(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setEditing(false)
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            void send()
+          }}
+        />
+        <div className="actions">
+          <Button onClick={() => setEditing(false)}>{text.cancel}</Button>
+          <Button kind="main" onClick={() => void send()}>{t.editSend}</Button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="question">
+      {files}
+      {m.body && (
+        <div className="bubble">
+          <div ref={body} className={tall && !whole ? 'words cut' : 'words'}>{m.body}</div>
+          {tall && <button type="button" className="quiet" onClick={() => setWhole(!whole)}>{whole ? t.less : t.more}</button>}
+        </div>
+      )}
+      <div className="under">
+        <Versions m={m} busy={busy} />
+        <span className="on-hover">
+          <CopyButton value={m.body} label={t.copyQuestion} />
+          <IconButton icon="pen" label={t.edit} disabled={busy} onClick={() => { setWords(m.body); setEditing(true) }} />
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function useStatus(m: Message, running: Progress | null): { mood: Mood; words: string } {
+  const behind = useApp((s) => s.chats.find((c) => c.id === running?.behind)?.title)
+  if (running) {
+    if (m.body) return { mood: 'speak', words: t.answering }
+    if (m.thinking) return { mood: 'think', words: t.thinking }
+    const phase = running.phase ?? 'reading'
+    if (phase === 'waiting') return { mood: 'idle', words: behind ? t.behind(behind) : t.phases.waiting }
+    return { mood: phase === 'reading' ? 'think' : 'run', words: t.phases[phase] }
+  }
+  if (m.state === 'failed') return { mood: 'error', words: t.failed }
+  if (m.state === 'stopped') return { mood: 'idle', words: t.stopped }
+  if (m.state === 'interrupted') return { mood: 'idle', words: t.interrupted }
+  return { mood: 'idle', words: t.worked(m.totalMs ?? 0) }
+}
+
+/** What the model did before answering. Shown while it works, one click away afterwards. */
+function Steps({ m, live }: { m: Message; live: boolean }) {
+  const [open, setOpen] = useState(false)
+  const thinking = live && !m.body
+  return (
+    <div className="steps">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {thinking ? <i /> : <Icon name="check" />}
+        <span>{thinking || m.thinkingMs === null ? t.thoughtsNow : t.thought(m.thinkingMs)}</span>
+        <Icon name={open ? 'down' : 'right'} size={16} />
+      </button>
+      {open && <div className="thoughts">{m.thinking.trim()}</div>}
+    </div>
+  )
+}
+
+export function Answer({ m, running, last, busy }: { m: Message; running: Progress | null; last: boolean; busy: boolean }) {
+  const [open, setOpen] = useState(false)
+  const status = useStatus(m, running)
+  const live = !!running
+  const steps = !!m.thinking.trim()
+  const fold = steps && !live
+  const problem = m.problem && explain(m.problem)
+  return (
+    <article className="answer" aria-label={m.modelName ?? undefined}>
+      <div className="status" role="status">
+        <Nano mood={status.mood} size={52} place={m.place ?? 'local'} />
+        {fold
+          ? <button type="button" className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{status.words}<Icon name={open ? 'down' : 'right'} size={16} /></button>
+          : <span data-live={live}>{status.words}</span>}
+      </div>
+      {steps && (live || open) && <Steps m={m} live={live} />}
+      {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}
+      {m.body && <Markdown text={m.body} />}
+      {problem && (
+        <div className="problem" role="alert">
+          <p>{problem.text}</p>
+          {problem.detail && <small>{problem.detail}</small>}
+          <div className="actions">
+            {inSettings(m.problem!) && <Button onClick={() => goTo('settings')}>{text.models.openSettings}</Button>}
+            {m.state === 'failed' && last && <Button disabled={busy} onClick={() => void again(m.id)}>{t.again}</Button>}
+          </div>
+        </div>
+      )}
+      {!live && (
+        <div className="under">
+          {m.body && <CopyButton value={m.body} label={t.copyAnswer} />}
+          <IconButton icon="redo" label={t.again} disabled={busy} onClick={() => void again(m.id)} />
+          <Versions m={m} busy={busy} />
+          <small className="muted">{m.modelName}</small>
+        </div>
+      )}
+    </article>
+  )
+}

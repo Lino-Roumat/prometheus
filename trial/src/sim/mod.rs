@@ -1,0 +1,86 @@
+//! One small server per app. What a "model" answers depends on words in the question, see `script.rs`.
+
+mod llamacpp;
+mod lmstudio;
+mod ollama;
+mod online;
+mod script;
+mod strata;
+
+use axum::Router;
+use prometheus_core::models::Addresses;
+use serde_json::Value;
+use std::sync::{Arc, Mutex};
+
+pub const KEY: &str = "sk-good";
+
+#[derive(Default)]
+pub struct State {
+    /// Every question received, as (app, body).
+    pub asked: Mutex<Vec<(String, Value)>>,
+    /// The model each app has in memory, as (app, model).
+    pub loaded: Mutex<Vec<(String, String)>>,
+    /// How many answers are being written now, and the most there ever were.
+    pub writing: Mutex<(usize, usize)>,
+}
+
+pub type Shared = Arc<State>;
+
+impl State {
+    fn is_loaded(&self, app: &str, model: &str) -> bool {
+        self.loaded.lock().unwrap().iter().any(|(a, m)| a == app && m == model)
+    }
+    fn load(&self, app: &str, model: &str) {
+        let mut l = self.loaded.lock().unwrap();
+        l.retain(|(a, _)| a != app);
+        l.push((app.into(), model.into()));
+    }
+    fn unload(&self, app: &str) {
+        self.loaded.lock().unwrap().retain(|(a, _)| a != app);
+    }
+    /// The questions one app received, without the requests for a name.
+    pub fn questions(&self, app: &str) -> Vec<Value> {
+        let all = self.asked.lock().unwrap();
+        all.iter().filter(|(a, b)| a == app && !b.to_string().contains("Name this conversation")).map(|(_, b)| b.clone()).collect()
+    }
+}
+
+pub struct World {
+    pub state: Shared,
+    pub addresses: Addresses,
+    /// Plays OpenRouter, OpenAI and Grok.
+    pub online: String,
+}
+
+async fn serve(routes: Router) -> String {
+    let on = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", on.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(on, routes).await.unwrap() });
+    url
+}
+
+/// An address where nothing answers.
+async fn nobody() -> String {
+    let on = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    format!("http://{}", on.local_addr().unwrap())
+}
+
+impl World {
+    /// Opens only the apps named, such as `&["strata", "ollama"]`.
+    pub async fn new(open: &[&str]) -> World {
+        let state = Shared::default();
+        let s = || state.clone();
+        let or_nobody = |app: &'static str, routes: Router| {
+            let on = open.contains(&app);
+            async move { if on { serve(routes).await } else { nobody().await } }
+        };
+        let addresses = Addresses {
+            strata: vec![or_nobody("strata", strata::routes(s())).await],
+            ollama: or_nobody("ollama", ollama::routes(s())).await,
+            lmstudio: or_nobody("lmstudio", lmstudio::routes(s())).await,
+            llamacpp: or_nobody("llamacpp", llamacpp::routes(s())).await,
+        };
+        let online = serve(online::routes(s())).await;
+        World { state, addresses, online }
+    }
+}

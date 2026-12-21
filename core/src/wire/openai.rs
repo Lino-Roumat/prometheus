@@ -1,0 +1,109 @@
+use super::{http, lines, text, think::Splitter, CutShort, Dialect, Piece, Request, Turn};
+use crate::problem::{Problem, Result};
+use serde_json::{json, Value};
+
+fn message(t: &Turn) -> Value {
+    if t.pictures.is_empty() {
+        return json!({ "role": t.role, "content": t.text });
+    }
+    let mut parts = vec![json!({ "type": "text", "text": t.text })];
+    parts.extend(t.pictures.iter().map(|p| json!({ "type": "image_url", "image_url": { "url": format!("data:{};base64,{}", p.mime, p.base64) } })));
+    json!({ "role": t.role, "content": parts })
+}
+
+fn body(r: &Request) -> Value {
+    let mut b = json!({ "model": r.model, "messages": r.turns.iter().map(message).collect::<Vec<_>>(), "stream": true });
+    if let Some(n) = r.max_tokens {
+        b["max_tokens"] = json!(n);
+    }
+    let Some(effort) = r.effort.as_deref() else { return b };
+    let level = if effort == "off" { "none" } else { effort };
+    match r.dialect {
+        Dialect::OpenRouter if effort == "on" => b["reasoning"] = json!({ "enabled": true }),
+        Dialect::OpenRouter => b["reasoning"] = json!({ "effort": level }),
+        Dialect::LlamaCpp => {
+            b["chat_template_kwargs"] = json!({ "enable_thinking": effort != "off" });
+            if effort != "on" {
+                b["reasoning_effort"] = json!(level);
+            }
+        }
+        _ if effort == "on" => {}
+        _ => b["reasoning_effort"] = json!(level),
+    }
+    b
+}
+
+/// Sends the question. If the server only objects to the reasoning effort, asks again without it.
+async fn send(r: &Request) -> Result<reqwest::Response> {
+    let client = http::client(&r.url, None)?;
+    let mut b = body(r);
+    loop {
+        let mut q = client.post(format!("{}/chat/completions", r.url)).json(&b);
+        if let Some(k) = &r.key {
+            q = q.bearer_auth(k);
+        }
+        let reply = q.send().await.map_err(http::unreachable)?;
+        if reply.status().is_success() {
+            return Ok(reply);
+        }
+        let problem = http::refused(reply).await;
+        let about_effort = problem.code == "refused"
+            && problem.detail.as_deref().is_some_and(|d| {
+                let d = d.to_lowercase();
+                d.contains("reasoning") || d.contains("thinking") || d.contains("chat_template_kwargs")
+            });
+        let fields = b.as_object_mut().expect("body is an object");
+        let had = ["reasoning", "reasoning_effort", "chat_template_kwargs"].iter().filter(|k| fields.remove(**k).is_some()).count();
+        if !about_effort || had == 0 {
+            return Err(problem);
+        }
+    }
+}
+
+fn thinking_in(delta: &Value) -> String {
+    for key in ["reasoning_content", "reasoning"] {
+        if let Some(t) = delta.get(key).and_then(Value::as_str).filter(|t| !t.is_empty()) {
+            return t.to_string();
+        }
+    }
+    let details = delta.get("reasoning_details").and_then(Value::as_array);
+    details.into_iter().flatten().filter_map(|d| d.get("text").or_else(|| d.get("summary")).and_then(Value::as_str)).collect()
+}
+
+pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<CutShort> {
+    let reply = send(r).await?;
+    let mut split = Splitter::default();
+    let mut finished: Option<String> = None;
+    let result = lines(reply, |line| {
+        let Some(data) = line.strip_prefix("data:").map(str::trim) else { return Ok(false) };
+        if data == "[DONE]" {
+            return Ok(true);
+        }
+        let Ok(v) = serde_json::from_str::<Value>(data) else { return Ok(false) };
+        if v.get("error").is_some_and(|e| !e.is_null()) {
+            return Err(Problem::new("server_error").detail(http::message_in(&v).unwrap_or_default()));
+        }
+        if let Some(delta) = v.pointer("/choices/0/delta") {
+            let thought = thinking_in(delta);
+            if !thought.is_empty() {
+                on(Piece::Thinking(thought));
+            }
+            split.push(text(delta, "/content"), on);
+        }
+        let reason = text(&v, "/choices/0/finish_reason");
+        if !reason.is_empty() {
+            finished = Some(reason.to_string());
+        }
+        Ok(false)
+    })
+    .await;
+    split.end(on);
+    match (result, finished) {
+        (_, Some(f)) if f == "error" => Err(Problem::new("server_error")),
+        (_, Some(f)) if f == "content_filter" => Err(Problem::new("filtered")),
+        // a reason for ending is as good as the end mark, which some servers never send
+        (_, Some(f)) => Ok(CutShort(f == "length")),
+        (Ok(()), None) => Ok(CutShort(false)),
+        (Err(p), None) => Err(p),
+    }
+}

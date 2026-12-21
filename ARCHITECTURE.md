@@ -1,0 +1,31 @@
+# How Prometheus is built
+
+| Folder | What it is |
+| --- | --- |
+| `core/` | Rust. Everything that is not on screen: saved data, model apps, answers being written, daily copies. Knows nothing about windows. |
+| `src-tauri/` | Rust. The Windows app around the core: the window, file dialogs, links, the password store. Thin on purpose. |
+| `src/` | React and TypeScript. Shows what the core says and sends back what the person does. |
+| `trial/` | Rust, never shipped. Pretend model apps, and a small web server so the tests drive the real screens on the real core. |
+| `screens/` | Tests that use the app the way a person does. |
+
+## Rules
+
+- **The core owns the truth.** The screen keeps nothing that would be missed. An answer keeps being written when another chat is opened, and its words are saved as they come.
+- **One door.** The screen only uses `call`, `shell` and `listen` from `src/host.ts`. `call` ends in `core/src/calls.rs`; `shell` is for what only the computer can do. Every new `shell` command is added in `src-tauri/src/main.rs` and in the pretend one, `trial/src/bin/bridge.rs`.
+- **Problems are codes.** The core sends `Problem { code, app, detail }`; the words are in `src/text/problems.ts`.
+- **All words on screen are in `src/text/`.**
+- **A chat is a tree.** Editing a question or trying again adds a branch, so nothing is overwritten. `chats.head` is the last message of the version on screen.
+- **Data upgrades only add.** Never change `core/src/store/schema.sql` once released; add a new file to `UPGRADES` in `store/mod.rs`.
+- **Local means this PC.** Anything else is cloud, even another computer at home.
+- **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.
+- **No file over 400 lines.** The checks fail beyond that: split it.
+- **Colours, sizes and shared parts** are in `src/ui/`. Use those before making new ones.
+
+## Checks
+
+```
+npm run check                        # types and file sizes
+npm test                             # small parts of the interface
+cargo test -p prometheus-core -p prometheus-trial
+npm run screens                      # the real screens, with pretend models
+```

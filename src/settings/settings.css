@@ -1,0 +1,19 @@
+.settings { flex: 1; min-height: 0; overflow-y: auto; }
+.settings h1 { padding: 64px 28px 36px; font-size: 3.25rem; line-height: 1.1; letter-spacing: -.03em; }
+.settings > section { display: flex; flex-wrap: wrap; gap: 8px 40px; padding: 28px; border-top: 1px solid var(--line); }
+.section-title { flex: 1 1 13.75rem; max-width: 18.75rem; padding-top: 14px; }
+.section-title h2 { margin-bottom: 6px; font-size: 1.375rem; }
+.settings .rows { flex: 999 1 32.5rem; min-width: 0; max-width: 47.5rem; }
+.setting { display: flex; align-items: center; gap: 16px; min-height: 4.5rem; padding: 12px 0; border-top: 1px solid var(--line); }
+.setting:first-child { border-top: 0; }
+.setting > div:not(.pick, .popover) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.setting b { font-size: .9375rem; }
+
+.free { display: flex; align-items: center; justify-content: space-between; }
+.pick-list { height: 20rem; overflow-y: auto; margin: 0 -1.5rem; border-block: 1px solid var(--line); }
+.pick-list > p { padding: 1rem 1.5rem; }
+.pick-list .item { padding: .375rem 1.5rem; }
+.pick-list .name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 500; }
+.pick-list .name small { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .tick { width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--line2); display: flex; align-items: center; justify-content: center; }
+[aria-checked='true'] .tick { background: var(--pri); border-color: var(--pri); color: var(--prit); }

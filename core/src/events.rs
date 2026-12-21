@@ -1,0 +1,33 @@
+//! What the app tells the screen without being asked.
+
+use crate::problem::Problem;
+use crate::store::Chat;
+use serde::Serialize;
+use std::sync::Arc;
+
+/// What is happening before the first word.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    /// Another answer is using the model app.
+    Waiting,
+    /// The model app was closed and is being opened.
+    Opening,
+    Loading,
+    /// The model is reading the question.
+    Reading,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(tag = "type", rename_all = "lowercase", rename_all_fields = "camelCase")]
+pub enum Event {
+    /// `behind` is the chat being answered first, while waiting.
+    Phase { chat_id: String, message_id: String, phase: Phase, behind: Option<String> },
+    /// New words, and where they go. A screen that missed some sees a gap and reads the chat again.
+    Words { chat_id: String, message_id: String, body_at: usize, body: String, thinking_at: usize, thinking: String, thinking_ms: Option<i64> },
+    Finished { chat_id: String, message_id: String },
+    Chat { chat: Chat },
+    Problem { problem: Problem },
+}
+
+pub type Tell = Arc<dyn Fn(Event) + Send + Sync>;
