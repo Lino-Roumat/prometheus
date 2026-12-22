@@ -47,6 +47,14 @@ const said: Record<string, Say> = {
   cut_short: () => 'The answer reached the model’s length limit. Ask it to go on.',
   empty_answer: () => 'The model gave no answer. Try again, or choose another model.',
   still_answering: () => 'This chat is still being answered.',
+  // searching the web
+  web_used_up: () => 'The free searches are used up for now. Settings shows when they start again.',
+  web_too_fast: (app) => `${app} refuses more searches for the moment. Try again in a minute.`,
+  web_trouble: (app) => `${app} had a problem on its side.`,
+  web_enough: () => 'This answer already used all the searches it may.',
+  web_no_words: () => 'The model did not say what to search for.',
+  page_unreadable: () => 'This page can’t be read.',
+  page_not_allowed: () => 'The model may only open pages it found by searching, or addresses you wrote.',
   // files and data
   bad_file: () => 'This file can’t be read.',
   file_too_big: () => 'This file is too big. The limit is 20 MB.',

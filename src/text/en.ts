@@ -4,6 +4,7 @@ import { agent } from './agent'
 import { memory } from './memory'
 import { panel } from './panel'
 import { projects } from './projects'
+import { web } from './web'
 import { steps } from './steps'
 
 const seconds = (ms: number) => {
@@ -19,6 +20,7 @@ export const en = {
   memory,
   panel,
   projects,
+  web,
   steps,
   app: 'Prometheus',
   close: 'Close',

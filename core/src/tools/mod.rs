@@ -8,6 +8,7 @@ use crate::agent::Agent;
 use crate::models::Model;
 use crate::problem::Result;
 use crate::store::{Chat, Store};
+use crate::web::{self, Web};
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use serde::Deserialize;
@@ -133,6 +134,7 @@ pub type Tools = Vec<Arc<dyn Tool>>;
 pub struct Toolbox {
     /// Given to every model that can use tools.
     pub always: Tools,
+    pub web: Arc<Web>,
     pub store: Arc<Store>,
     pub agent: Arc<Agent>,
 }
@@ -143,6 +145,9 @@ impl Toolbox {
             return Ok(vec![]);
         }
         let mut tools = self.always.clone();
+        if chat.web {
+            tools.extend(web::offered(&self.web, &self.store, model));
+        }
         if let Some(project) = &chat.project_id {
             tools.extend(self.agent.tools(&self.store.project(project)?)?);
         }

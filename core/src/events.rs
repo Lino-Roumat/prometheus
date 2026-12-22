@@ -29,6 +29,8 @@ pub enum Event {
     Step { chat_id: String, message_id: String, step: Step },
     Finished { chat_id: String, message_id: String },
     Chat { chat: Chat },
+    /// Something new is known about the models, so the screen should ask for them again.
+    Models,
     /// Something was remembered after this answer.
     Memory { chat_id: String, message_id: String },
     Problem { problem: Problem },

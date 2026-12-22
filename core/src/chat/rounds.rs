@@ -6,7 +6,7 @@ use super::draft::{held, Draft};
 use super::fit::{fit, Hold};
 use super::job::{Desk, Job};
 use super::prompt;
-use crate::events::Phase;
+use crate::events::{Event, Phase};
 use crate::problem::Result;
 use crate::tools::Tools;
 use crate::wire::{self, Ended, Request, ToolCall, Turn};
@@ -73,6 +73,7 @@ impl Job {
             let end = match end {
                 Err(p) if p.code == "no_tools" && round == 0 => {
                     self.all.no_tools.lock().unwrap().insert(self.model.key.clone());
+                    (self.all.tell)(Event::Models);
                     tools.clear();
                     hold = Hold::new(desk.route.memory, &tools);
                     turns = self.read(&hold, &tools)?;

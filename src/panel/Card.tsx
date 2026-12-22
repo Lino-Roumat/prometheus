@@ -5,6 +5,7 @@ import { text } from '../text'
 import type { Message } from '../types'
 import { Icon } from '../ui/Icon'
 import type { Item } from './items'
+import { useSources } from '../web/state'
 import { usePanel } from './state'
 import './panel.css'
 
@@ -34,6 +35,7 @@ const Words = memo(Markdown)
 /** An answer, with a card in place of each piece. */
 export function AnswerBody({ m }: { m: Message }) {
   const { found } = usePanel()
+  const sources = useSources(m)
   const parts = found.answers.get(m.id) ?? [{ type: 'text' as const, text: told(m).answer }]
-  return <>{parts.map((p, n) => (p.type === 'text' ? <Words key={n} text={p.text} /> : <Card key={n} at={p.ref} />))}</>
+  return <>{parts.map((p, n) => (p.type === 'text' ? <Words key={n} text={p.text} sources={sources} /> : <Card key={n} at={p.ref} />))}</>
 }

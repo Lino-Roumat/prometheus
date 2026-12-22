@@ -17,10 +17,12 @@ mod rounds;
 mod title;
 mod using;
 
+pub use fit::tokens;
+pub use project::closest;
 pub use title::from_question as first_title;
 
 use crate::events::{Phase, Tell};
-use crate::models::{Hub, Model};
+use crate::models::{Hub, Model, Source};
 use crate::problem::{Problem, Result};
 use crate::store::{Message, Store};
 use crate::tools::{Reply, Toolbox};
@@ -71,6 +73,12 @@ pub struct Progress {
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell, toolbox: Toolbox) -> Answers {
         Answers { store, hub, tell, gate: Gate::default(), toolbox: Arc::new(toolbox), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
+    }
+
+    /// Models that turned out not to accept tools say so from then on.
+    pub fn correct(&self, sources: &mut [Source]) {
+        let refuse = self.no_tools.lock().unwrap();
+        sources.iter_mut().flat_map(|s| &mut s.models).for_each(|m| m.tools &= !refuse.contains(&m.key));
     }
 
     pub fn busy(&self, chat: &str) -> bool {

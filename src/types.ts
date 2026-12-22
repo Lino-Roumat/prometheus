@@ -19,6 +19,8 @@ export interface Chat {
   createdAt: number
   updatedAt: number
   projectId: string | null
+  /** The model may search the web. */
+  web: boolean
 }
 
 /** What the model could not read of the project's files. */
@@ -190,6 +192,31 @@ export interface Settings {
   memory?: boolean
   /** Cloud models may read it. Off unless turned on. */
   memoryCloud?: boolean
+  /** Web search in new chats. On unless turned off. */
+  web?: boolean
+}
+
+/** A page an answer may lean on. The model writes its number, like [2]. */
+export interface WebSource {
+  n: number
+  title: string
+  url: string
+  date?: string
+}
+
+/** A search, or a page that was read. */
+export interface Looked {
+  what: string
+  sources: WebSource[]
+  problem?: Problem
+}
+
+/** The free search service, and what is left of its allowance. */
+export interface WebStatus {
+  service: string
+  searches: number
+  daily: number
+  againAt: number
 }
 
 export interface Start {
@@ -221,5 +248,6 @@ export type CoreEvent =
   | { type: 'step'; chatId: string; messageId: string; step: Step }
   | { type: 'finished'; chatId: string; messageId: string }
   | { type: 'chat'; chat: Chat }
+  | { type: 'models' }
   | { type: 'memory'; chatId: string; messageId: string }
   | { type: 'problem'; problem: Problem }

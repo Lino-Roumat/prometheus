@@ -4,6 +4,7 @@
 import { agentKinds } from '../agent/steps'
 import { text } from '../text'
 import type { Step } from '../types'
+import { readPage, webSearch } from '../web/kinds'
 import { field, type Kind } from './field'
 
 const t = text.steps
@@ -16,6 +17,6 @@ const plain: Kind = {
 }
 
 /** By the name of the tool. */
-const kinds: Record<string, Kind> = { ...agentKinds }
+const kinds: Record<string, Kind> = { ...agentKinds, web_search: webSearch, read_page: readPage }
 
 export const kindOf = (s: Step): Kind => kinds[s.tool] ?? plain

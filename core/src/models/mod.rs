@@ -100,13 +100,15 @@ pub trait App: Send + Sync {
     async fn free(&self, key: Option<&str>) -> Result<()>;
 }
 
-/// Where each app answers. Tests point these at simulated ones.
+/// Where each app and service answers. Tests point these at simulated ones.
 #[derive(Clone, Debug)]
 pub struct Addresses {
     pub strata: Vec<String>,
     pub ollama: String,
     pub lmstudio: String,
     pub llamacpp: String,
+    /// The search service.
+    pub web: String,
 }
 
 impl Default for Addresses {
@@ -116,6 +118,7 @@ impl Default for Addresses {
             ollama: "http://127.0.0.1:11434".into(),
             lmstudio: "http://127.0.0.1:1234".into(),
             llamacpp: "http://127.0.0.1:8080".into(),
+            web: "https://api.you.com/mcp/free".into(),
         }
     }
 }

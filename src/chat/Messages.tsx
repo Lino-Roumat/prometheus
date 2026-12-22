@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
-import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp } from '../store'
+import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp, webOn } from '../store'
 import { explain, inSettings, text } from '../text'
 import { AskCard } from '../agent/AskCard'
 import { Changed } from '../agent/Changed'
@@ -13,6 +13,9 @@ import type { Message, OpenChat, Progress } from '../types'
 import { Icon } from '../ui/Icon'
 import { Nano, type Mood } from '../ui/Nano'
 import { Button, CopyButton, IconButton } from '../ui/parts'
+import { Sources, WebNote } from '../web/SourceList'
+import { withSources } from '../web/sources'
+import { useSources } from '../web/state'
 import { FileChip } from './FileChip'
 
 const t = text.chat
@@ -20,7 +23,7 @@ const t = text.chat
 async function again(messageId: string, words?: string) {
   const model = chosenModel(get())
   if (!model) return
-  const open = await attempt(call<OpenChat>('again', { messageId, text: words ?? null, model: model.key, effort: chosenEffort(get()) }))
+  const open = await attempt(call<OpenChat>('again', { messageId, text: words ?? null, model: model.key, effort: chosenEffort(get()), web: webOn(get()) }))
   if (open) show(open)
   return open
 }
@@ -125,6 +128,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
   const live = !!running
   const steps = !!m.thinking.trim() || m.steps.length > 0
   const answer = told(m).answer
+  const sources = useSources(m)
   const fold = steps && !live
   const problem = m.problem && explain(m.problem)
   return (
@@ -141,7 +145,9 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
       {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}
       {m.filesLeft && <p className="note">{text.projects.left(m.filesLeft)}</p>}
       {m.factsLeft > 0 && <p className="note">{text.memory.left(m.factsLeft)}</p>}
+      <WebNote m={m} />
       {answer.trim() && <AnswerBody m={m} />}
+      {!live && answer.trim() && sources.length > 0 && <Sources list={sources} />}
       {problem && (
         <div className="problem" role="alert">
           <p>{problem.text}</p>
@@ -155,7 +161,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
       {!live && m.changes && <Changed m={m} changes={m.changes} busy={busy} />}
       {!live && (
         <div className="under">
-          {answer.trim() && <CopyButton value={answer} label={t.copyAnswer} />}
+          {answer.trim() && <CopyButton value={withSources(answer, sources)} label={t.copyAnswer} />}
           <IconButton icon="redo" label={t.again} disabled={busy} onClick={() => void again(m.id)} />
           <Versions m={m} busy={busy} />
           <small className="muted">{m.modelName}</small>

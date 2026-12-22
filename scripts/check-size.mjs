@@ -1,4 +1,5 @@
-// Keeps files small enough to read in one go. When this fails, split the file; do not raise the limit.
+// Keeps files small enough to read in one go, and their names different enough for Windows.
+// When a file is too long, split it; do not raise the limit.
 import { execSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 
@@ -9,4 +10,9 @@ const long = files
   .map((f) => [f, readFileSync(f, 'utf8').split('\n').length])
   .filter(([, n]) => n > LIMIT)
 for (const [f, n] of long) console.error(`${f} has ${n} lines, the limit is ${LIMIT}`)
-process.exit(long.length ? 1 : 0)
+// Windows takes Sources.tsx and sources.ts for the same import
+const bare = (f) => f.replace(/\.\w+$/, '')
+const parts = files.filter((f) => /\.tsx?$/.test(f) && existsSync(f))
+const clash = parts.filter((f) => parts.some((o) => bare(o) !== bare(f) && bare(o).toLowerCase() === bare(f).toLowerCase()))
+for (const f of clash) console.error(`${f} differs from another file only in capital letters`)
+process.exit(long.length || clash.length ? 1 : 0)
