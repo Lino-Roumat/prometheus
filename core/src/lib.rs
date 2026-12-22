@@ -10,6 +10,7 @@ pub mod preview;
 pub mod problem;
 pub mod secrets;
 mod store;
+pub mod web;
 mod wire;
 
 use events::Tell;

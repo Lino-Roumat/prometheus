@@ -100,8 +100,8 @@ fn parts(texts: &[(String, String)]) -> Vec<Part> {
     out
 }
 
-/// The best parts that fit, in the order of the files, and how many files are not complete.
-fn choose(texts: &[(String, String)], asked: &str, room: u64) -> (String, i64) {
+/// The best parts that fit of each text, and whether something of it is missing.
+fn pick(texts: &[(String, String)], asked: &str, room: u64) -> Vec<(String, bool)> {
     let all = parts(texts);
     let have: Vec<HashSet<String>> = all.iter().map(|p| words(&p.text)).collect();
     let named: Vec<HashSet<String>> = texts.iter().map(|(n, _)| words(n)).collect();
@@ -131,8 +131,7 @@ fn choose(texts: &[(String, String)], asked: &str, room: u64) -> (String, i64) {
             taken.insert(n);
         }
     }
-    let (mut out, mut partial) = (String::new(), 0);
-    for (file, (name, _)) in texts.iter().enumerate() {
+    let one = |file: usize| {
         let of_file: Vec<usize> = (0..all.len()).filter(|n| all[*n].file == file).collect();
         let mut text = String::new();
         let mut gap = false;
@@ -148,12 +147,24 @@ fn choose(texts: &[(String, String)], asked: &str, room: u64) -> (String, i64) {
         if gap && !text.is_empty() {
             text.push_str("\n[...]");
         }
-        partial += of_file.iter().any(|n| !taken.contains(n)) as i64;
-        if !text.is_empty() {
-            out.push_str(&file_block(name, &text));
-        }
+        (text, of_file.iter().any(|n| !taken.contains(n)))
+    };
+    (0..texts.len()).map(one).collect()
+}
+
+/// The best parts of the files, in their order, and how many files are not complete.
+fn choose(texts: &[(String, String)], asked: &str, room: u64) -> (String, i64) {
+    let picked = pick(texts, asked, room);
+    let partial = picked.iter().filter(|(_, part)| *part).count() as i64;
+    (texts.iter().zip(&picked).filter(|(_, (t, _))| !t.is_empty()).map(|((name, _), (t, _))| file_block(name, t)).collect(), partial)
+}
+
+/// The parts of one long text that are closest to a question, and whether something was left out.
+pub fn closest(text: &str, asked: &str, room: u64) -> (String, bool) {
+    if tokens(text) <= room {
+        return (text.into(), false);
     }
-    (out, partial)
+    pick(&[(String::new(), text.into())], asked, room).remove(0)
 }
 
 #[cfg(test)]

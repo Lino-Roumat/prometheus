@@ -10,6 +10,8 @@ mod prompt;
 mod recall;
 mod title;
 
+pub use fit::tokens;
+pub use project::closest;
 pub use title::from_question as first_title;
 
 use crate::events::{Event, Phase, Tell};
