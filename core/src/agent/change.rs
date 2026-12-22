@@ -61,13 +61,13 @@ impl Tool for EditFile {
         if word(&inputs, "path").is_empty() {
             return Outcome::failed("Give the path of the file.", shown);
         }
-        let place = match self.0.open_to_change(word(&inputs, "path"), &shown, at).await {
-            Ok(p) => p,
-            Err(end) => return end,
-        };
         let text = |name: &str| inputs[name].as_str().map(String::from);
         let (Some(old), Some(new)) = (text("old_text"), text("new_text")) else {
             return Outcome::failed("Give old_text and new_text.", shown);
+        };
+        let place = match self.0.open_to_change(word(&inputs, "path"), difference(&old, &new).0, &shown, at).await {
+            Ok(p) => p,
+            Err(end) => return end,
         };
         let every = inputs["every"] == true || inputs["every"] == "true";
         apply(&self.0, place, &shown, at, move |_, state, place| {
@@ -102,7 +102,7 @@ impl Tool for WriteFile {
         let Some(text) = inputs["text"].as_str().map(|t| t.replace("\r\n", "\n")).filter(|_| !word(&inputs, "path").is_empty()) else {
             return Outcome::failed("Give the path and the text.", shown);
         };
-        let place = match self.0.open_to_change(word(&inputs, "path"), &shown, at).await {
+        let place = match self.0.open_to_change(word(&inputs, "path"), difference("", &text).0, &shown, at).await {
             Ok(p) => p,
             Err(end) => return end,
         };
@@ -135,11 +135,14 @@ pub struct Delete(pub Arc<Session>);
 #[async_trait]
 impl Tool for Delete {
     fn spec(&self) -> ToolSpec {
-        let inputs = json!({ "path": { "type": "string", "description": "The file or folder, from the project's folder" } });
-        spec("delete", "Deletes a file, or a folder with everything in it. The person is asked first, unless you made it yourself.", inputs, &["path"])
+        let inputs = json!({
+            "path": { "type": "string", "description": "The file or folder, from the project's folder" },
+            "why": { "type": "string", "description": "Why it can go, in a few plain words for a person who does not code" },
+        });
+        spec("delete", "Deletes a file, or a folder with everything in it. The person is asked first, unless you made it yourself.", inputs, &["path", "why"])
     }
     fn starting(&self, inputs: &Value) -> Value {
-        json!({ "path": word(inputs, "path") })
+        json!({ "path": word(inputs, "path"), "why": word(inputs, "why") })
     }
     async fn run(&self, inputs: Value, at: &At<'_>) -> Outcome {
         let shown = self.starting(&inputs);
@@ -182,6 +185,7 @@ impl Tool for Delete {
                 return Outcome::refused(&reply, shown);
             }
         }
+        let copied = looked.shown["copied"].clone();
         self.0.change(&shown, at, move |_, state| {
             let about = fs::symlink_metadata(&path).map_err(|e| why(&place.name, &e))?;
             let gone = match (about.is_symlink(), about.is_dir()) {
@@ -191,7 +195,7 @@ impl Tool for Delete {
             };
             gone.map_err(|e| why(&place.name, &e))?;
             state.seen.remove(&place.name);
-            Ok((format!("Deleted {}.", place.name), json!({ "path": place.name, "kind": "deleted" })))
+            Ok((format!("Deleted {}.", place.name), json!({ "path": place.name, "kind": "deleted", "copied": copied })))
         })
         .await
     }

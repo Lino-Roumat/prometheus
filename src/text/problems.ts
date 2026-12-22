@@ -18,6 +18,15 @@ const said: Record<string, Say> = {
   service_gone: () => 'This service is no longer connected. Choose another model.',
   no_vision: (app) => `${app} can’t look at pictures. Choose a model that can, or remove the picture.`,
   no_tools: (app) => `This model of ${app} can’t use tools. Choose another one.`,
+  // the coding agent
+  project_busy: () => 'Another chat is changing this project right now. Wait until it is done, or stop it.',
+  cannot_undo: () => 'This can’t be undone any more. Only the last 20 tasks of each project can.',
+  folder_missing: () => 'The project’s folder is gone or was moved. Choose it again on the project’s page.',
+  folder_refused: () => 'This folder holds too much, such as a whole disk or all your documents. Choose the folder of one project.',
+  no_space: () => 'The disk is too full to keep a copy of the project, so nothing was changed.',
+  not_found: () => 'This is no longer there.',
+  not_asking: () => 'This question was already answered.',
+  cannot_run: () => 'The command could not be started.',
   // connections
   unreachable: (app) => `${app} did not answer. Check that it is running and that you are online.`,
   network: () => 'The connection could not be made.',

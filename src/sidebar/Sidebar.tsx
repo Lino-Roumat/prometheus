@@ -8,6 +8,7 @@ import { byName } from '../projects/state'
 import type { Chat } from '../types'
 import { Icon, type IconName } from '../ui/Icon'
 import { Logo } from '../ui/Nano'
+import { Busy } from './Busy'
 import { Ask, IconButton, Popover } from '../ui/parts'
 
 const t = text.side
@@ -26,7 +27,6 @@ async function remove(id: string) {
 
 function Row({ chat }: { chat: Chat }) {
   const current = useApp((s) => s.open?.chat.id === chat.id)
-  const busy = useApp((s) => s.busy.includes(chat.id))
   const [naming, setNaming] = useState(false)
   const [asking, setAsking] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -52,7 +52,7 @@ function Row({ chat }: { chat: Chat }) {
     <div className="chat-row" data-current={current}>
       <button type="button" className="chat-link" aria-current={current ? 'page' : undefined} onClick={() => void openChat(chat.id)} onDoubleClick={() => setNaming(true)}>
         <span>{chat.title}</span>
-        {busy && <i className="busy" role="img" aria-label={t.busy} />}
+        <Busy chat={chat.id} />
       </button>
       <Popover className="chat-menu" button={(p) => <IconButton icon="more" size={16} label={t.more(chat.title)} {...p} />}>
         {(close) => {

@@ -61,13 +61,6 @@ struct ChangeProject {
     change: ProjectChange,
 }
 
-#[derive(Deserialize)]
-struct SetFolder {
-    id: String,
-    /// None takes the link away.
-    folder: Option<String>,
-}
-
 /// Undoes what an answer changed in the project's folder, or brings it back.
 #[derive(Deserialize)]
 struct UndoChanges {
@@ -75,6 +68,12 @@ struct UndoChanges {
     #[serde(default)]
     back: bool,
     edited: Edited,
+}
+
+#[derive(Deserialize)]
+struct SeeChange {
+    id: String,
+    path: String,
 }
 
 #[derive(Deserialize)]
@@ -153,7 +152,7 @@ impl App {
         let (store, hub) = (&self.store, &self.hub);
         match name {
             "start" => answer(json!({
-                "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "settings": store.settings()?,
+                "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "asking": self.answers.open_questions(), "settings": store.settings()?,
                 "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"),
             })),
             "chats" => answer(store.chats()?),
@@ -177,15 +176,15 @@ impl App {
                 })
             }
             "delete_project" => answer(store.delete_project(&given::<Id>(args)?.id)?),
-            "set_folder" => {
-                let f: SetFolder = given(args)?;
-                let folder = f.folder.map(|f| self.agent.check_folder(&f)).transpose()?;
-                answer(store.set_project_folder(&f.id, folder.as_deref())?)
-            }
+            "forget_folder" => answer(store.set_project_folder(&given::<Id>(args)?.id, None)?),
             "undo_changes" => {
                 let u: UndoChanges = given(args)?;
                 self.answers.check_free(&store.message(&u.id)?.chat_id)?;
                 answer(self.agent.undo(&u.id, u.back, u.edited).await?)
+            }
+            "see_change" => {
+                let c: SeeChange = given(args)?;
+                self.agent.see(&c.id, c.path).await
             }
             "add_project_file" => {
                 let f: ProjectFile = given(args)?;
@@ -279,6 +278,16 @@ impl App {
     pub async fn export(&self, to: &Path) -> Result<usize> {
         let (store, to) = (self.store.clone(), to.to_path_buf());
         tokio::task::spawn_blocking(move || export::write(&store, &to)).await.map_err(|e| Problem::new("files").detail(e.to_string()))?
+    }
+
+    /// The folder the coding agent works in. Not part of `call`: only the person chooses it, in a window of the app.
+    pub fn set_folder(&self, project: &str, folder: &Path) -> Result<Value> {
+        let folder = self.agent.check_folder(folder)?;
+        answer(self.store.set_project_folder(project, Some(&folder))?)
+    }
+
+    pub fn folder_of(&self, project: &str) -> Result<Option<String>> {
+        Ok(self.store.project(project)?.folder)
     }
 
     fn show(&self, id: &str) -> Result<Value> {

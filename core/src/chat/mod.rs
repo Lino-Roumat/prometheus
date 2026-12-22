@@ -99,6 +99,10 @@ impl Answers {
         self.asking.reply(step, reply)
     }
 
+    pub fn open_questions(&self) -> Vec<asking::Open> {
+        self.asking.all()
+    }
+
     pub async fn stop_all(&self) {
         let chats: Vec<String> = self.running.lock().unwrap().keys().cloned().collect();
         for c in &chats {

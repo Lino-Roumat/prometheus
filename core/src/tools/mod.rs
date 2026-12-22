@@ -108,10 +108,16 @@ impl Outcome {
     pub fn failed(said: impl Into<String>, shown: Value) -> Outcome {
         Outcome { state: StepState::Failed, ..Outcome::done(said, shown) }
     }
-    pub fn refused(reply: &Reply, shown: Value) -> Outcome {
+    /// What the person said instead is kept in the step as `words`.
+    pub fn refused(reply: &Reply, mut shown: Value) -> Outcome {
         let words = match reply.words.trim() {
             "" => "The person said no, so nothing was done. Do not try the same in another way. Go on without it, or say what you need and why.".into(),
-            w => format!("The person said no, so nothing was done. They said: {w}"),
+            w => {
+                if let Some(s) = shown.as_object_mut() {
+                    s.insert("words".into(), w.into());
+                }
+                format!("The person said no, so nothing was done. They said: {w}")
+            }
         };
         Outcome { state: StepState::Refused, ..Outcome::done(words, shown) }
     }

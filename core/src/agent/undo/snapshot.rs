@@ -91,7 +91,7 @@ impl Pieces {
         Pieces { dir }
     }
 
-    fn place(&self, hash: &str) -> PathBuf {
+    pub fn place(&self, hash: &str) -> PathBuf {
         self.dir.join(&hash[..2]).join(hash)
     }
 

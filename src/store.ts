@@ -1,8 +1,8 @@
 // What the screen knows. The core owns the truth; this is the part being looked at.
 
 import { useSyncExternalStore } from 'react'
-import { asProblem, call, listen } from './host'
-import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Project, Settings, Source, Start } from './types'
+import { asProblem, call, listen, shell } from './host'
+import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step } from './types'
 import { addWords, putStep } from './words'
 
 export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory'
@@ -15,6 +15,8 @@ export interface State {
   /** The project whose page is open. */
   projectId: string | null
   busy: string[]
+  /** Steps that wait for the person, in any chat. */
+  asking: Question[]
   open: OpenChat | null
   /** null until the first look is done. */
   sources: Source[] | null
@@ -32,7 +34,7 @@ export interface State {
 }
 
 let state: State = {
-  ready: false, view: 'home', chats: [], projects: [], projectId: null, busy: [], open: null, sources: null, settings: {}, favourites: [],
+  ready: false, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], open: null, sources: null, settings: {}, favourites: [],
   presets: [], version: '', notice: null, newModel: null, newEffort: null, justSaved: null,
 }
 const watchers = new Set<() => void>()
@@ -92,12 +94,13 @@ function onEvent(e: CoreEvent) {
   }
   if (e.type === 'finished') {
     latest.set(e.messageId, 'finished')
-    set({ busy: state.busy.filter((id) => id !== e.chatId) })
+    set({ busy: state.busy.filter((id) => id !== e.chatId), asking: state.asking.filter((q) => q.chat !== e.chatId) })
     void refreshChats()
     if (open) void reload(e.chatId)
     return
   }
   if (e.type === 'step') {
+    noteQuestion(e.chatId, e.step)
     if (open) change(open, e.messageId, open.running, (m) => putStep(m, e.step))
     return
   }
@@ -107,6 +110,14 @@ function onEvent(e: CoreEvent) {
   if (!open) return
   if (e.type === 'phase') return set({ open: { ...open, running: progress } })
   change(open, e.messageId, progress, (m) => addWords(m, e))
+}
+
+function noteQuestion(chat: string, step: Step) {
+  const known = state.asking.some((q) => q.step === step.id)
+  if (known === (step.state === 'asking')) return
+  if (known) return set({ asking: state.asking.filter((q) => q.step !== step.id) })
+  set({ asking: [...state.asking, { step: step.id, chat }] })
+  if (!document.hasFocus()) void shell('call_back')
 }
 
 /** Changes one answer. When something before the change was missed, the chat is read again. */

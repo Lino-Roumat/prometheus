@@ -99,7 +99,7 @@ impl Job {
                     let change = &change;
                     Box::pin(async move {
                         // open before it is shown, so that the quickest click finds it
-                        let question = self.all.asking.open(&id);
+                        let question = self.all.asking.open(&self.chat, &id);
                         let _ = change(&|s| (s.state, s.shown) = (StepState::Asking, shown.clone()), None);
                         let reply = question.wait().await;
                         let _ = change(&|s| s.state = StepState::Running, None);

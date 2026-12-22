@@ -218,7 +218,7 @@ fn half_the_pc_is_never_copied() {
     assert_eq!(refused(t.project.ancestors().last().unwrap()), "folder_refused");
     assert_eq!(refused(&t.project.join("nothing")), "folder_missing");
     for bad in ["", "a", "a.b", "..x", "../a.b", "a./b"] {
-        assert_eq!(t.undo.summary(bad).unwrap_err().code, "not_found");
+        assert_eq!(t.undo.summary(bad).unwrap_err().code, "cannot_undo");
     }
 }
 
@@ -235,7 +235,7 @@ fn only_the_last_tasks_are_kept_and_they_still_work() {
     }
     let last = t.begin();
     t.undo.finish(&last).unwrap();
-    assert_eq!(t.undo.summary(&tasks[0]).unwrap_err().code, "not_found");
+    assert_eq!(t.undo.summary(&tasks[0]).unwrap_err().code, "cannot_undo");
     let home = t.undo.home(&fs::canonicalize(&t.project).unwrap());
     assert_eq!(home.tasks().len(), KEEP);
     let task = &tasks[4];

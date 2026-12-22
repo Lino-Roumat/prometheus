@@ -1,0 +1,97 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { call } from '../host'
+import { attempt } from '../store'
+import { field, value } from '../steps/field'
+import { text } from '../text'
+import type { Message, Step } from '../types'
+import { Icon, type IconName } from '../ui/Icon'
+import { Button } from '../ui/parts'
+import { Diff } from './Diff'
+import './agent.css'
+
+const t = text.agent.ask
+const f = t.facts
+
+/** What the core sends with a step that asks. */
+interface Asked {
+  what: 'readOutside' | 'changeOutside' | 'secret' | 'delete' | 'run'
+  path?: string
+  folder?: boolean
+  undo?: boolean
+  internet?: boolean
+  deletes?: boolean
+  /** A file with passwords a command names, or whether the file to delete is one. */
+  secret?: string | boolean | null
+}
+
+interface Look {
+  icon: IconName
+  title: string
+  why?: string | null
+  facts: [string, ReactNode][]
+  yes?: string
+  no?: string
+}
+
+function lookOf(s: Step, a: Asked, m: Message): Look {
+  const path = a.path ?? ''
+  const goesTo: [string, string] = [f.goesTo, t.goesTo(m.modelName ?? '', m.place === 'cloud')]
+  switch (a.what) {
+    case 'readOutside':
+      return { icon: 'file', title: t.outside, why: t.outsideWhy, facts: [[f.where, path], goesTo] }
+    case 'secret':
+      return { icon: 'file', title: t.secret, why: t.secretWhy, facts: [[f.file, path], goesTo] }
+    case 'changeOutside':
+      return { icon: 'pen', title: t.changeOutside, why: t.changeOutsideWhy, facts: [[f.file, path], [f.changes, <Diff text={field(s, 'diff') ?? ''} />], [f.undo, t.undoNo]] }
+    case 'delete':
+      return {
+        icon: 'bin', title: t.deleteTitle(path, !!a.folder), why: field(s, 'why'), yes: t.delete, no: t.keep(!!a.folder),
+        facts: [[a.folder ? f.folder : f.file, path], ...(a.secret ? [[f.passwords, t.withPasswords] as [string, string]] : []), [f.undo, a.undo ? t.undoFile(!!a.folder) : t.undoNotCopied]],
+      }
+    case 'run': {
+      const facts: Look['facts'] = [[f.command, <code>{field(s, 'command')}</code>]]
+      if (a.internet) facts.push([f.internet, t.internetFact])
+      if (a.deletes) facts.push([f.deletes, t.deletesFact])
+      if (typeof a.secret === 'string') facts.push([f.passwords, t.passwordsFact(a.secret)])
+      facts.push([f.undo, a.internet ? t.undoInternet : t.undoProject])
+      const title = a.internet ? t.internet : a.deletes ? t.deletes : t.opensSecret
+      return { icon: a.internet ? 'web' : a.deletes ? 'bin' : 'code', title, why: field(s, 'why'), facts }
+    }
+  }
+}
+
+/** Cards can follow each other in the same place, so a second click of a double click must not say yes to the next. */
+function useCalm() {
+  const [calm, setCalm] = useState(false)
+  useEffect(() => {
+    const wait = setTimeout(() => setCalm(true), 400)
+    return () => clearTimeout(wait)
+  }, [])
+  return calm
+}
+
+export function AskCard({ step, m }: { step: Step; m: Message }) {
+  const calm = useCalm()
+  const [sent, setSent] = useState(false)
+  const asked = value(step, 'ask') as Asked | undefined
+  if (!asked) return null
+  const look = lookOf(step, asked, m)
+  const reply = async (yes: boolean) => {
+    setSent(true)
+    await attempt(call('reply', { id: step.id, yes }))
+    setSent(false)
+  }
+  return (
+    <section className="ask-card" aria-label={t.label}>
+      <div>
+        <h2><Icon name={look.icon} />{look.title}</h2>
+        {look.why && <p className="muted">{look.why}</p>}
+      </div>
+      <dl>{look.facts.map(([name, what]) => <div key={name}><dt>{name}</dt><dd>{what}</dd></div>)}</dl>
+      <div className="actions">
+        <Button kind="main" disabled={!calm || sent} onClick={() => void reply(true)}>{look.yes ?? t.allow}</Button>
+        <Button disabled={!calm || sent} onClick={() => void reply(false)}>{look.no ?? t.deny}</Button>
+      </div>
+    </section>
+  )
+}

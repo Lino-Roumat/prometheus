@@ -82,8 +82,8 @@ impl Session {
         Ok(place)
     }
 
-    /// The same for a file that is about to be changed.
-    pub async fn open_to_change(&self, asked: &str, shown: &Value, at: &At<'_>) -> Result<Place, Outcome> {
+    /// The same for a file that is about to be changed. `diff` is what will be different, for the person to judge.
+    pub async fn open_to_change(&self, asked: &str, diff: String, shown: &Value, at: &At<'_>) -> Result<Place, Outcome> {
         let place = self.folder.find(asked).map_err(|e| Outcome::failed(e, shown.clone()))?;
         if place.inside && (place.name == ".git" || place.name.starts_with(".git/")) {
             return Err(Outcome::failed("Files in .git are git's own. Use git itself to change them.", shown.clone()));
@@ -92,7 +92,9 @@ impl Session {
             // opening it shows the model what is in it
             return if is_secret(&place.name) && place.path.exists() { self.open(asked, shown, at).await } else { Ok(place) };
         }
-        self.ask("changeOutside", &place, shown, at).await?;
+        let mut shown = shown.clone();
+        shown["diff"] = json!(diff);
+        self.ask("changeOutside", &place, &shown, at).await?;
         Ok(place)
     }
 
@@ -105,6 +107,7 @@ impl Session {
 
     /// Changes something in the project, after making the copy if this is the first change. Runs to its end
     /// even when the person presses Stop, because half a change is worse than one more.
+    /// The step that made the copy says so with `copied`.
     pub async fn change(self: &Arc<Self>, shown: &Value, at: &At<'_>, how: impl FnOnce(&Session, &mut State) -> Did + Send + 'static) -> Outcome {
         if self.state().task.is_none() {
             let mut now = shown.clone();
@@ -117,8 +120,13 @@ impl Session {
             if state.over {
                 return Err((String::from("The answer was stopped."), None));
             }
+            let first = state.task.is_none();
             me.copy(&mut state, &message).map_err(|p| (copy_failed(&p), Some(p)))?;
-            how(&me, &mut state).map_err(|e| (e, None))
+            let (said, mut shown) = how(&me, &mut state).map_err(|e| (e, None))?;
+            if first {
+                shown["copied"] = json!(true);
+            }
+            Ok((said, shown))
         });
         match did.await {
             Ok(Ok((said, shown))) => Outcome::done(said, shown),

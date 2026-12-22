@@ -2,6 +2,7 @@
 //! The whole project is looked at before and after, instead of trusting a list of changes.
 
 mod restore;
+mod see;
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -251,9 +252,9 @@ impl Undo {
 
     fn find(&self, task: &str) -> Result<(Home, Task)> {
         let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-        let (key, rest) = task.split_once('.').filter(|(a, b)| plain(a) && plain(b)).ok_or_else(|| Problem::new("not_found"))?;
+        let (key, rest) = task.split_once('.').filter(|(a, b)| plain(a) && plain(b)).ok_or_else(|| Problem::new("cannot_undo"))?;
         let home = Home::new(&self.dir, key.into());
-        let found = read(&home.dir.join("tasks").join(format!("{key}.{rest}.json"))).map_err(|_| Problem::new("not_found"))?;
+        let found = read(&home.dir.join("tasks").join(format!("{key}.{rest}.json"))).map_err(|_| Problem::new("cannot_undo"))?;
         Ok((home, found))
     }
 }

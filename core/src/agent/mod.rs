@@ -18,9 +18,9 @@ use crate::store::{Project, Store};
 use crate::tools::Tools;
 use place::Folder;
 use runner::Runner;
-use serde_json::json;
+use serde_json::{json, Value};
 use session::Session;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use undo::{Edited, Outcome, Undo};
 
@@ -74,8 +74,8 @@ impl Agent {
     }
 
     /// Checks a folder the person chose, and returns how it is written.
-    pub fn check_folder(&self, folder: &str) -> Result<String> {
-        self.undo.check(&PathBuf::from(folder)).map(|p| place::plain(&p))
+    pub fn check_folder(&self, folder: &Path) -> Result<String> {
+        self.undo.check(folder).map(|p| place::plain(&p))
     }
 
     /// Undoes what an answer changed, or brings it back. Answers with what it asks, or how it went.
@@ -88,6 +88,25 @@ impl Agent {
                 store.save_changes(&copy.message_id, Some(&json!(undo.summary(&copy.task)?)))?;
             }
             Ok(done)
+        });
+        work.await.unwrap_or_else(|e| Err(Problem::new("files").detail(e.to_string())))
+    }
+
+    /// What an answer changed in one file. Without a `diff` when the file holds no words, or too many.
+    pub async fn see(&self, message: &str, path: String) -> Result<Value> {
+        let copy = self.store.copy_of(message)?;
+        let undo = self.undo.clone();
+        let work = tokio::task::spawn_blocking(move || {
+            if place::is_secret(&path) {
+                return Ok(json!({ "secret": true }));
+            }
+            Ok(match undo.see(&copy.task, &path)? {
+                Some((old, new)) => {
+                    let (diff, added, removed) = text::difference(&old, &new);
+                    json!({ "diff": diff, "added": added, "removed": removed })
+                }
+                None => json!({}),
+            })
         });
         work.await.unwrap_or_else(|e| Err(Problem::new("files").detail(e.to_string())))
     }

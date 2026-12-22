@@ -4,7 +4,7 @@ mod common;
 use common::*;
 use serde_json::{json, Value};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 struct Work {
     t: Trial,
@@ -24,7 +24,7 @@ impl Work {
             fs::write(at.join(path), text).unwrap();
         }
         let project = t.call("save_project", json!({ "name": "Boat" })).await["id"].as_str().unwrap().to_string();
-        let p = t.call("set_folder", json!({ "id": project, "folder": at })).await;
+        let p = t.app.set_folder(&project, &at).unwrap();
         assert!(p["folder"].as_str().unwrap().ends_with("boat"));
         Work { t, project, _folder: folder, at }
     }
@@ -97,9 +97,18 @@ async fn files_are_read_changed_and_made_without_asking_and_undone() {
     let told = asked["messages"][0]["content"].as_str().unwrap();
     assert!(told.contains("Never say that something works") && !told.contains("write all of it again"));
 
+    let seen = w.t.call("see_change", json!({ "id": m["id"], "path": "src/sail.js" })).await;
+    assert_eq!(seen, json!({ "diff": " let sail = 1\n-let mast = 2\n+let mast = 3\n", "added": 1, "removed": 1 }));
+    assert_eq!(w.t.call("see_change", json!({ "id": m["id"], "path": "docs/how.md" })).await["diff"], "+Pull the rope.\n");
+
     let undone = w.t.call("undo_changes", json!({ "id": m["id"], "edited": "ask" })).await;
     assert_eq!(undone, json!({ "is": "done", "kept": [], "failed": [] }));
     assert_eq!((w.read("src/sail.js").unwrap().contains("mast = 2"), w.read("docs/how.md")), (true, None));
+    // and the model is told, or it would build on what is gone
+    let next = w.t.call("ask", json!({ "chatId": m["chatId"], "text": "And now?", "model": QWEN, "effort": "off" })).await;
+    w.t.done(next["chat"]["id"].as_str().unwrap()).await;
+    let asked = w.t.world.state.questions("strata").pop().unwrap();
+    assert!(asked["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap().starts_with("[I undid every change"), "{asked}");
     w.t.call("undo_changes", json!({ "id": m["id"], "back": true, "edited": "ask" })).await;
     assert_eq!(w.read("docs/how.md").unwrap(), "Pull the rope.\n");
     // the person changed it meanwhile, so they are asked
@@ -158,7 +167,8 @@ async fn passwords_and_places_outside_ask() {
     let outside = w.reply(&id, true, "").await;
     assert_eq!(outside["what"], "readOutside");
     assert!(outside["path"].as_str().unwrap().ends_with("letter.txt"));
-    w.t.until(&id, |m, _| asking(m).is_some_and(|s| s["shown"]["ask"]["what"] == "changeOutside")).await;
+    let m = w.t.until(&id, |m, _| asking(m).is_some_and(|s| s["shown"]["ask"]["what"] == "changeOutside")).await;
+    assert_eq!(asking(&m).unwrap()["shown"]["diff"], "+x\n");
     w.reply(&id, false, "").await;
     let m = w.t.done(&id).await;
     assert_eq!(states(&m), ["done", "done", "done", "refused", "done"]);
@@ -229,12 +239,12 @@ async fn stopping_while_it_asks_means_no() {
 #[tokio::test]
 async fn a_folder_that_is_too_wide_or_gone_is_refused() {
     let w = Work::new(&[]).await;
-    let folder = |f: Value| json!({ "id": w.project, "folder": f });
-    assert_eq!(w.t.code("set_folder", folder(json!("/"))).await, "folder_refused");
-    assert_eq!(w.t.code("set_folder", folder(json!(w.t.folder.path()))).await, "folder_refused");
-    assert_eq!(w.t.code("set_folder", folder(json!("/not/there"))).await, "folder_missing");
+    let set = |f: &Path| w.t.app.set_folder(&w.project, f).unwrap_err().code;
+    assert_eq!(set(Path::new("/")), "folder_refused");
+    assert_eq!(set(w.t.folder.path()), "folder_refused");
+    assert_eq!(set(Path::new("/not/there")), "folder_missing");
     fs::remove_dir_all(&w.at).unwrap();
     let id = w.say("hello").await;
     assert_eq!(w.t.done(&id).await["problem"]["code"], "folder_missing");
-    assert_eq!(w.t.call("set_folder", folder(Value::Null)).await["folder"], Value::Null);
+    assert_eq!(w.t.call("forget_folder", json!({ "id": w.project })).await["folder"], Value::Null);
 }

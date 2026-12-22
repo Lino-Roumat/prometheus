@@ -45,6 +45,8 @@ export interface Project {
   createdAt: number
   updatedAt: number
   files: FileInfo[]
+  /** Where the coding agent works, on this PC. */
+  folder: string | null
 }
 
 export interface Memory {
@@ -72,13 +74,29 @@ export interface Step {
   /** Steps with the same number were asked for at the same time. */
   round: number
   tool: string
-  state: 'waiting' | 'running' | 'done' | 'failed' | 'refused' | 'stopped'
+  state: 'waiting' | 'running' | 'asking' | 'done' | 'failed' | 'refused' | 'stopped'
   /** Each tool has its own form, see src/steps/kinds.tsx. */
   shown: unknown
   /** How much of the answer and of the thinking was there before it. */
   bodyAt: number
   thinkingAt: number
   totalMs: number | null
+}
+
+/** What an answer changed in the project's folder. */
+export interface Changes {
+  state: 'running' | 'done' | 'undoing' | 'undone' | 'bringingBack'
+  /** Prometheus closed before the answer ended. */
+  cutShort: boolean
+  changes: { kind: 'new' | 'changed' | 'deleted'; path: string }[]
+  /** What undo does not cover, and why. */
+  leftOut: Record<string, 'rebuilt' | 'unreadable'>
+}
+
+/** A step that waits for the person, and its chat. */
+export interface Question {
+  step: string
+  chat: string
 }
 
 export interface Message {
@@ -101,6 +119,7 @@ export interface Message {
   factsLeft: number
   memory: MemoryStep | null
   steps: Step[]
+  changes: Changes | null
   createdAt: number
   files: FileInfo[]
   versions: string[]
@@ -177,6 +196,7 @@ export interface Start {
   chats: Chat[]
   projects: Project[]
   busy: string[]
+  asking: Question[]
   settings: Settings
   favourites: string[]
   presets: Preset[]

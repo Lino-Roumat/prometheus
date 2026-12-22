@@ -72,6 +72,9 @@
 .aside-title { display: flex; align-items: center; justify-content: space-between; }
 .project-body > aside p { padding-right: 8px; line-height: 1.6; }
 .project-body > aside .words { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.project-body > aside .folder-path { overflow-wrap: anywhere; user-select: text; }
+.project-body > aside .button { align-self: flex-start; margin-top: 4px; }
+.menu.folder-menu { width: 15rem; }
 .project-body > aside ul { list-style: none; margin: 0; padding: 0; }
 .project-body > aside li { display: flex; align-items: center; gap: 12px; min-height: 2.25rem; }
 .project-body > aside li svg { color: var(--mu); }

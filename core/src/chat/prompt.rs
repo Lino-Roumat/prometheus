@@ -61,6 +61,14 @@ fn in_words(used: &[Used]) -> String {
     format!("[For the answer above, these tools were used:{lines}]\n\n")
 }
 
+/// The project is not as the model left it when the person took its changes back.
+fn undone(m: &Message) -> &'static str {
+    match m.changes.as_ref().and_then(|c| c["state"].as_str()) {
+        Some("undone" | "undoing") => "[I undid every change you made to the files in the answer above, so they are as they were before it.]\n\n",
+        _ => "",
+    }
+}
+
 /// What there was no room for, besides older messages.
 #[derive(Default)]
 pub struct Left {
@@ -81,10 +89,12 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
         let used = if m.steps.is_empty() { vec![] } else { store.used(&m.id)? };
         if !used.is_empty() && !tools.is_empty() {
             out.extend(with_calls(m, &used));
+            told.push_str(undone(m));
             continue;
         }
         if !used.is_empty() {
             told.push_str(&in_words(&used));
+            told.push_str(undone(m));
         }
         if m.role == "assistant" && m.body.trim().is_empty() {
             // an answer that failed before its first word; its question goes with the next one

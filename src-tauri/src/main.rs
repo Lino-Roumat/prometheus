@@ -48,6 +48,32 @@ async fn save_text(app: AppHandle, name: String, text: String) -> Result<bool> {
     Ok(true)
 }
 
+/// Asks for the folder the coding agent may work in. None when the person changed their mind.
+#[tauri::command]
+async fn choose_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Result<Option<Value>> {
+    let (send, chosen) = tokio::sync::oneshot::channel();
+    let mut window = app.dialog().file();
+    if let Some(now) = core(&core_)?.folder_of(&id)? {
+        window = window.set_directory(now);
+    }
+    window.pick_folder(move |p| drop(send.send(p)));
+    let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    core(&core_)?.set_folder(&id, &path).map(Some)
+}
+
+/// Shows the project's folder in the file explorer.
+#[tauri::command]
+fn open_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Result<()> {
+    let folder = core(&core_)?.folder_of(&id)?.ok_or_else(|| Problem::new("folder_missing"))?;
+    app.opener().open_path(folder, None::<&str>).map_err(|e| Problem::new("folder_missing").detail(e.to_string()))
+}
+
+/// Makes the taskbar button blink when something waits for the person and they look elsewhere.
+#[tauri::command]
+fn call_back(window: WebviewWindow) {
+    let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+}
+
 /// Keeps a web page for the sealed preview and returns its address.
 #[tauri::command]
 fn preview(pages: State<'_, Previews>, page: String) -> String {
@@ -142,7 +168,7 @@ fn main() {
             app.manage(core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, export, save_text, preview, open_copies, open_link, ready, minimize, maximize, close])
+        .invoke_handler(tauri::generate_handler![call, export, save_text, choose_folder, open_folder, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {

@@ -162,6 +162,9 @@ impl Tool for Run {
         if ready.state != crate::tools::StepState::Done {
             return ready;
         }
+        if ready.shown["copied"] == true {
+            shown["copied"] = json!(true);
+        }
         self.secrets.learn(&self.session.folder.root);
         let started = runner.command(&program).and_then(|c| self.session.programs.start(c));
         match started {
