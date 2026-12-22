@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "trial"]
+members = ["core", "trial", "src-tauri"]
 
 [workspace.package]
 version = "1.0.0"

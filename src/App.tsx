@@ -84,7 +84,8 @@ export function App() {
     }
   }, [])
 
-  if (!ready) return <Notice />
+  // the window can always be moved and closed, even when the saved data could not be opened
+  if (!ready) return <main><TopBar /><Notice /></main>
   return (
     <div className="app">
       <Sidebar onSearch={() => setSearching(true)} />

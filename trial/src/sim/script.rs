@@ -91,6 +91,8 @@ pub fn reply(state: &Shared, app: &str, b: Value, thinks: bool, format: fn(Line)
     let parts = futures_util::stream::iter(lines).then(move |l| {
         let _ = &writing;
         async move {
+            // thinking is slow enough to be seen
+            let pause = if matches!(l, Line::Think(_)) { 40 } else { pause };
             tokio::time::sleep(Duration::from_millis(pause)).await;
             match l {
                 Line::Lost => Err(std::io::Error::other("lost")),
