@@ -1,5 +1,6 @@
 //! Prometheus without its screen. See ARCHITECTURE.md for how the parts fit together.
 
+pub mod agent;
 mod backup;
 mod calls;
 mod chat;

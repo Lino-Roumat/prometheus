@@ -18,3 +18,13 @@ jobs:
         with: { persist-credentials: false }
       - run: cargo build --release --locked
       - run: ./trial.ps1
+
+  undo:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: swatinem/rust-cache@v2
+      - run: cargo test --locked --release -p prometheus-core undo
+      - run: cargo test --locked --release -p prometheus-core big_project -- --ignored --nocapture

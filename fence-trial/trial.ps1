@@ -140,6 +140,14 @@ try {
   Write-Host '== Inside: everyday work'
   Fenced $best "cmd /c $tools\with-path.cmd powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt"
   Copy-Item "$project\work-inside.txt" $out -ErrorAction SilentlyContinue
+  Write-Host '== Can the name service be told to refuse anyone at all?'
+  netsh rpc filter delete filter filterkey=all | Out-Host
+  $rules -notmatch 'remote_user_token' | Set-Content -Encoding ascii "$tools\names.txt"
+  netsh -f "$tools\names.txt" | Out-Null
+  $test = { try { [Net.Dns]::GetHostAddresses("t$(Get-Random).github.io").Count -gt 0 } catch { $_.Exception.Message } }
+  Write-Host "refusing everyone, name found: $(& $test)"
+  netsh rpc filter delete filter filterkey=all | Out-Null
+  Write-Host "the service listens on: $(@(Get-ChildItem '\\.\pipe\' -ErrorAction SilentlyContinue | Where-Object Name -Match 'dns').Name -join ', ')"
 }
 finally {
   Remove-NetFirewallRule -Name PrometheusFence
