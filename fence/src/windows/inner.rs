@@ -35,7 +35,7 @@ unsafe fn narrowed(sid: &str) -> io::Result<HANDLE> {
     let (everyone, common, project) = (Sid::read("S-1-1-0")?, Sid::read(key::COMMON)?, Sid::read(sid)?);
     let only = [everyone.0, login, common.0, project.0].map(|s| SID_AND_ATTRIBUTES { Sid: s, Attributes: 0 });
     let mut narrow: HANDLE = ptr::null_mut();
-    let t = var("FENCE_TRY").unwrap_or_default();
+    let t = if var("FENCE_LINE")?.contains(" check ") { String::new() } else { var("FENCE_TRY").unwrap_or_default() };
     if !t.is_empty() {
         let me = Sid::read(&myself()?)?;
         let more: Vec<Sid> = ["S-1-5-11", "S-1-5-4", "S-1-2-0", "S-1-5-32-545", "S-1-5-12", "S-1-5-18", "S-1-5-113", "S-1-5-15", "S-1-5-64-10"].iter().map(|s| Sid::read(s).unwrap()).collect();
@@ -50,6 +50,10 @@ unsafe fn narrowed(sid: &str) -> io::Result<HANDLE> {
             "read" => { all.push(plain(me.0)); all.extend(more.iter().map(|s| plain(s.0))); flags = DISABLE_MAX_PRIVILEGE }
             "none" => all.clear(),
             "deny" => { all.clear(); off.push(plain(more[0].0)) }
+            "denymore" => { all.clear(); off.extend([more[0].0, more[1].0, more[2].0, more[6].0].map(plain)) }
+            "users" => { all.clear(); off.extend([more[0].0, more[3].0].map(plain)) }
+            "bare" => { all.clear(); flags = 0 }
+            "asis" => { return Ok(own) }
             "priv" => flags = WRITE_RESTRICTED,
             _ => {}
         }

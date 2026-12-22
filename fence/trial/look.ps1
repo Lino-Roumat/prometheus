@@ -10,11 +10,23 @@ function Go($try, $line) {
   Write-Host "=== [$try] $line"
   & $drive run online $project 2>&1 | Select-Object -Last 12 | ForEach-Object { "    $_" } | Out-Host
 }
-foreach ($t in '', 'me', 'au', 'all', 'read', 'priv', 'none', 'deny') { Go $t 'curl.exe -sS -v -m 15 -o NUL https://github.com 2>&1 | Select-String "schannel|HTTP/|error|failed"' }
-Go '' 'try { (Invoke-WebRequest https://github.com -UseBasicParsing).StatusCode } catch { $_.Exception.ToString() }'
-Go '' 'git ls-remote https://github.com/rust-lang/cargo HEAD; git config --system --list --show-origin | Select-String ssl'
-Go '' 'cargo fetch'
-Go '' 'python -m pip download --no-deps -d x six'
-Go '' 'node -e "fetch(''https://github.com'').then(r=>console.log(r.status))"'
-Go '' 'dotnet nuget list source; dotnet new console -o cs --no-restore; dotnet add cs package Newtonsoft.Json'
+New-Item -ItemType Directory -Force C:\like-a-second-drive | Out-Null
+icacls C:\like-a-second-drive /grant '*S-1-5-11:(OI)(CI)M' | Out-Null
+$probe = @'
+import os, tempfile, subprocess
+def go(name, f):
+    try: f(); print("  can   ", name)
+    except Exception as e: print("  CANNOT", name, str(e)[:90])
+def put(p): open(p, "w").write("x")
+def private():
+    d = tempfile.mkdtemp(); put(os.path.join(d, "a"))
+go("private folder", private)
+for d in [os.environ["TEMP"], ".", r"C:\ProgramData", r"C:\Windows\Temp", r"C:\Users\Public", r"C:\like-a-second-drive"]:
+    go("write " + d, lambda: put(os.path.join(d, "probe-%d.txt" % os.getpid())))
+go("folder on C", lambda: os.mkdir(r"C:\probe-%d" % os.getpid()))
+r = subprocess.run(["curl.exe", "-sS", "-m", "15", "-o", "NUL", "-w", "%{http_code}", "https://github.com"], capture_output=True, text=True)
+print("  curl:", r.stdout, r.stderr[:110])
+'@
+$probe | Set-Content "$project\probe.py"
+foreach ($t in '', 'me', 'au', 'all', 'read', 'priv', 'none', 'bare', 'asis', 'deny', 'denymore', 'users') { Go $t 'whoami /groups | Select-String "restrict|deny"; python probe.py' }
 & $drive off
