@@ -40,4 +40,4 @@ npm run screens                      # the real screens, with pretend models
 2. Write what is new for the person using the app in `releases/v<version>.md`.
 3. Merge to `main`, then open Actions, Release on GitHub and choose "Run workflow".
 
-This starts `.github/workflows/release.yml`: it runs every check above, tries the installer on Windows, and publishes that same installer with its tag. Nothing is published when a check fails.
+This starts `.github/workflows/release.yml`: it runs every check above, tries the installer on Windows as an update over the version published now, and publishes that same installer with its tag. Nothing is published when a check fails.
