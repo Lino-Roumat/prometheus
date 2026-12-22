@@ -38,6 +38,8 @@ pub struct App {
     /// Something to tell the person at start, such as data brought back from a copy.
     notice: Option<Problem>,
     asking: Mutex<()>,
+    /// The last thing deleted on the Memory page, to put it back when asked.
+    deleted_facts: Mutex<Vec<store::Memory>>,
 }
 
 impl App {
@@ -50,7 +52,7 @@ impl App {
         let hub = Arc::new(Hub::new(store.clone(), c.secrets, c.addresses));
         let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone());
         keep_copies(store.clone(), copies_dir.clone(), c.tell);
-        Ok(App { store, hub, answers, copies_dir, notice, asking: Mutex::default() })
+        Ok(App { store, hub, answers, copies_dir, notice, asking: Mutex::default(), deleted_facts: Mutex::default() })
     }
 
     pub fn copies_dir(&self) -> &Path {

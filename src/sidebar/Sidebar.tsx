@@ -113,7 +113,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         {!chats.length && <p className="muted">{t.empty}</p>}
       </div>
       <div className="side-links bottom">
-        <button type="button" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => goTo('settings')}><Icon name="gear" />{t.settings}</button>
+        <button type="button" aria-current={view === 'settings' || view === 'memory' ? 'page' : undefined} onClick={() => goTo('settings')}><Icon name="gear" />{t.settings}</button>
       </div>
     </nav>
   )

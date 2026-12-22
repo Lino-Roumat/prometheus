@@ -3,7 +3,7 @@
 use crate::chat::first_title;
 use crate::models::{Model, PRESETS};
 use crate::problem::{Problem, Result};
-use crate::store::{ChatChange, NewAnswer, NewFile, ProjectChange, Service, PRIVATE};
+use crate::store::{ChatChange, Fact, NewAnswer, NewFile, ProjectChange, Service, PRIVATE};
 use crate::{backup, export, App};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,20 @@ struct ChangeProject {
 struct ProjectFile {
     id: String,
     file: String,
+}
+
+#[derive(Deserialize)]
+struct WriteFact {
+    /// None adds a new one.
+    id: Option<String>,
+    #[serde(flatten)]
+    fact: Fact,
+}
+
+#[derive(Deserialize)]
+struct DeleteFacts {
+    /// None deletes everything.
+    id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -145,6 +159,22 @@ impl App {
                 let f: ProjectFile = given(args)?;
                 answer(store.remove_project_file(&f.id, &f.file)?)
             }
+            "memories" => answer(store.memories()?),
+            "write_fact" => {
+                let w: WriteFact = given(args)?;
+                answer(store.write_fact(w.id.as_deref(), &w.fact)?)
+            }
+            "delete_facts" => {
+                let gone = store.delete_facts(given::<DeleteFacts>(args)?.id.as_deref())?;
+                *self.deleted_facts.lock().unwrap_or_else(|e| e.into_inner()) = gone;
+                Ok(Value::Null)
+            }
+            "undo_delete" => answer(store.put_back(&std::mem::take(&mut *self.deleted_facts.lock().unwrap_or_else(|e| e.into_inner())))?),
+            "unlearn" => {
+                let id = given::<Id>(args)?.id;
+                store.unlearn(&id)?;
+                answer(store.message(&id)?)
+            }
             "ask" => self.ask(given(args)?),
             "again" => self.again(given(args)?),
             "stop" => {
@@ -191,6 +221,9 @@ impl App {
                 let s: Setting = given(args)?;
                 if s.key.starts_with(PRIVATE) {
                     return Err(Problem::new("bad_request"));
+                }
+                if s.key == "memory" {
+                    store.start_learning_from_now()?;
                 }
                 answer(store.set_setting(&s.key, &s.value)?)
             }

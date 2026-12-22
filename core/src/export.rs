@@ -1,7 +1,7 @@
 //! Everything in one zip: pages anyone can read, the attached files, and one complete file for other programs.
 
 use crate::problem::{Problem, Result};
-use crate::store::{Message, Store};
+use crate::store::{Kind, Memory, Message, Project, Store};
 use serde_json::json;
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -36,6 +36,19 @@ fn page(title: &str, messages: &[Message]) -> String {
         }
         out.push_str(m.body.trim());
         out.push('\n');
+    }
+    out
+}
+
+fn facts(all: &[Memory], projects: &[Project]) -> String {
+    let mut groups = vec![("About you".to_string(), Kind::You, None), ("How you like answers".to_string(), Kind::Answers, None)];
+    groups.extend(projects.iter().map(|p| (p.name.clone(), Kind::Project, Some(p.id.as_str()))));
+    let mut out = String::from("# What Prometheus remembers\n");
+    for (title, kind, project) in groups {
+        let lines: String = all.iter().filter(|m| m.kind == kind && m.project_id.as_deref() == project).map(|m| format!("- {}\n", m.text)).collect();
+        if !lines.is_empty() {
+            out.push_str(&format!("\n## {title}\n\n{lines}"));
+        }
     }
     out
 }
@@ -95,7 +108,11 @@ fn write_all(store: &Store, to: &Path) -> Result<usize> {
             add(format!("{folder}/{}", file_name(stem, &ending, &mut used)), &data)?;
         }
     }
-    add("everything.json".into(), serde_json::to_string_pretty(&json!({ "format": 1, "chats": all, "projects": projects, "settings": store.settings()? }))?.as_bytes())?;
+    let memory = store.memories()?;
+    if !memory.is_empty() {
+        add("Memory.md".into(), facts(&memory, &projects).as_bytes())?;
+    }
+    add("everything.json".into(), serde_json::to_string_pretty(&json!({ "format": 1, "chats": all, "projects": projects, "memory": memory, "settings": store.settings()? }))?.as_bytes())?;
     zip.finish().map_err(zip_error)?;
     Ok(chats.len())
 }

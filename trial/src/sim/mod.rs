@@ -39,10 +39,14 @@ impl State {
     fn unload(&self, app: &str) {
         self.loaded.lock().unwrap().retain(|(a, _)| a != app);
     }
-    /// The questions one app received, without the requests for a name.
+    /// The questions one app received, without what is asked after an answer.
     pub fn questions(&self, app: &str) -> Vec<Value> {
         let all = self.asked.lock().unwrap();
-        all.iter().filter(|(a, b)| a == app && !b.to_string().contains("Name this conversation")).map(|(_, b)| b.clone()).collect()
+        all.iter().filter(|(a, b)| a == app && !b.to_string().contains("Name this conversation") && !script::is_learning(b)).map(|(_, b)| b.clone()).collect()
+    }
+    /// What the models were given to look for something to remember.
+    pub fn learned_from(&self) -> Vec<Value> {
+        self.asked.lock().unwrap().iter().filter(|(_, b)| script::is_learning(b)).map(|(_, b)| b.clone()).collect()
     }
 }
 

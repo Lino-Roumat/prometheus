@@ -12,6 +12,7 @@ import './chat/chat.css'
 import './chat/markdown.css'
 import './settings/settings.css'
 import './projects/projects.css'
+import './memory/memory.css'
 
 createRoot(document.getElementById('root')!).render(<App />)
 // the window stays hidden until there is something to see

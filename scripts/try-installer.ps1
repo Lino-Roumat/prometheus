@@ -1,24 +1,61 @@
-# Installs the new build the way a person would, checks that its window really comes up and that
-# data is written, then removes it. Runs on a throwaway Windows machine.
+# Installs the new build the way a person would, over the version that is published now. Checks that its
+# window really comes up and that data is kept and written, then removes it. Runs on a throwaway Windows machine.
 $ErrorActionPreference = 'Stop'
 
-$setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
-Start-Process $setup.FullName '/S' -Wait
 $app = "$env:LOCALAPPDATA\Prometheus\prometheus.exe"
-if (-not (Test-Path $app)) { throw "Not installed at $app" }
-
 $ready = Join-Path $env:RUNNER_TEMP 'ready.txt'
 $env:PROMETHEUS_READY_FILE = $ready
-# lets the seal test below look inside the window
+# lets the tests below look inside the window
 $env:PROMETHEUS_CHECK_PORT = '9222'
-$run = Start-Process $app -PassThru
-$until = (Get-Date).AddSeconds(90)
-while (-not (Test-Path $ready)) {
-  if ($run.HasExited) { throw "The app closed by itself, code $($run.ExitCode)" }
-  if ((Get-Date) -gt $until) { throw 'The screen did not come up' }
-  Start-Sleep -Milliseconds 300
+
+function Install($setup) {
+  Start-Process $setup.FullName '/S' -Wait
+  if (-not (Test-Path $app)) { throw "Not installed at $app" }
 }
-Start-Sleep 3
+function Open-App {
+  Remove-Item $ready -ErrorAction SilentlyContinue
+  $run = Start-Process $app -PassThru
+  $until = (Get-Date).AddSeconds(90)
+  while (-not (Test-Path $ready)) {
+    if ($run.HasExited) { throw "The app closed by itself, code $($run.ExitCode)" }
+    if ((Get-Date) -gt $until) { throw 'The screen did not come up' }
+    Start-Sleep -Milliseconds 300
+  }
+  Start-Sleep 3
+  $run
+}
+function Close-App($run) {
+  $run.CloseMainWindow() | Out-Null
+  if (-not $run.WaitForExit(15000)) { throw 'The app did not close' }
+}
+
+$setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+
+# the version people have now comes first, so that this one is tried as an update
+$tags = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | .tag_name'
+if ($LASTEXITCODE -ne 0) { throw 'The published versions could not be listed' }
+$before = $tags | Where-Object { $_ -ne "v$version" } | Select-Object -First 1
+if ($before) {
+  $old = Join-Path $env:RUNNER_TEMP 'before'
+  gh release download $before --repo $env:GITHUB_REPOSITORY --pattern '*-setup.exe' --dir $old
+  if ($LASTEXITCODE -ne 0) { throw "$before could not be downloaded" }
+  Install (Get-ChildItem "$old\*-setup.exe" | Select-Object -First 1)
+  $run = Open-App
+  node screens/installed-update.ts write
+  if ($LASTEXITCODE -ne 0) { throw "Nothing could be saved in $before" }
+  Close-App $run
+}
+
+Install $setup
+$installed = (Get-Item $app).VersionInfo.ProductVersion
+if ($installed -notlike "$version*") { throw "$installed is installed, not $version" }
+$run = Open-App
+if ($before) {
+  node screens/installed-update.ts read
+  if ($LASTEXITCODE -ne 0) { throw "What was saved in $before is gone" }
+  Write-Host "Updated from $before, and what was saved is still there."
+}
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -33,8 +70,7 @@ if ($LASTEXITCODE -ne 0) { throw 'The sealed preview could not be checked' }
 if (-not (Test-Path "$env:APPDATA\app.prometheus.desktop\prometheus.db")) { throw 'No data was saved' }
 if (-not (Get-ChildItem "$env:APPDATA\app.prometheus.desktop\copies\*.db")) { throw 'No daily copy was made' }
 
-$run.CloseMainWindow() | Out-Null
-if (-not $run.WaitForExit(15000)) { throw 'The app did not close' }
+Close-App $run
 
 Start-Process "$env:LOCALAPPDATA\Prometheus\uninstall.exe" '/S' -Wait
 Start-Sleep 5

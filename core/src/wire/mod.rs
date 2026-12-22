@@ -53,6 +53,8 @@ pub struct Request {
     /// The size of the model's memory, for servers that must be told.
     pub memory: Option<u64>,
     pub max_tokens: Option<u32>,
+    /// 0 for the same careful reply each time. None leaves the choice to the model app.
+    pub temperature: Option<f32>,
 }
 
 /// The model stopped because it hit a length limit, not because it was finished.

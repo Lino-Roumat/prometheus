@@ -3,6 +3,7 @@
 //! "slowly" writes for a few seconds, "code" writes a file, "break" loses the connection halfway,
 //! "busy" is refused, "nothing" gives an empty answer, "toolong" stops at the length limit.
 //! Anything else is repeated back.
+//! Asked what to remember, it answers with what follows "Learn this:", with a new line for each "|".
 
 use super::{Shared, State};
 use axum::body::Body;
@@ -50,6 +51,11 @@ fn last_question(b: &Value) -> String {
     }
 }
 
+/// The question after an answer, whether there was something to remember.
+pub fn is_learning(b: &Value) -> bool {
+    b["messages"][0]["content"].as_str().is_some_and(|t| t.starts_with("You look after the memory"))
+}
+
 fn words(text: &str) -> impl Iterator<Item = Line> + '_ {
     text.split_inclusive(' ').map(|w| Line::Text(w.into()))
 }
@@ -58,6 +64,10 @@ fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
     let q = last_question(b);
     if q.contains("Name this conversation") {
         return (vec![Line::Text("\"Softer water waves\"".into()), Line::End("stop")], 1);
+    }
+    if is_learning(b) {
+        let found = q.split_once("Learn this:").map_or("none", |(_, rest)| rest.lines().next().unwrap_or(""));
+        return (vec![Line::Text(found.replace('|', "\n")), Line::End("stop")], if q.contains("ponder") { 1500 } else { 1 });
     }
     let mut out = vec![];
     if thinks {
@@ -85,7 +95,7 @@ fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
 /// Writes the answer in the app's own format.
 pub fn reply(state: &Shared, app: &str, b: Value, thinks: bool, format: fn(Line) -> String) -> Response {
     state.asked.lock().unwrap().push((app.into(), b.clone()));
-    if last_question(&b).contains("busy") {
+    if last_question(&b).contains("busy") && !is_learning(&b) {
         return (StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": { "message": "Too many requests today" } }))).into_response();
     }
     let (lines, pause) = answer(&b, thinks);
