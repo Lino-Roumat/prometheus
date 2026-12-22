@@ -1,7 +1,7 @@
 //! Sending what changed in a project as a pull request, or adding it to the one the folder is on.
 
 use super::bring::parts;
-use super::bundle::{branch_name, Bundle};
+use super::bundle::{branch_name, Bundle, OURS};
 use super::folder::Folder;
 use super::{work, GitHub};
 use crate::problem::{Problem, Result};
@@ -54,20 +54,22 @@ impl GitHub {
             Some((p, how)) => return Err(Problem::new(if how == "merged" { "github_merged" } else { "github_closed" }).detail(p.number.to_string())),
             None => None,
         };
-        let against = adds.as_ref().map_or(repo.main.clone(), |p| p.branch.clone());
-        let (data, at, name, door) = (self.data.clone(), folder.clone(), repo.name.clone(), self.door(CancellationToken::new()).await?);
-        let adding = adds.is_some();
+        let to = adds.as_ref().map(|p| p.branch.clone());
+        let (data, at, name, main, door) = (self.data.clone(), folder.clone(), repo.name.clone(), repo.main.clone(), self.door(CancellationToken::new()).await?);
         let bundle = work(move || {
             let f = Folder::open(&at, &data)?;
             // what is new there decides what has to be sent
             f.fetch(&name, &door, |_| {})?;
-            f.bundle(&against, adding)
+            let bundle = f.bundle(&main, to.as_deref())?;
+            // Begun before and not finished. Any other branch gets nothing without a pull request the person
+            // knows, and the name of one that is only here is no reason to use it.
+            let again = f.branch().filter(|b| b.starts_with(OURS) && f.there(b).is_some());
+            Ok((bundle, to.or(again)))
         });
-        let bundle = bundle.await?;
+        let (bundle, branch) = bundle.await?;
         if let Some(f) = bundle.files.iter().find(|f| f.path.contains(".github/workflows/")) {
             return Err(Problem::new("github_workflow").detail(&f.path));
         }
-        let branch = branch.filter(|b| *b != repo.main);
         Ok(Ready { repo, bundle, adds, branch, folder })
     }
 

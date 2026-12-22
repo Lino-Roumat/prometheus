@@ -83,6 +83,14 @@ impl Harbour {
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
 
+    /// All that ever reached a repository: the names of its branches, and every version of every file and message.
+    pub fn everything(&self, repo: &str) -> String {
+        let at = self.at(repo);
+        let all = git(&at, &["cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectname)"]);
+        let words = all.lines().filter_map(|l| l.split_once(' ')).map(|(_, id)| git(&at, &["cat-file", "-p", id]));
+        words.chain([git(&at, &["for-each-ref"])]).collect::<Vec<_>>().join("\n")
+    }
+
     /// What a file holds in a branch.
     pub fn read(&self, repo: &str, branch: &str, file: &str) -> Option<String> {
         let out = command(&self.at(repo), &["show", &format!("{branch}:{file}")]).output().unwrap();

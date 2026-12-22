@@ -58,6 +58,7 @@ test('GitHub is connected in Settings with a code, and disconnected again', asyn
 })
 
 test('a project works on a repository, and the person decides what is sent', async ({ page, open }) => {
+  test.slow() // three answers and a download
   const address = await open('strata,github')
   await boat(page)
   await expect(page.locator('.folder-path')).toContainText('boat')

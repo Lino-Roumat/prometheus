@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod boat;
+
 use prometheus_core::events::Event;
 use prometheus_core::secrets::InMemory;
 use prometheus_core::tools::Tools;

@@ -13,6 +13,8 @@ use std::path::Path;
 
 /// More than this and something was built or downloaded into the project that git was not told to ignore.
 const MOST: usize = 1000;
+/// What the names of branches made here begin with.
+pub const OURS: &str = "prometheus/";
 /// Longer than this no one reads in a question. In letters, for all files together.
 const SHOWN: usize = 60_000;
 
@@ -34,6 +36,8 @@ pub struct Bundle {
     /// New files that may hold passwords. They are never sent.
     pub kept: Vec<String>,
     tree: Oid,
+    /// What GitHub has already, and this comes after.
+    after: Vec<Oid>,
     /// What the folder was on then.
     head: Oid,
 }
@@ -45,21 +49,33 @@ pub struct Person {
 }
 
 impl Folder {
-    /// Everything in the folder that GitHub's `branch` does not have. `adds` when it goes to that very branch.
-    pub fn bundle(&self, branch: &str, adds: bool) -> Result<Bundle> {
+    /// Everything in the folder that the main version on GitHub does not have, or the branch of the pull
+    /// request it `adds` to.
+    pub fn bundle(&self, main: &str, adds: Option<&str>) -> Result<Bundle> {
         self.check_calm()?;
         let git = &self.git;
         let head = git.head().and_then(|h| h.peel_to_commit()).map_err(broken)?;
-        let there = self.there(branch).ok_or_else(|| Problem::new("github_missing"))?;
+        let there = self.there(adds.unwrap_or(main)).ok_or_else(|| Problem::new("github_missing"))?;
         let from = git.merge_base(head.id(), there).map_err(broken)?;
-        if adds && from != there {
+        if let Some(branch) = adds.filter(|_| from != there) {
             return Err(Problem::new("folder_behind").detail(branch));
         }
+        // What was saved in git on this PC in between is not sent as it is: it may hold what is gone again by
+        // now, and the person would not see that. So one new version comes after what GitHub has already: the
+        // branch, and the part of the main version that was brought into it.
+        let branch = self.branch().and_then(|b| self.there(&b)).filter(|t| self.holds(head.id(), *t));
+        let part = self.there(main).and_then(|m| git.merge_base(head.id(), m).ok());
+        let after = match (branch, part) {
+            (Some(b), Some(m)) if self.holds(b, m) => vec![b],
+            (Some(b), Some(m)) if !self.holds(m, b) => vec![b, m],
+            (_, Some(m)) => vec![m],
+            (b, None) => b.into_iter().collect(),
+        };
 
         let mut index = git.index().map_err(broken)?;
         index.read(true).map_err(broken)?;
-        let old = head.tree().map_err(broken)?;
-        let known = |p: &Path| old.get_path(p).is_ok();
+        let old = after.iter().map(|id| git.find_commit(*id)?.tree()).collect::<std::result::Result<Vec<_>, _>>().map_err(broken)?;
+        let known = |p: &Path| old.iter().any(|t| t.get_path(p).is_ok());
         let kept = RefCell::new(vec![]);
         let mut choose = |p: &Path, _: &[u8]| {
             let name = p.to_string_lossy().replace('\\', "/");
@@ -87,7 +103,12 @@ impl Folder {
         let mut kept = kept.into_inner();
         kept.sort();
         kept.dedup();
-        Ok(Bundle { files, kept, tree, head: head.id() })
+        Ok(Bundle { files, kept, tree, after, head: head.id() })
+    }
+
+    /// Whether everything of an older version is in a newer one.
+    fn holds(&self, newer: Oid, older: Oid) -> bool {
+        newer == older || self.git.graph_descendant_of(newer, older).unwrap_or(false)
     }
 
     fn files(&self, from: Oid, tree: Oid) -> Result<Vec<One>> {
@@ -138,13 +159,14 @@ impl Folder {
         if head.id() != b.head {
             return Err(Problem::new("github_changed"));
         }
-        let tip = if head.tree_id() == b.tree {
-            // only things that were saved in git before
-            head.id()
+        let after = b.after.iter().map(|id| git.find_commit(*id)).collect::<std::result::Result<Vec<_>, _>>().map_err(broken)?;
+        let tip = if after.len() == 1 && after[0].tree_id() == b.tree {
+            // it is there already, and only the pull request is missing
+            after[0].id()
         } else {
             let from = Signature::now(&who.name, &format!("{}+{}@users.noreply.github.com", who.id, who.name)).map_err(broken)?;
             let tree = git.find_tree(b.tree).map_err(broken)?;
-            git.commit(None, &from, &from, message, &tree, &[&head]).map_err(broken)?
+            git.commit(None, &from, &from, message, &tree, &after.iter().collect::<Vec<_>>()).map_err(broken)?
         };
         let no = RefCell::new(None);
         let mut to = git.remote_anonymous(&address(&repo.name)).map_err(broken)?;
@@ -165,7 +187,7 @@ impl Folder {
         git.reference(&format!("refs/remotes/origin/{branch}"), tip, true, "Prometheus").map_err(broken)?;
         self.settle(branch, tip)?;
         if let Some(there) = self.there(&repo.main) {
-            // what was saved in the main version here is in the new branch now, and would stand in the way later
+            // what was saved in the main version here is in the new branch now, and would be in the way later
             git.reference(&format!("refs/heads/{}", repo.main), there, true, "Prometheus").map_err(broken)?;
         }
         let mut index = git.index().map_err(broken)?;
@@ -186,7 +208,7 @@ pub fn branch_name(title: &str, taken: impl Fn(&str) -> bool) -> String {
     let plain: String = title.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' }).collect();
     let short = plain.split_whitespace().take(6).collect::<Vec<_>>().join("-");
     let short = short.chars().take(50).collect::<String>().trim_matches('-').to_string();
-    let name = format!("prometheus/{}", if short.is_empty() { "changes".into() } else { short });
+    let name = format!("{OURS}{}", if short.is_empty() { "changes".into() } else { short });
     (1..).map(|n| if n == 1 { name.clone() } else { format!("{name}-{n}") }).find(|n| !taken(n)).unwrap_or(name)
 }
 
