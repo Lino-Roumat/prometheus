@@ -2,6 +2,8 @@
 #[cfg(windows)]
 mod fence;
 #[cfg(windows)]
+mod ports;
+#[cfg(windows)]
 mod window;
 
 #[cfg(windows)]
@@ -12,7 +14,8 @@ fn main() {
         Some("inner") => fence::inner(&args[2..]),
         Some("canary") => window::canary(&args[2], args[3].parse().unwrap()),
         Some("type") => window::type_into_canary(),
-        _ => panic!("run | inner | canary | type"),
+        Some("close") => ports::close(&args[2], args[3].parse().unwrap()),
+        _ => panic!("close | run | inner | canary | type"),
     };
     std::process::exit(code);
 }

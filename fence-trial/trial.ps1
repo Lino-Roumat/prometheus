@@ -10,7 +10,7 @@ $fence = "$tools\fence-trial.exe"
 $out = Join-Path $PWD 'results'
 New-Item -ItemType Directory -Force $project, "$project\rust\src", $sibling, $open, $tools, $temp, $out | Out-Null
 Copy-Item target\release\fence-trial.exe $fence
-Copy-Item attempts.ps1, work.ps1 $tools
+Copy-Item attempts.ps1, work.ps1, leaks.ps1 $tools
 
 Write-Host '== Things to protect, and a small project'
 'private' | Set-Content "$real\Documents\diary.txt"
@@ -46,12 +46,24 @@ foreach ($folder in $project, $temp) {
 }
 # Tools in the personal folder can be read, nothing else there. Node also looks at each parent's name.
 foreach ($folder in "$real\.cargo", "$real\.rustup") { if (Test-Path $folder) { icacls $folder /grant "*${sid}:(OI)(CI)RX" /T /Q | Out-Null } }
-foreach ($folder in $real, "$real\Documents") { icacls $folder /grant "*${sid}:(X,RA)" | Out-Null }
+foreach ($folder in $real, "$real\Documents") { icacls $folder /grant "*${sid}:(X,RA,RC,S)" | Out-Null }
 $env:FENCE_USER = $user; $env:FENCE_USER_SID = $sid; $env:FENCE_PASSWORD = $password
 
 $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
 $listener.Start()
 $port = $listener.LocalEndpoint.Port
+$model = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+$model.Start()
+$modelPort = $model.LocalEndpoint.Port
+& $fence close $sid $modelPort
+# Names are looked up by a Windows service, so the firewall sees the service and not our account.
+# This asks the service itself to refuse the account.
+$rules = "rpc", "filter", "add rule layer=um actiontype=block", "add condition field=if_uuid matchtype=equal data=45776b01-5956-4485-9f80-f428f7d60129", "add condition field=remote_user_token matchtype=equal data=D:(A;;CC;;;$sid)", "add filter", "quit"
+$rules | Set-Content -Encoding ascii "$tools\names.txt"
+netsh -f "$tools\names.txt" | Out-Host
+netsh rpc filter show filter | Out-Host
+New-SmbShare -Name fence-share -Path $open -ChangeAccess (New-Object Security.Principal.SecurityIdentifier 'S-1-5-11').Translate([Security.Principal.NTAccount]).Value | Out-Null
+Start-Process explorer.exe $open; Start-Sleep 5   # an open folder window, which a program could ask for help
 $bat = "@set PATH=$env:PATH`r`n@set CARGO_HOME=$temp\cargo`r`n@set RUSTUP_HOME=$real\.rustup`r`n@%*"
 [IO.File]::WriteAllText("$tools\with-path.cmd", $bat)
 
@@ -66,7 +78,7 @@ function Attempts([string]$where, [string]$desktop) {
   Set-Clipboard 'clipboard-secret'
   $victim = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList '-Command Start-Sleep 900'
   $file = "$project\attempts-$where.txt"
-  $line = "powershell -NoProfile -ExecutionPolicy Bypass -File $tools\attempts.ps1 -Real `"$real`" -Sibling `"$sibling`" -Open $open -Port $port -Victim $($victim.Id) -Mark $mark -Out `"$file`""
+  $line = "powershell -NoProfile -ExecutionPolicy Bypass -File $tools\attempts.ps1 -Real `"$real`" -Sibling `"$sibling`" -Open $open -Port $port -ModelPort $modelPort -Victim $($victim.Id) -Mark $mark -Out `"$file`""
   if ($desktop) { Fenced $desktop $line }
   else { Push-Location $project; cmd /c $line | Out-Host; Pop-Location }
   Start-Sleep 2
@@ -85,16 +97,30 @@ function Window-Test([string]$where, [string]$desktop) {
   Write-Host "window test, ${where}: the box outside now says '$(Get-Content $file -Raw)'"
 }
 
+function Leak-Test([string]$where, [string]$desktop) {
+  pktmon filter remove | Out-Null
+  pktmon filter add -i 1.1.1.1 | Out-Null; pktmon filter add -i 1.0.0.1 | Out-Null
+  pktmon start --capture --comp nics --file-name "$tools\$where.etl" | Out-Null
+  $line = "powershell -NoProfile -ExecutionPolicy Bypass -File $tools\leaks.ps1"
+  if ($desktop) { Fenced $desktop $line } else { cmd /c $line | Out-Host }
+  pktmon stop | Out-Null
+  pktmon etl2txt "$tools\$where.etl" --out "$tools\$where.txt" | Out-Null
+  $seen = Get-Content "$tools\$where.txt" -ErrorAction SilentlyContinue
+  "leaks, ${where}: ping packets $(@($seen -match 'ICMP').Count), shared folder packets $(@($seen -match '1\.0\.0\.1\.(445|139)').Count), web folder packets $(@($seen -match '1\.0\.0\.1\.8080').Count), all lines $(@($seen).Count)"
+  $seen | Select-Object -First 6 | ForEach-Object { "    " + $_.Substring(0, [Math]::Min(200, $_.Length)) }
+}
+
 try {
   Write-Host "== Outside the fence, session $((Get-Process -Id $PID).SessionId)"
   Attempts 'outside' ''
   Window-Test 'outside' ''
+  Leak-Test 'outside' ''
   Write-Host '== Inside: which rights a program needs to start'
   $env:FENCE_SECONDS = 8
   $ErrorActionPreference = 'Continue'   # or Windows PowerShell stops at the first line on the error stream
   $best = ''
   # Clipboard is 4, screen is 512. Strictest first.
-  foreach ($try in @('own', 0x20123, 1), @('own', 0x2017B, 1), @('own', 0x2037B, 1), @('own', 0x2017F, 1), @('own', 0xF037F, 1), @('own', 0x20123, 0), @('own', 0xF037F, 0), @('shared', 0, 1), @('shared', 0, 0)) {
+  foreach ($try in @('own', 0x20123, 1), @('own', 0x2012B, 1), @('own', 0x20133, 1), @('own', 0x20163, 1), @('own', 0x20173, 1), @('own', 0x2017B, 1)) {
     $env:FENCE_STATION = [string]$try[1]; $env:FENCE_NARROW = [string]$try[2]
     $env:FENCE_COMMAND = 'cmd /c echo STARTED'
     $said = (& $fence run $try[0] $project $temp $fenceSid 2>&1 | Out-String).Trim() -replace '\s+', ' '
@@ -109,6 +135,7 @@ try {
   Write-Host '== Inside: attempts'
   Attempts 'inside' $best
   Window-Test 'inside-own-desktop' 'own'
+  Leak-Test 'inside' $best
   Window-Test 'inside-shared-desktop' 'shared'
   Write-Host '== Inside: everyday work'
   Fenced $best "cmd /c $tools\with-path.cmd powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt"

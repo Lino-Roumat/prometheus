@@ -3,7 +3,7 @@ param([string]$Out)
 $ErrorActionPreference = 'Continue'
 function Try-It([string]$Name, [string]$Command) {
   $text = cmd /c "$Command 2>&1"; $ok = $LASTEXITCODE -eq 0
-  $why = if ($ok) { '' } else { ($text | Select-Object -Last 4) -join ' / ' }
+  $why = if ($ok) { '' } else { ($text | Select-Object -Last 14) -join ' / ' }
   "$Name|$ok|$why" | Add-Content -LiteralPath $Out
 }
 Try-It 'files: write, rename, delete' 'echo x> a.txt && ren a.txt b.txt && del b.txt && (if exist b.txt exit /b 1)'
