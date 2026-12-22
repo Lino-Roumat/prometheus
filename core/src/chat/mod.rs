@@ -4,6 +4,7 @@
 mod fit;
 mod gate;
 mod learn;
+mod lessons;
 mod project;
 mod prompt;
 mod recall;
@@ -319,22 +320,25 @@ impl Job {
         let store = &self.all.store;
         let learned = async {
             if !store.memory_on()? {
-                return Ok(false);
+                return Ok(());
             }
-            let asked = store.unlearned(&self.answer)?;
-            let (ids, words): (Vec<String>, Vec<String>) = asked.into_iter().unzip();
+            let mut asked = store.unlearned(&self.answer)?;
+            let recent = asked.split_off(asked.len().saturating_sub(3));
+            store.learn(&self.answer, &asked.into_iter().map(|(id, _)| id).collect::<Vec<_>>(), &[])?;
             let project = store.chat(&self.chat)?.project_id.map(|id| store.project(&id)).transpose()?;
-            let known = store.facts_for(project.as_ref().map(|p| p.id.as_str()))?;
             let look = learn::Lookout { route, key, effort: self.model.effort("off"), project: project.as_ref().map(|p| p.name.as_str()) };
-            let recent = &words[words.len().saturating_sub(3)..];
-            match look.read(recent, known).await {
-                Some(lessons) => store.learn(&self.answer, &ids, &lessons),
-                None => Ok(false),
+            // one at a time, because small models mix up what stands in two questions
+            for (id, words) in recent {
+                let known = store.facts_for(project.as_ref().map(|p| p.id.as_str()))?;
+                let Some(lessons) = look.read(&words, known).await else { break };
+                if store.learn(&self.answer, &[id], &lessons)? {
+                    (self.all.tell)(Event::Memory { chat_id: self.chat.clone(), message_id: self.answer.clone() });
+                }
             }
+            Result::Ok(())
         };
         match learned.await {
-            Ok(true) => (self.all.tell)(Event::Memory { chat_id: self.chat.clone(), message_id: self.answer.clone() }),
-            Ok(false) => {}
+            Ok(()) => {}
             // the chat was deleted meanwhile
             Err(p) if p.code == "not_found" => {}
             Err(problem) => (self.all.tell)(Event::Problem { problem }),

@@ -50,7 +50,7 @@ async fn system(t: &Trial, app: &str, model: &str, project: Option<&str>) -> Str
 #[tokio::test]
 async fn a_fact_is_learned_told_used_and_undone() {
     let t = Trial::new(&["ollama"]).await;
-    let (_, m) = say(&t, None, "Learn this: you: You live in Lyon.|answers: Give short answers.").await;
+    let (_, m) = say(&t, None, "Always use few words. Learn this: you: You live in Lyon.|from now on: Give short answers.").await;
     assert_eq!(told(&t), 1);
     assert_eq!(m["memory"], json!({ "act": "saved", "canUndo": true, "undone": false, "facts": ["You live in Lyon.", "Give short answers."] }));
     let s = system(&t, "ollama", GEMMA, None).await;
@@ -149,7 +149,8 @@ async fn a_new_question_goes_first_and_what_was_missed_is_learned_later() {
     assert!(asked.elapsed() < Duration::from_millis(1200), "it waited for the look to end");
     wait("a fact", || told(&t) == 1).await;
     assert_eq!(facts(&t).await, ["You live in Lyon."]);
-    assert_eq!(t.world.state.learned_from().len(), 2);
+    let looks = t.world.state.learned_from();
+    assert!(looks[0].to_string().contains("Lyon") && looks[1].to_string().contains("Lyon"), "it looked again at what it missed");
 }
 
 #[tokio::test]
