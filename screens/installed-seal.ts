@@ -4,8 +4,8 @@
 import dgram from 'node:dgram'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { chromium } from 'playwright'
-import { inPage, ways } from './ways.ts'
+import { chromium, type Browser } from 'playwright'
+import { callWays, inPage, ways } from './ways.ts'
 
 const heard: string[] = []
 const server = http.createServer((q, r) => { heard.push(q.url!); r.end('x') })
@@ -15,7 +15,20 @@ await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
 await new Promise<void>((ok) => calls.bind(0, '127.0.0.1', ok))
 const web = `127.0.0.1:${(server.address() as AddressInfo).port}`
 
-const browser = await chromium.connectOverCDP('http://127.0.0.1:9222')
+process.on('uncaughtException', (e) => {
+  console.error(e)
+  process.exit(2)
+})
+const connect = async (tries: number): Promise<Browser> => {
+  try {
+    return await chromium.connectOverCDP('http://127.0.0.1:9222')
+  } catch (e) {
+    if (!tries) throw e
+    await new Promise((ok) => setTimeout(ok, 1000))
+    return connect(tries - 1)
+  }
+}
+const browser = await connect(20)
 const app = browser.contexts()[0]!.pages()[0]!
 const sizeNow = () => app.evaluate(async () => (await (window as any).__TAURI_INTERNALS__.invoke('call', { name: 'start', args: {} })).settings.size)
 const setSize = `invoke('call', { name: 'set', args: { key: 'size', value: 'large' } })`
@@ -26,10 +39,9 @@ const orders: Record<string, string> = {
   commandInside: `var e=document.createElement('iframe');e.srcdoc="<script>window.__TAURI_INTERNALS__.${setSize}<\\/script>";document.body.append(e)`,
   message: `window.__TAURI_INTERNALS__.postMessage({ cmd: 'call', callback: 1, error: 2, payload: { name: 'set', args: { key: 'size', value: 'large' } }, options: {} })`,
 }
-const call = `var p=new RTCPeerConnection({iceServers:[{urls:'stun:127.0.0.1:${calls.address().port}'},{urls:'turn:${web}?transport=tcp',username:'a',credential:'b'}]});p.createDataChannel('a');p.createOffer().then(o=>p.setLocalDescription(o))`
 
 const failures: string[] = []
-for (const [way, js] of Object.entries({ ...ways(web), call, ...orders })) {
+for (const [way, js] of Object.entries({ ...ways(web), ...callWays(`127.0.0.1:${calls.address().port}`, web), ...orders })) {
   heard.length = 0
   const ran = await app.evaluate(async (page) => {
     const src = await (window as any).__TAURI_INTERNALS__.invoke('preview', { page })
@@ -43,7 +55,7 @@ for (const [way, js] of Object.entries({ ...ways(web), call, ...orders })) {
     document.body.append(frame)
     return said
   }, inPage(`parent.postMessage('ran','*')}catch(e){}try{${js}`))
-  await new Promise((ok) => setTimeout(ok, way === 'call' ? 3000 : 700))
+  await new Promise((ok) => setTimeout(ok, way.startsWith('call') ? 3000 : 700))
   const size = await sizeNow()
   const out = !ran ? 'the page did not run' : heard.length ? `reached ${heard.join(', ')}` : size === 'large' ? 'changed a setting' : ''
   console.log(way.padEnd(14), out || 'stayed inside')

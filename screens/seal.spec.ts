@@ -6,7 +6,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { chromium } from 'playwright/test'
 import { answer, ask, expect, test as base } from './run'
-import { inPage, ways } from './ways'
+import { callWays, inPage, ways } from './ways'
 
 interface Listener { web: string; calls: string; heard: string[] }
 const test = base.extend<{ outside: Listener }>({
@@ -48,23 +48,33 @@ test('a page cannot read the app, its chats or its data', async ({ page, open })
   await expect(page.frameLocator('iframe').getByText('Got: nothing')).toBeVisible()
 })
 
-/** The browser itself lets pages make "video calls" past every rule above, so the window is started
- *  without a network. Its own page is handed to it by the app, as it is here. */
-test('the window has no network for calls either', async ({ outside }) => {
+/** The rules of a page do not cover video calls, so two other layers do. Each must hold without the
+ *  other. This needs the full browser: the small one knows other arguments than the Windows one. */
+test('a page cannot get out through a video call', async ({ outside }) => {
+  test.setTimeout(60_000)
   const conf = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'))
-  const flags = conf.app.windows[0].additionalBrowserArgs.split(' ')
-  const js = `window.ran=1;var p=new RTCPeerConnection({iceServers:[{urls:'stun:${outside.calls}'},{urls:'turn:${outside.web}?transport=tcp',username:'a',credential:'b'}]});p.createDataChannel('a');p.createOffer().then(o=>p.setLocalDescription(o))`
-  const attempt = async (args: string[]) => {
-    outside.heard.length = 0
-    const browser = await chromium.launch({ args })
-    const page = await browser.newPage()
-    await page.route('http://prometheus.localhost/', (r) => r.fulfill({ contentType: 'text/html', body: inPage(js) }))
-    await page.goto('http://prometheus.localhost/')
-    expect(await page.evaluate('window.ran')).toBe(1)
-    await page.waitForTimeout(1500)
+  const flags: string[] = conf.app.windows[0].additionalBrowserArgs.split(' ')
+  const ways = callWays(outside.calls, outside.web)
+  const attempt = async (args: string[], first: string) => {
+    const browser = await chromium.launch({ channel: 'chromium', args })
+    const out: string[] = []
+    for (const [way, js] of Object.entries(ways)) {
+      outside.heard.length = 0
+      const page = await browser.newPage()
+      await page.addInitScript(first)
+      // handed over without a network, as the app does
+      await page.route('http://app.localhost/', (r) => r.fulfill({ contentType: 'text/html', body: '<iframe sandbox="allow-scripts allow-forms" src="http://preview.localhost/"></iframe>' }))
+      await page.route('http://preview.localhost/', (r) => r.fulfill({ contentType: 'text/html', body: inPage(`window.ran=1;${js}`) }))
+      await page.goto('http://app.localhost/')
+      expect(await page.frames()[1]!.evaluate('window.ran')).toBe(1)
+      await page.waitForTimeout(1200)
+      if (outside.heard.length) out.push(way)
+      await page.close()
+    }
     await browser.close()
-    return outside.heard.length
+    return out
   }
-  expect(await attempt([]), 'the test itself works').toBeGreaterThan(0)
-  expect(await attempt(flags)).toBe(0)
+  expect(await attempt([], ''), 'the test itself works').toEqual(Object.keys(ways))
+  expect(await attempt(flags, ''), 'with the arguments of the window').toEqual([])
+  expect(await attempt([], readFileSync('core/src/no_calls.js', 'utf8')), 'with calls taken away').toEqual([])
 })
