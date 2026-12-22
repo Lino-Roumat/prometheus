@@ -145,6 +145,9 @@ async fn signing_in_can_be_refused_forgotten_and_closed() {
         hub.now.lock().unwrap().said = said;
         assert_eq!(t.code("wait_github", json!({})).await, code);
     }
+    hub.now.lock().unwrap().no_codes = true;
+    assert_eq!(t.code("connect_github", json!({})).await, "github_app");
+    hub.now.lock().unwrap().no_codes = false;
     t.call("connect_github", json!({})).await;
     let (waited, _) = tokio::join!(t.code("wait_github", json!({})), t.call("cancel_github", json!({})));
     assert_eq!(waited, "stopped");

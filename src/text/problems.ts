@@ -58,6 +58,7 @@ const said: Record<string, Say> = {
   // GitHub
   github_not_connected: () => 'GitHub is not connected. Connect it in Settings.',
   github_signed_out: () => 'GitHub ended the connection. Connect it again in Settings.',
+  github_app: () => 'GitHub gives Prometheus no code. In the settings of its GitHub App, “Enable Device Flow” must be ticked.',
   github_code_old: () => 'The code is too old. Get a new one.',
   github_denied: () => 'You said no on GitHub, so nothing was connected.',
   github_trouble: () => 'GitHub had a problem on its side. Trying again often helps.',

@@ -30,6 +30,12 @@
   - Pages are read by the service, never fetched by this PC. A model can be tricked by what it reads, so it only opens pages it found by searching or addresses the person wrote.
   - The titles and addresses of pages are kept, their text is not. A page has one number in the whole chat; `src/web/sources.ts` turns the numbers in an answer into links.
   - The words that tell a model when to search are measured. Try any change to them on a real small model as well.
+- **GitHub has one door too**, `core/src/github/`. Reading is free. Whatever is sent there is asked first, every time, and what is sent is exactly what the person saw: it is worked out before the question (`bundle.rs`). Models can't merge.
+  - The person signs in with a short code on GitHub (`sign_in.rs`). The app holds no secret of its own, only the public name of the GitHub App it signs in as, in `Site::default`. That GitHub App may read and write code, issues and pull requests, read test results, and nothing else, and only in the repositories the person chose there.
+  - Git is built in (`folder.rs`), so nobody needs to install it. Programs of the agent can write in a project's `.git`, so its settings are not believed, and git reaches GitHub through our own web requests (`wire.rs`), which know one address. The key never comes near a project or a program.
+  - The tools only reach the repository of their project. New files that may hold passwords are never sent.
+  - Whatever changes the folder goes through `Session::change`, so undo covers it. What was sent stays on GitHub.
+  - The pretend GitHub, `trial/src/sim/github.rs`, uses real git repositories. The tests need git installed.
 - **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.
 - **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.

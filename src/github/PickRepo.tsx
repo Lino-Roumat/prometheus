@@ -25,7 +25,7 @@ export function PickRepo({ project: p, status, onClose }: { project: Project; st
       <h2>{t.picker.title}</h2>
       <FindBox label={t.picker.find} value={words} onChange={setWords} />
       <div className="pick-list" role="radiogroup" aria-label={t.picker.title}>
-        {problem && <p>{<Wrong problem={problem} />}</p>}
+        {problem && <Wrong problem={problem} />}
         {!problem && !repos && <p className="muted">{t.allow.looking}</p>}
         {repos && !shown?.length && <p className="muted">{repos.length ? t.picker.none : t.allow.none}</p>}
         {shown?.map((r) => (

@@ -79,7 +79,11 @@ impl SignIn {
     pub async fn begin(&self) -> Result<Code> {
         self.cancel();
         let v = self.post("/login/device/code", &[("client_id", &self.site.client)]).await?;
-        let word = |name: &str| v[name].as_str().map(String::from).ok_or_else(|| Problem::new("github_trouble").detail(v["error_description"].as_str().unwrap_or("")));
+        if v["error"].is_string() {
+            // codes are turned off for this app at GitHub, or it is gone there
+            return Err(Problem::new("github_app").detail(v["error_description"].as_str().unwrap_or("")));
+        }
+        let word = |name: &str| v[name].as_str().map(String::from).ok_or_else(|| Problem::new("github_trouble"));
         let seconds = |name: &str, or: u64| Duration::from_secs(v[name].as_u64().unwrap_or(or));
         let (device, code) = (word("device_code")?, Code { code: word("user_code")?, url: word("verification_uri")? });
         let asked = Asked { device, pause: seconds("interval", 5), until: Instant::now() + seconds("expires_in", 900), stop: CancellationToken::new() };

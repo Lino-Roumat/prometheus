@@ -1,5 +1,7 @@
 /* Connecting to GitHub, the repository of a project, and what is sent there. */
 .github-code { display: block; padding: 18px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg); font: 500 2rem/1.2 var(--mono); letter-spacing: .12em; text-align: center; user-select: text; }
+/* a list that could not be read */
+.pick-list > .problem { margin: 1rem 1.5rem; }
 .github-allowed { max-height: 14rem; overflow-y: auto; padding: 4px 16px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg); }
 .github-allowed > p { padding: 10px 0; }
 .github-allowed ul { list-style: none; margin: 0; padding: 0; }
