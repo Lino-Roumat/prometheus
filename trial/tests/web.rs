@@ -45,7 +45,7 @@ async fn a_search_brings_sources_and_the_numbers_go_on() {
     assert_eq!((numbers(&m["steps"][0]), numbers(&m["steps"][1])), (vec![4, 5, 6], vec![1, 2, 3]));
     let asked = t.world.state.questions("ollama");
     let recalled = asked[2]["messages"][3]["content"].as_str().unwrap();
-    assert!(recalled.starts_with("The text is not kept.") && recalled.contains("[2] News: sea otters") && !recalled.contains("Yesterday"), "{recalled}");
+    assert!(recalled.starts_with("You no longer have the text") && recalled.contains("[2] News: sea otters") && !recalled.contains("Yesterday"), "{recalled}");
     assert!(asked[0]["messages"][0]["content"].as_str().unwrap().contains("You can search the web"));
 }
 

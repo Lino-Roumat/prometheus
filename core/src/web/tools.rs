@@ -13,7 +13,19 @@ use std::sync::Arc;
 const SEARCH: &str = "web_search";
 const READ: &str = "read_page";
 
-const HOW: &str = "You can search the web with web_search. Use it when the person asks you to look something up, or when a good answer needs facts that change or that you are not sure of: news, prices, versions, dates, people, places, products. Answer directly, without searching, for conversation, writing, ideas, code, and things that do not change. Search one thing at a time. After each fact from a page, write the number of that page, like [1]. If the pages do not say it, tell the person so.";
+/// Measured on 40 questions with Qwen 3.5 4B: rules alone made it answer from old knowledge, examples did not.
+const HOW: &str = "You can search the web with web_search. What you know is old: since then people changed jobs, prices moved, and things came out that you have never heard of. If the answer can change with time, search before you write anything, even when you think you know. Otherwise answer directly.\n\
+- \"Qui est le ministre ?\" search\n\
+- \"Which Python version should I use?\" search\n\
+- \"Does this app work with my printer?\" search\n\
+- \"Best phone under 300 euros?\" search\n\
+- \"Who wrote Hamlet?\" answer directly, no search\n\
+- \"What is a loop in Python?\" answer directly, no search\n\
+- \"How do cats differ from dogs?\" answer directly, no search\n\
+- \"Write a song.\" answer directly, no search\n\
+- \"Help me plan my weekend.\" answer directly, no search\n\
+- \"Thanks! Sum that up.\" answer directly, no search\n\
+Search one thing at a time. If the pages do not say it, tell the person so.";
 
 /// The tools for one answer, with results as long as this model can take in.
 pub fn offered(web: &Arc<Web>, store: &Arc<Store>, model: &Model) -> Tools {
@@ -60,7 +72,7 @@ impl Tool for Lookup {
         let (about, inputs) = if self.act == SEARCH {
             (
                 "Searches the web and returns the best passages of a few pages, each with a number.",
-                json!({ "query": { "type": "string", "description": "A few words for one thing to find, such as 'weather Lyon tomorrow'. No private details about the person." },
+                json!({ "query": { "type": "string", "description": "A few words for one thing to find, such as 'electric bike prices 2026'. No private details about the person." },
                     "recent": { "type": "string", "enum": ["day", "week", "month", "year"], "description": "Only for news: how new the pages must be." } }),
             )
         } else {
