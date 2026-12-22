@@ -1,0 +1,59 @@
+name: Release
+
+# Started by a person: Actions, Release, Run workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  ready:
+    name: Version and notes are ready
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - id: release
+        run: node scripts/check-release.mjs >> "$GITHUB_OUTPUT"
+      - name: Not published before
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -qxF "v$VERSION" <<< "$published"; then echo "Version $VERSION is already published"; exit 1; fi
+
+  checks:
+    needs: ready
+    uses: ./.github/workflows/checks.yml
+
+  publish:
+    name: Publish
+    needs: [ready, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.ready.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      # the very file that was installed and opened in the checks
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: installer }
+      - name: Publish the installer
+        run: |
+          shopt -s globstar nullglob
+          setup=(installer/**/*-setup.exe)
+          if [ "${#setup[@]}" -ne 1 ]; then echo "Expected one installer, found ${#setup[@]}"; exit 1; fi
+          gh release create "v$VERSION" "${setup[0]}" --target "$GITHUB_SHA" \
+            --title "Prometheus $VERSION" --notes-file "releases/v$VERSION.md"
