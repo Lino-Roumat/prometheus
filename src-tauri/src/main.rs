@@ -135,6 +135,7 @@ fn main() {
                 secrets: Arc::new(keys::WindowsKeys),
                 addresses: Addresses::default(),
                 tell: Arc::new(move |e| drop(handle.emit_to("main", "core", e))),
+                tools: vec![],
             };
             let core: Core = tauri::async_runtime::block_on(async { App::open(config) });
             app.manage(core);

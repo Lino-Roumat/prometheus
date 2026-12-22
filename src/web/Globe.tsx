@@ -1,4 +1,4 @@
-import { choose, useApp, webOn } from '../store'
+import { choose, chosenModel, useApp, webOn } from '../store'
 import { text } from '../text'
 import { IconButton } from '../ui/parts'
 import './web.css'
@@ -7,6 +7,8 @@ const t = text.web
 
 /** Turns web search on or off for one chat. Its shade shows which. */
 export function Globe() {
-  const on = useApp(webOn)
-  return <IconButton className="globe" icon="globe" aria-label={t.title} aria-pressed={on} title={on ? t.isOn : t.isOff} label={t.title} onClick={() => void choose({ web: !on })} />
+  const wanted = useApp(webOn)
+  const can = useApp((s) => chosenModel(s)?.tools ?? true)
+  const on = wanted && can
+  return <IconButton className="globe" icon="globe" label={t.title} title={!can ? t.cannot : on ? t.isOn : t.isOff} aria-pressed={on} disabled={!can} onClick={() => void choose({ web: !wanted })} />
 }

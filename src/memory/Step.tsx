@@ -30,7 +30,7 @@ export function MemoryNote({ m, step }: { m: Message; step: MemoryStep }) {
     <div className="steps memory-step">
       <div>
         {step.facts.length > 0
-          ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{words}<Icon name={open ? 'down' : 'right'} size={16} /></button>
+          ? <button type="button" className="step" aria-expanded={open} onClick={() => setOpen(!open)}>{words}<Icon name={open ? 'down' : 'right'} size={16} /></button>
           : <span>{words}</span>}
         {step.canUndo && <button type="button" className="undo" onClick={() => void undo()}>{t.undo}</button>}
       </div>

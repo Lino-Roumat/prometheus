@@ -1,0 +1,139 @@
+use super::{new_id, Store};
+use crate::problem::Result;
+use rusqlite::{params, Connection, Row};
+use serde::Serialize;
+use serde_json::Value;
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum StepState {
+    /// Another step comes first.
+    Waiting,
+    Running,
+    Done,
+    Failed,
+    /// The person said no.
+    Refused,
+    Stopped,
+}
+
+impl StepState {
+    fn text(self) -> &'static str {
+        match self {
+            StepState::Waiting => "waiting",
+            StepState::Running => "running",
+            StepState::Done => "done",
+            StepState::Failed => "failed",
+            StepState::Refused => "refused",
+            StepState::Stopped => "stopped",
+        }
+    }
+    fn parse(s: &str) -> StepState {
+        match s {
+            "waiting" => StepState::Waiting,
+            "running" => StepState::Running,
+            "done" => StepState::Done,
+            "refused" => StepState::Refused,
+            "stopped" => StepState::Stopped,
+            _ => StepState::Failed,
+        }
+    }
+}
+
+/// One use of a tool, as the screen sees it.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    pub id: String,
+    pub round: i64,
+    pub tool: String,
+    pub state: StepState,
+    pub shown: Value,
+    pub body_at: i64,
+    pub thinking_at: i64,
+    pub total_ms: Option<i64>,
+}
+
+/// One use of a tool, as a model is told about it in later questions.
+#[derive(Debug)]
+pub struct Used {
+    pub id: String,
+    pub round: i64,
+    pub tool: String,
+    pub inputs: String,
+    pub result: String,
+    pub body_at: i64,
+}
+
+pub struct NewStep {
+    pub tool: String,
+    pub inputs: String,
+    pub shown: Value,
+}
+
+fn read(r: &Row) -> rusqlite::Result<Step> {
+    Ok(Step {
+        id: r.get(0)?,
+        round: r.get(1)?,
+        tool: r.get(2)?,
+        state: StepState::parse(&r.get::<_, String>(3)?),
+        shown: serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default(),
+        body_at: r.get(5)?,
+        thinking_at: r.get(6)?,
+        total_ms: r.get(7)?,
+    })
+}
+
+pub fn of_message(db: &Connection, message_id: &str) -> Result<Vec<Step>> {
+    Ok(db
+        .prepare_cached("SELECT id, round, tool, state, shown, body_at, thinking_at, total_ms FROM steps WHERE message_id = ?1 ORDER BY position")?
+        .query_map([message_id], read)?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Steps that had not ended when their answer did.
+pub fn stop(db: &Connection, message_id: &str) -> Result<()> {
+    db.execute("UPDATE steps SET state = 'stopped' WHERE message_id = ?1 AND state IN ('waiting', 'running')", [message_id])?;
+    Ok(())
+}
+
+impl Store {
+    /// Saves the steps a model asked for at the same time, before any of them runs.
+    pub fn add_steps(&self, message_id: &str, round: i64, body_at: i64, thinking_at: i64, new: Vec<NewStep>) -> Result<Vec<Step>> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let before: i64 = tx.query_row("SELECT count(*) FROM steps WHERE message_id = ?1", [message_id], |r| r.get(0))?;
+        let mut out = vec![];
+        for (n, s) in new.into_iter().enumerate() {
+            let step = Step { id: new_id(), round, tool: s.tool, state: StepState::Waiting, shown: s.shown, body_at, thinking_at, total_ms: None };
+            tx.execute(
+                "INSERT INTO steps (id, message_id, position, round, tool, inputs, state, shown, body_at, thinking_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![step.id, message_id, before + n as i64, round, step.tool, s.inputs, step.state.text(), step.shown.to_string(), body_at, thinking_at],
+            )?;
+            out.push(step);
+        }
+        tx.commit()?;
+        Ok(out)
+    }
+
+    /// Saves how far a step is. `result` is what later questions tell the model about it.
+    pub fn save_step(&self, step: &Step, result: Option<&str>) -> Result<()> {
+        self.db().execute(
+            "UPDATE steps SET state = ?2, shown = ?3, total_ms = ?4, result = coalesce(?5, result) WHERE id = ?1",
+            params![step.id, step.state.text(), step.shown.to_string(), step.total_ms, result],
+        )?;
+        Ok(())
+    }
+
+    pub fn used(&self, message_id: &str) -> Result<Vec<Used>> {
+        Ok(self
+            .db()
+            .prepare_cached("SELECT id, round, tool, inputs, result, state, body_at FROM steps WHERE message_id = ?1 ORDER BY position")?
+            .query_map([message_id], |r| {
+                let (result, state): (String, String) = (r.get(4)?, r.get(5)?);
+                let result = if state == "stopped" { "This was stopped before it finished.".into() } else { result };
+                Ok(Used { id: r.get(0)?, round: r.get(1)?, tool: r.get(2)?, inputs: r.get(3)?, result, body_at: r.get(6)? })
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+}

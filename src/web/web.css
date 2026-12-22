@@ -1,6 +1,7 @@
 /* Searching the web: the globe, the numbers in an answer, and its sources. */
 .globe[aria-pressed='true'] { color: var(--tx); }
 .globe[aria-pressed='false'] { color: var(--off); }
+.globe:disabled { opacity: .6; }
 
 .markdown a.cite { display: inline-block; min-width: 1.125rem; margin: 0 0 0 4px; padding: 0 4px; border-radius: 5px; background: var(--soft); color: var(--tx); font-size: .75rem; line-height: 1.125rem; text-align: center; text-decoration: none; vertical-align: 2px; }
 .markdown a.cite:hover { background: var(--soft2); }
@@ -9,7 +10,7 @@
 .sources h3 { margin-bottom: 4px; font-size: .8125rem; font-weight: 400; color: var(--mu); }
 .sources ul, .looked ul { margin: 0; padding: 0; list-style: none; }
 .sources li, .looked li { display: flex; align-items: baseline; gap: 8px; min-height: 28px; }
-.sources li > span, .looked li > span { flex: none; width: 1.25rem; color: var(--mu); }
+.sources li > span { flex: none; width: 1.25rem; color: var(--mu); }
 .sources li a, .looked li a { min-width: 0; color: var(--tx); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sources li a:hover, .looked li a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sources li small, .looked li small { flex: none; color: var(--mu); }

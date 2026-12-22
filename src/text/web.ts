@@ -19,9 +19,11 @@ export const web = {
 
   searching: 'Searching the web',
   reading: 'Reading a page',
-  searched: (n: number) => (n ? `Searched the web, ${count(n, 'source')}` : 'Searched the web, nothing found'),
+  searchingFor: (words: string) => `Searching for “${words}”`,
+  searched: (words: string, n: number) => `Searched for “${words}”, ${n ? count(n, 'source') : 'nothing found'}`,
   read: (site: string) => `Read ${site}`,
-  failed: 'Could not search the web',
-  notRead: 'Could not read a page',
+  failed: (words: string) => (words ? `Could not search for “${words}”` : 'Could not search the web'),
+  notRead: (site: string) => (site ? `Could not read ${site}` : 'Could not read a page'),
+  usedUp: 'The free searches of today are used up, so this answer could not be checked on the web. They start again tomorrow.',
   sources: 'Sources',
 }

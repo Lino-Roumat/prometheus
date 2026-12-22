@@ -193,7 +193,11 @@ impl App {
             }
             "add_file" => answer(store.add_file(given::<NewFile>(args)?)?),
             "picture" => answer(store.picture(&given::<Id>(args)?.id)?),
-            "sources" => answer(hub.sources().await?),
+            "sources" => {
+                let mut all = hub.sources().await?;
+                self.answers.correct(&mut all);
+                answer(all)
+            }
             "open_app" => answer(hub.start(&given::<Id>(args)?.id).await?),
             "free_app" => answer(hub.free(&given::<Id>(args)?.id).await?),
             "unlock_app" => {

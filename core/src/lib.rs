@@ -11,6 +11,7 @@ pub mod problem;
 pub mod secrets;
 mod store;
 mod web;
+pub mod tools;
 mod wire;
 
 use events::Tell;
@@ -28,6 +29,8 @@ pub struct Config {
     pub secrets: Arc<dyn Secrets>,
     pub addresses: Addresses,
     pub tell: Tell,
+    /// Tools for every model that can use them, besides the ones built in.
+    pub tools: tools::Tools,
 }
 
 pub struct App {
@@ -52,7 +55,7 @@ impl App {
         let store = Arc::new(store);
         let web = Arc::new(web::Web::new(store.clone(), c.addresses.web.clone()));
         let hub = Arc::new(Hub::new(store.clone(), c.secrets, c.addresses));
-        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone());
+        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone(), tools::Toolbox { always: c.tools, web: web.clone(), store: store.clone() });
         keep_copies(store.clone(), copies_dir.clone(), c.tell);
         Ok(App { store, hub, web, answers, copies_dir, notice, asking: Mutex::default(), deleted_facts: Mutex::default() })
     }

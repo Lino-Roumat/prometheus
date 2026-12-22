@@ -2,9 +2,10 @@
 //! that can be exchanged; everything the person sees or that protects them is here.
 
 mod allowance;
+mod tools;
 mod you;
 
-pub use allowance::Left;
+pub use tools::offered;
 
 use crate::chat::{closest, tokens};
 use crate::problem::{Problem, Result};
@@ -19,6 +20,8 @@ use url::Url;
 /// More results cost a small model more attention than they are worth.
 const RESULTS: usize = 6;
 const LONGEST_QUERY: usize = 300;
+/// Searches in one answer. The day only has so many.
+const MOST: usize = 6;
 
 /// A free search service. Changing it means one other file like `you.rs`.
 #[async_trait]
@@ -41,7 +44,8 @@ struct Hit {
     passages: Vec<String>,
 }
 
-/// A page an answer may lean on. Its number is what the model writes, like [2].
+/// A page an answer may lean on. Its number is what the model writes, like [2], and means the same page in
+/// the whole chat.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Source {
     pub n: usize,
@@ -66,12 +70,25 @@ pub struct Looked {
 pub struct Around<'a> {
     /// What was already looked up for this answer.
     pub before: &'a [Looked],
-    /// What was looked up for earlier answers in the same chat.
+    /// What was looked up for earlier answers in the same chat, the first one first.
     pub earlier: &'a [Looked],
     /// Everything the person wrote in this chat, the question last.
     pub person: &'a [String],
     /// How much text the model can take in now, in tokens.
     pub room: u64,
+}
+
+impl Around<'_> {
+    /// Every page found in this chat, once.
+    fn sources(&self) -> Vec<Source> {
+        let mut out: Vec<Source> = vec![];
+        for s in self.earlier.iter().chain(self.before).flat_map(|l| &l.sources) {
+            if out.iter().all(|o| o.n != s.n) {
+                out.push(s.clone());
+            }
+        }
+        out
+    }
 }
 
 pub struct Web {
@@ -85,7 +102,7 @@ pub struct Web {
 pub struct Status {
     service: &'static str,
     #[serde(flatten)]
-    left: Left,
+    left: allowance::Left,
 }
 
 impl Web {
@@ -114,12 +131,14 @@ impl Web {
             // small models repeat themselves, and each search counts
             return ("You already searched for exactly this. Use the results you have, or search with other words.".into(), same.clone());
         }
+        if a.before.len() >= MOST {
+            return ("You have looked up enough for one answer. Answer now with what you found, and say what is missing.".into(), Looked { problem: Some(Problem::new("web_enough")), ..looked });
+        }
         let recent = args["recent"].as_str().filter(|r| ["day", "week", "month", "year"].contains(r));
         match self.look(&words, recent).await {
             Ok(hits) if hits.is_empty() => (format!("Nothing was found for \"{words}\". Try fewer or other words."), looked),
             Ok(hits) => {
-                let known = numbered(a.before);
-                let sources = number(&hits, &known);
+                let sources = number(&hits, &a.sources());
                 (results(&words, &hits, &sources, a.room), Looked { sources, ..looked })
             }
             Err(p) => (explain(&p, "search the web"), Looked { problem: Some(p), ..looked }),
@@ -136,7 +155,7 @@ impl Web {
         }
         let mut hits: Vec<Hit> = vec![];
         for mut h in found.map_err(|p| p.app(self.service.name()))? {
-            let Some(url) = web_address(&h.url) else { continue };
+            let Some(url) = web_address(&h.url).filter(|u| public(u)) else { continue };
             if hits.iter().all(|x| x.url != url) && !h.passages.is_empty() {
                 h.url = url;
                 hits.push(h);
@@ -157,9 +176,8 @@ impl Web {
         looked.what = url.clone();
         match self.service.read(&url).await.map_err(|p| p.app(self.service.name())) {
             Ok(mut page) => {
-                let known = numbered(a.before);
-                let old = known.iter().chain(a.earlier.iter().flat_map(|l| &l.sources)).find(|s| s.url == url);
-                if let Some(s) = old {
+                let known = a.sources();
+                if let Some(s) = known.iter().find(|s| s.url == url) {
                     page.title = s.title.clone();
                     page.date = page.date.or(s.date.clone());
                 }
@@ -200,32 +218,21 @@ fn web_address(text: &str) -> Option<String> {
 /// A model may be tricked by what it read into opening an address that carries something private away. So it
 /// can only open what a search returned, by number or address, or what the person wrote.
 fn allowed(asked: &str, a: &Around) -> Option<String> {
-    let found = || a.before.iter().chain(a.earlier.iter().rev()).flat_map(|l| &l.sources);
+    let known = a.sources();
     if let Ok(n) = asked.parse::<usize>() {
-        return a.before.iter().flat_map(|l| &l.sources).find(|s| s.n == n).map(|s| s.url.clone());
+        return known.into_iter().find(|s| s.n == n).map(|s| s.url);
     }
     let whole = if asked.contains("://") { asked.to_string() } else { format!("https://{asked}") };
     let url = web_address(&whole)?;
     let bare = |u: &str| u.split_once("://").map_or(u, |(_, rest)| rest).trim_start_matches("www.").trim_end_matches('/').to_lowercase();
-    if let Some(s) = found().find(|s| bare(&s.url) == bare(&url)) {
-        return Some(s.url.clone());
+    if let Some(s) = known.into_iter().find(|s| bare(&s.url) == bare(&url)) {
+        return Some(s.url);
     }
     let written = |text: &String| text.split(|c: char| c.is_whitespace() || "<>\"'()[]{}".contains(c)).any(|w| bare(w.trim_end_matches(['.', ',', ';', ':', '!', '?'])) == bare(asked));
     (public(&url) && a.person.iter().any(written)).then_some(url)
 }
 
-/// Each page once, in the order it was found.
-fn numbered(before: &[Looked]) -> Vec<Source> {
-    let mut out: Vec<Source> = vec![];
-    for s in before.iter().flat_map(|l| &l.sources) {
-        if out.iter().all(|o| o.n != s.n) {
-            out.push(s.clone());
-        }
-    }
-    out
-}
-
-/// A page keeps its number for the whole answer, and new ones go on counting.
+/// A page keeps its number, and new ones go on counting.
 fn number(hits: &[Hit], known: &[Source]) -> Vec<Source> {
     let mut next = known.iter().map(|s| s.n).max().unwrap_or(0);
     hits.iter()
@@ -280,14 +287,13 @@ fn shorten(passages: &[String], room: u64) -> String {
     out
 }
 
-/// What a later question in the same chat is told about it.
-pub fn recalled(all: &[Looked]) -> String {
-    let sources = numbered(all);
-    if sources.is_empty() {
-        return String::new();
+/// What later questions are told of it, instead of all the text.
+fn recalled(l: &Looked) -> String {
+    if l.sources.is_empty() {
+        return "Nothing was found.".into();
     }
-    let lines: String = sources.iter().map(|s| format!("\n[{}] {} {}", s.n, s.title, s.url)).collect();
-    format!("\n\n(Sources found on the web for this answer:{lines})")
+    let lines: String = l.sources.iter().map(|s| format!("\n[{}] {} ({})", s.n, s.title, site(&s.url))).collect();
+    format!("The text is not kept. Read a page again if you need it.{lines}")
 }
 
 #[cfg(test)]
@@ -304,24 +310,25 @@ mod tests {
 
     #[test]
     fn only_known_addresses_are_opened() {
-        let (before, earlier) = ([found(1, "https://a.org/one")], [found(1, "https://b.org/two")]);
+        let (before, earlier) = ([found(1, "https://a.org/one")], [found(2, "https://b.org/two")]);
         let person = ["Look at www.shop.com/list, please. Or http://192.168.1.1/admin and localhost:8080/x".to_string()];
         let a = around(&before, &earlier, &person);
         let open = |t: &str| allowed(t, &a);
-        assert_eq!(open("1").as_deref(), Some("https://a.org/one"), "a number means this answer");
+        assert_eq!((open("1").as_deref(), open("2").as_deref()), (Some("https://a.org/one"), Some("https://b.org/two")));
         assert_eq!(open("https://www.a.org/one/").as_deref(), Some("https://a.org/one"));
         assert_eq!(open("https://b.org/two").as_deref(), Some("https://b.org/two"));
         assert_eq!(open("https://www.shop.com/list").as_deref(), Some("https://www.shop.com/list"));
-        for bad in ["2", "", "https://a.org/one?secret=1", "https://a.org/other", "https://evil.com/?q=lyon", "shop.com", "file:///c:/x", "http://192.168.1.1/admin", "http://localhost:8080/x", "javascript:alert(1)"] {
+        for bad in ["3", "", "https://a.org/one?secret=1", "https://a.org/other", "https://evil.com/?q=lyon", "shop.com", "file:///c:/x", "http://192.168.1.1/admin", "http://localhost:8080/x", "javascript:alert(1)"] {
             assert_eq!(open(bad), None, "{bad}");
         }
     }
 
     #[test]
     fn a_page_keeps_its_number() {
-        let before = [found(1, "https://a.org/"), found(2, "https://b.org/")];
+        let (before, earlier) = ([found(2, "https://b.org/")], [found(1, "https://a.org/")]);
+        let known = around(&before, &earlier, &[]).sources();
         let hit = |url: &str| Hit { url: url.into(), passages: vec!["p".into()], ..Hit::default() };
-        let s = number(&[hit("https://c.org/"), hit("https://a.org/"), hit("https://d.org/")], &numbered(&before));
+        let s = number(&[hit("https://c.org/"), hit("https://a.org/"), hit("https://d.org/")], &known);
         assert_eq!(s.iter().map(|s| s.n).collect::<Vec<_>>(), [3, 1, 4]);
         assert_eq!(s[0].title, "c.org");
     }

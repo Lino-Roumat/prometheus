@@ -1,8 +1,23 @@
-use super::{http, lines, text, think::Splitter, CutShort, Dialect, Piece, Request, Turn};
+use super::{http, lines, text, think::Splitter, tools::Calls, CutShort, Dialect, Piece, Request, Turn};
 use crate::problem::{Problem, Result};
 use serde_json::{json, Value};
 
-fn message(t: &Turn) -> Value {
+fn message(t: &Turn, dialect: Dialect) -> Value {
+    if let Some(call) = &t.of {
+        return json!({ "role": "tool", "tool_call_id": call.id, "content": t.text });
+    }
+    if !t.calls.is_empty() {
+        let calls: Vec<Value> = t.calls.iter().map(|c| json!({ "id": c.id, "type": "function", "function": { "name": c.name, "arguments": c.tidy_inputs().to_string() } })).collect();
+        let mut m = json!({ "role": "assistant", "content": t.text, "tool_calls": calls });
+        // others refuse a field they don't know
+        match dialect {
+            Dialect::OpenRouter if !t.sealed.is_empty() => m["reasoning_details"] = json!(t.sealed),
+            Dialect::OpenRouter if !t.thinking.is_empty() => m["reasoning"] = json!(t.thinking),
+            Dialect::LlamaCpp if !t.thinking.is_empty() => m["reasoning_content"] = json!(t.thinking),
+            _ => {}
+        }
+        return m;
+    }
     if t.pictures.is_empty() {
         return json!({ "role": t.role, "content": t.text });
     }
@@ -12,12 +27,18 @@ fn message(t: &Turn) -> Value {
 }
 
 fn body(r: &Request) -> Value {
-    let mut b = json!({ "model": r.model, "messages": r.turns.iter().map(message).collect::<Vec<_>>(), "stream": true });
+    let mut b = json!({ "model": r.model, "messages": r.turns.iter().map(|t| message(t, r.dialect)).collect::<Vec<_>>(), "stream": true });
     if let Some(n) = r.max_tokens {
         b["max_tokens"] = json!(n);
     }
     if let Some(t) = r.temperature {
         b["temperature"] = json!(t);
+    }
+    if !r.tools.is_empty() {
+        b["tools"] = r.tools.iter().map(|t| json!({ "type": "function", "function": { "name": t.name, "description": t.about, "parameters": t.inputs } })).collect();
+        if r.no_more_tools {
+            b["tool_choice"] = json!("none");
+        }
     }
     let Some(effort) = r.effort.as_deref() else { return b };
     let level = if effort == "off" { "none" } else { effort };
@@ -76,6 +97,8 @@ fn thinking_in(delta: &Value) -> String {
 pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<CutShort> {
     let reply = send(r).await?;
     let mut split = Splitter::default();
+    let mut calls = Calls::default();
+    let mut sealed: Vec<Value> = vec![];
     let mut finished: Option<String> = None;
     let result = lines(reply, |line| {
         let Some(data) = line.strip_prefix("data:").map(str::trim) else { return Ok(false) };
@@ -91,7 +114,9 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<C
             if !thought.is_empty() {
                 on(Piece::Thinking(thought));
             }
+            sealed.extend(delta.get("reasoning_details").and_then(Value::as_array).into_iter().flatten().cloned());
             split.push(text(delta, "/content"), on);
+            calls.add(delta);
         }
         let reason = text(&v, "/choices/0/finish_reason");
         if !reason.is_empty() {
@@ -101,12 +126,20 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<C
     })
     .await;
     split.end(on);
-    match (result, finished) {
+    let ended = match (result, finished) {
         (_, Some(f)) if f == "error" => Err(Problem::new("server_error")),
         (_, Some(f)) if f == "content_filter" => Err(Problem::new("filtered")),
         // a reason for ending is as good as the end mark, which some servers never send
         (_, Some(f)) => Ok(CutShort(f == "length")),
         (Ok(()), None) => Ok(CutShort(false)),
         (Err(p), None) => Err(p),
+    }?;
+    // a call that was cut off halfway must not be carried out
+    if !ended.0 {
+        if !sealed.is_empty() {
+            on(Piece::Sealed(sealed));
+        }
+        calls.end(on);
     }
+    Ok(ended)
 }

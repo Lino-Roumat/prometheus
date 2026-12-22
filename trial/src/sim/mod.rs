@@ -7,6 +7,9 @@ mod online;
 mod script;
 mod strata;
 mod web;
+mod tool;
+
+pub use tool::LookUp;
 
 use axum::Router;
 use prometheus_core::models::Addresses;

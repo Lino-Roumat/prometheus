@@ -1,4 +1,4 @@
-import type { Message, Words } from './types'
+import type { Message, Step, Words } from './types'
 
 /** Adds the words that just arrived. Returns null when some were missed, so the chat must be read again. */
 export function addWords(m: Message, w: Words): Message | null {
@@ -13,4 +13,11 @@ export function addWords(m: Message, w: Words): Message | null {
     thinking: thinking.length > m.thinking.length ? thinking : m.thinking,
     thinkingMs: w.thinkingMs ?? m.thinkingMs,
   }
+}
+
+/** Puts in a step that began, went on or ended. Returns null when words before it were missed. */
+export function putStep(m: Message, step: Step): Message | null {
+  if (step.bodyAt > m.body.length) return null
+  const known = m.steps.some((s) => s.id === step.id)
+  return { ...m, state: 'running', steps: known ? m.steps.map((s) => (s.id === step.id ? step : s)) : [...m.steps, step] }
 }

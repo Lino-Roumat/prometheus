@@ -28,6 +28,7 @@ impl LmStudio {
         let mut out = Model::local(self, id, m["display_name"].as_str().unwrap_or(&short_name(id)));
         let most = m["max_context_length"].as_u64().unwrap_or(LOCAL_MEMORY);
         out.vision = m.pointer("/capabilities/vision") == Some(&Value::Bool(true));
+        out.tools = m.pointer("/capabilities/trained_for_tool_use") != Some(&Value::Bool(false));
         out.efforts = known_efforts(m.pointer("/capabilities/reasoning/allowed_options").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str));
         out.memory = m.pointer("/loaded_instances/0/config/context_length").and_then(Value::as_u64).or(Some(most.min(LOCAL_MEMORY)));
         out.loaded = m.pointer("/loaded_instances/0").is_some();

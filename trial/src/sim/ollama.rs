@@ -27,7 +27,7 @@ async fn ps(State(s): State<Shared>) -> Json<Value> {
 async fn show(Json(b): Json<Value>) -> Json<Value> {
     Json(match b["model"].as_str().unwrap() {
         "gemma3:latest" => json!({ "capabilities": ["completion", "vision"], "model_info": { "gemma3.context_length": 131072 } }),
-        "qwen3:8b" => json!({ "capabilities": ["completion", "thinking"], "model_info": { "qwen3.context_length": 4096 } }),
+        "qwen3:8b" => json!({ "capabilities": ["completion", "thinking", "tools"], "model_info": { "qwen3.context_length": 4096 } }),
         _ => json!({ "capabilities": ["embedding"] }),
     })
 }
@@ -46,6 +46,8 @@ async fn chat(State(s): State<Shared>, Json(b): Json<Value>) -> Response {
         let v = match l {
             Line::Think(t) => json!({ "message": { "content": "", "thinking": t }, "done": false }),
             Line::Text(t) => json!({ "message": { "content": t }, "done": false }),
+            Line::Call(_, name, inputs) => json!({ "message": { "content": "", "tool_calls": [{ "function": { "name": name, "arguments": serde_json::from_str::<Value>(&inputs).unwrap_or(json!({})) } }] }, "done": false }),
+            Line::End("tool_calls") => json!({ "message": { "content": "" }, "done": true, "done_reason": "stop" }),
             Line::End(why) => json!({ "message": { "content": "" }, "done": true, "done_reason": why }),
             Line::Lost => unreachable!(),
         };

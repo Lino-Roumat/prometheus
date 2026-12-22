@@ -74,6 +74,7 @@ mod tests {
         let mut on = |p: Piece| match p {
             Piece::Thinking(t) => think.push_str(&t),
             Piece::Text(t) => text.push_str(&t),
+            _ => unreachable!(),
         };
         let mut s = Splitter::default();
         for p in parts {
