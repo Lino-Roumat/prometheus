@@ -80,6 +80,7 @@ Start-Process "$env:LOCALAPPDATA\Prometheus\uninstall.exe" '/S' -Wait
 Start-Sleep 5
 if (Test-Path $app) { throw 'It was not removed' }
 if (Get-LocalUser Prometheus* -ErrorAction SilentlyContinue) { throw 'The accounts of the fence were left behind' }
+if (Get-LocalGroup Prometheus* -ErrorAction SilentlyContinue) { throw 'The group of the fence was left behind' }
 if (Test-Path "$env:ProgramData\Prometheus\fence") { throw 'The folder of the fence was left behind' }
 if (-not (Test-Path "$env:APPDATA\app.prometheus.desktop\prometheus.db")) { throw 'Removing the app must not remove the chats' }
 Write-Host 'Installed, opened, closed and removed.'
