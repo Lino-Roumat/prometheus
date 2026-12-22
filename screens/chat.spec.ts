@@ -137,3 +137,17 @@ function pdf(words: string): Buffer {
   out += `xref\n0 6\n0000000000 65535 f \n${at.map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`
   return Buffer.from(out, 'latin1')
 }
+
+test('a name that arrives while the chat is being read again is kept', async ({ page, open }) => {
+  await open('strata')
+  // read by the core just before the name came, received by the screen just after
+  await page.route('**/api/call/chat', async (route) => {
+    const open = await (await route.fetch()).json()
+    await new Promise((ok) => setTimeout(ok, 1500))
+    await route.fulfill({ json: { ...open, chat: { ...open.chat, title: 'Write the code for softer waves' } } })
+  })
+  await ask(page, 'Write the code for softer waves')
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Softer water waves', exact: true })).toBeVisible()
+  await expect(answer(page).getByText('Worked for')).toBeVisible()
+  await expect(page.locator('.topbar-title')).toHaveText('Softer water waves')
+})
