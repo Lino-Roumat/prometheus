@@ -82,15 +82,19 @@ async fn everything_can_be_exported() {
     let v = t.call("ask", json!({ "text": "Tides: why?", "files": [f["id"]], "model": GEMMA, "effort": "off" })).await;
     t.done(v["chat"]["id"].as_str().unwrap()).await;
     t.call("change_chat", json!({ "id": v["chat"]["id"], "title": "Tides: why?" })).await;
+    t.call("write_fact", json!({ "kind": "you", "text": "You live by the sea." })).await;
     let to = t.folder.path().join("all.zip");
     assert_eq!(t.app.export(&to).await.unwrap(), 1);
     let mut zip = zip::ZipArchive::new(fs::File::open(&to).unwrap()).unwrap();
     let mut names: Vec<String> = zip.file_names().map(String::from).collect();
     names.sort();
-    assert_eq!(names, ["Chats/Tides why.md", "Files/n.md", "everything.json"]);
+    assert_eq!(names, ["Chats/Tides why.md", "Files/n.md", "Memory.md", "everything.json"]);
     let mut page = String::new();
     zip.by_name("Chats/Tides why.md").unwrap().read_to_string(&mut page).unwrap();
     assert!(page.contains("# Tides: why?") && page.contains("## gemma3") && page.contains("You said:"));
+    let mut memory = String::new();
+    zip.by_name("Memory.md").unwrap().read_to_string(&mut memory).unwrap();
+    assert_eq!(memory, "# What Prometheus remembers\n\n## About you\n\n- You live by the sea.\n");
 }
 
 #[tokio::test]

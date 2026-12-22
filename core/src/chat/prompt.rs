@@ -1,6 +1,7 @@
 //! Turning a saved chat into what the model reads.
 
 use super::project::{self, file_block};
+use super::recall;
 use crate::models::Model;
 use crate::problem::{Problem, Result};
 use crate::store::{FilesLeft, Message, Store};
@@ -30,8 +31,15 @@ fn turn(store: &Store, m: &Message, model: &Model, is_question: bool) -> Result<
     Ok(Turn { role: if m.role == "user" { "user" } else { "assistant" }, text, pictures })
 }
 
-/// Everything up to the question this answer belongs to, and what could not be read of the project's files.
-pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>) -> Result<(Vec<Turn>, FilesLeft)> {
+/// What there was no room for, besides older messages.
+#[derive(Default)]
+pub struct Left {
+    pub files: FilesLeft,
+    pub facts: i64,
+}
+
+/// Everything up to the question this answer belongs to, and what had to be left out.
+pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>) -> Result<(Vec<Turn>, Left)> {
     let mut out = vec![Turn { role: "system", text: instructions(), pictures: vec![] }];
     let history = store.messages_before(&answer.id)?;
     let question = history.len().saturating_sub(1);
@@ -51,11 +59,14 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
             None => out.push(t),
         }
     }
-    let mut left = FilesLeft::default();
-    if let Some(id) = store.chat(&answer.chat_id)?.project_id {
+    let project_id = store.chat(&answer.chat_id)?.project_id;
+    // before the project, which measures how much room is left
+    let facts = recall::add(&mut out[0].text, store, project_id.as_deref(), model, memory)?;
+    let mut left = Left { facts, ..Left::default() };
+    if let Some(id) = project_id {
         // a short "and the other one?" only makes sense with the question before it
         let asked: Vec<&str> = history.iter().rev().filter(|m| m.role == "user").take(2).map(|m| m.body.as_str()).collect();
-        left = project::add(&mut out, store, &store.project(&id)?, model, memory, &asked.join(" "))?;
+        left.files = project::add(&mut out, store, &store.project(&id)?, model, memory, &asked.join(" "))?;
     }
     Ok((out, left))
 }

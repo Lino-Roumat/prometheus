@@ -3,8 +3,10 @@
 
 mod fit;
 mod gate;
+mod learn;
 mod project;
 mod prompt;
+mod recall;
 mod title;
 
 pub use title::from_question as first_title;
@@ -32,7 +34,8 @@ pub struct Answers {
     tell: Tell,
     gate: Gate,
     running: Arc<Mutex<HashMap<String, Running>>>,
-    naming: Arc<Mutex<CancellationToken>>,
+    /// The small things a model app does after an answer. A question is worth more, so it can stop them.
+    extras: Arc<Mutex<HashMap<String, CancellationToken>>>,
 }
 
 struct Running {
@@ -91,7 +94,7 @@ fn held(draft: &Mutex<Draft>) -> std::sync::MutexGuard<'_, Draft> {
 
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell) -> Answers {
-        Answers { store, hub, tell, gate: Gate::default(), running: Arc::default(), naming: Arc::default() }
+        Answers { store, hub, tell, gate: Gate::default(), running: Arc::default(), extras: Arc::default() }
     }
 
     pub fn busy(&self, chat: &str) -> bool {
@@ -208,25 +211,34 @@ impl Job {
         }
         self.all.running.lock().unwrap().remove(&self.chat);
         (self.all.tell)(Event::Finished { chat_id: self.chat.clone(), message_id: self.answer.clone() });
-        if let Some((_, route, key, turn)) = written {
-            self.name(route, key, turn, &d.body).await;
+        // Never a cloud model: that would use up the person's free requests for something they did not ask.
+        if let Some((_, route, key, _turn)) = written.filter(|_| self.model.place == Place::Local) {
+            let stop = CancellationToken::new();
+            self.all.extras.lock().unwrap().insert(self.model.source.clone(), stop.clone());
+            if !self.all.gate.someone_waits(&self.model.source) {
+                tokio::select! {
+                    _ = stop.cancelled() => {}
+                    _ = async { self.name(&route, key.clone(), &d.body).await; self.learn(&route, key).await } => {}
+                }
+            }
         }
     }
 
     async fn write(&self, draft: &Mutex<Draft>) -> Result<Written> {
         let hub = &self.all.hub;
         let turn = self.all.gate.enter(&self.model.source, &self.model.key, hub.at_once(&self.model), || {
-            // a question matters more than a nicer name for another chat
-            self.all.naming.lock().unwrap().cancel();
+            if let Some(extras) = self.all.extras.lock().unwrap().get(&self.model.source) {
+                extras.cancel();
+            }
             self.phase(Phase::Waiting);
         });
         let turn = turn.await;
         self.phase(if self.model.place == Place::Local && !self.model.loaded { Phase::Loading } else { Phase::Reading });
         let (route, key) = hub.prepare(&self.model, || self.phase(Phase::Opening)).await?;
         let store = &self.all.store;
-        let (mut turns, files_left) = prompt::turns(store, &store.message(&self.answer)?, &self.model, route.memory)?;
+        let (mut turns, left) = prompt::turns(store, &store.message(&self.answer)?, &self.model, route.memory)?;
         let left_out = fit::fit(&mut turns, route.memory)?;
-        store.set_running(&self.answer, left_out, files_left)?;
+        store.set_running(&self.answer, left_out, left.files, left.facts)?;
         self.phase(Phase::Reading);
         let request = Request {
             dialect: route.dialect,
@@ -283,31 +295,48 @@ impl Job {
         (self.all.tell)(event);
     }
 
-    /// After the first answer, a local model is asked for a better name. Never a cloud one:
-    /// it would use up the person's free requests for something they did not ask.
-    async fn name(&self, route: Route, key: Option<String>, turn: Turn, body: &str) {
+    /// After the first answer, the model is asked for a better name.
+    async fn name(&self, route: &Route, key: Option<String>, body: &str) {
         let store = &self.all.store;
-        let first = store.messages(&self.chat).is_ok_and(|m| m.len() == 2 && m[1].id == self.answer);
+        let Ok(messages) = store.messages(&self.chat) else { return };
+        let first = messages.len() == 2 && messages[1].id == self.answer;
         let named = store.chat(&self.chat).map_or(true, |c| c.named);
         let can_be_quick = self.model.efforts.is_empty() || self.model.efforts[0] == "off";
-        if self.model.place != Place::Local || !first || named || !can_be_quick {
+        if !first || named || !can_be_quick {
             return;
         }
-        let Ok(question) = store.messages(&self.chat).map(|m| m[0].body.clone()) else { return };
-        let stop = CancellationToken::new();
-        *self.all.naming.lock().unwrap() = stop.clone();
-        if self.all.gate.someone_waits(&self.model.source) {
-            return;
-        }
-        let suggestion = tokio::select! {
-            _ = stop.cancelled() => None,
-            s = title::suggest(&route, key, self.model.effort("off"), &question, body) => s,
-        };
-        drop(turn);
-        if let Some(t) = suggestion {
+        if let Some(t) = title::suggest(route, key, self.model.effort("off"), &messages[0].body, body).await {
             if let Ok(chat) = store.suggest_title(&self.chat, &t) {
                 (self.all.tell)(Event::Chat { chat });
             }
+        }
+    }
+
+    /// Looks for something worth remembering in what was asked. When a new question stops this, the next
+    /// answer makes up for it.
+    async fn learn(&self, route: &Route, key: Option<String>) {
+        let store = &self.all.store;
+        let learned = async {
+            if !store.memory_on()? {
+                return Ok(false);
+            }
+            let asked = store.unlearned(&self.answer)?;
+            let (ids, words): (Vec<String>, Vec<String>) = asked.into_iter().unzip();
+            let project = store.chat(&self.chat)?.project_id.map(|id| store.project(&id)).transpose()?;
+            let known = store.facts_for(project.as_ref().map(|p| p.id.as_str()))?;
+            let look = learn::Lookout { route, key, effort: self.model.effort("off"), project: project.as_ref().map(|p| p.name.as_str()) };
+            let recent = &words[words.len().saturating_sub(3)..];
+            match look.read(recent, known).await {
+                Some(lessons) => store.learn(&self.answer, &ids, &lessons),
+                None => Ok(false),
+            }
+        };
+        match learned.await {
+            Ok(true) => (self.all.tell)(Event::Memory { chat_id: self.chat.clone(), message_id: self.answer.clone() }),
+            Ok(false) => {}
+            // the chat was deleted meanwhile
+            Err(p) if p.code == "not_found" => {}
+            Err(problem) => (self.all.tell)(Event::Problem { problem }),
         }
     }
 }

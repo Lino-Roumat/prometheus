@@ -1,4 +1,4 @@
-use super::{files, new_id, now, search, FileInfo, Store};
+use super::{files, memory, new_id, now, search, FileInfo, MemoryStep, Store};
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -65,6 +65,10 @@ pub struct Message {
     pub total_ms: Option<i64>,
     pub left_out: i64,
     pub files_left: Option<FilesLeft>,
+    /// How many remembered facts did not fit.
+    pub facts_left: i64,
+    /// What was remembered after this answer.
+    pub memory: Option<MemoryStep>,
     pub created_at: i64,
     pub files: Vec<FileInfo>,
     /// Every version of this message, oldest first, its own id included.
@@ -87,7 +91,7 @@ pub struct Finish<'a> {
     pub total_ms: i64,
 }
 
-const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at, files_left";
+const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at, files_left, facts_left";
 
 fn read(r: &Row) -> rusqlite::Result<Message> {
     Ok(Message {
@@ -107,6 +111,8 @@ fn read(r: &Row) -> rusqlite::Result<Message> {
         left_out: r.get(13)?,
         created_at: r.get(14)?,
         files_left: r.get::<_, Option<String>>(15)?.and_then(|t| serde_json::from_str(&t).ok()),
+        facts_left: r.get(16)?,
+        memory: None,
         files: vec![],
         versions: vec![],
     })
@@ -115,6 +121,9 @@ fn read(r: &Row) -> rusqlite::Result<Message> {
 fn load(db: &Connection, id: &str) -> Result<Message> {
     let mut m = db.prepare_cached(&format!("SELECT {COLUMNS} FROM messages WHERE id = ?1"))?.query_row([id], read)?;
     m.files = files::of_message(db, id)?;
+    if m.role == "assistant" {
+        m.memory = memory::step_of(db, id)?;
+    }
     m.versions = db
         .prepare_cached("SELECT id FROM messages WHERE chat_id = ?1 AND parent_id IS ?2 ORDER BY created_at, rowid")?
         .query_map(params![m.chat_id, m.parent_id], |r| r.get(0))?
@@ -255,9 +264,9 @@ impl Store {
         Ok(chat)
     }
 
-    pub fn set_running(&self, id: &str, left_out: i64, files_left: FilesLeft) -> Result<()> {
+    pub fn set_running(&self, id: &str, left_out: i64, files_left: FilesLeft, facts_left: i64) -> Result<()> {
         let files = (files_left != FilesLeft::default()).then(|| serde_json::to_string(&files_left)).transpose()?;
-        self.db().execute("UPDATE messages SET state = 'running', left_out = ?2, files_left = ?3 WHERE id = ?1", params![id, left_out, files])?;
+        self.db().execute("UPDATE messages SET state = 'running', left_out = ?2, files_left = ?3, facts_left = ?4 WHERE id = ?1", params![id, left_out, files, facts_left])?;
         Ok(())
     }
 

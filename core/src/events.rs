@@ -27,6 +27,8 @@ pub enum Event {
     Words { chat_id: String, message_id: String, body_at: usize, body: String, thinking_at: usize, thinking: String, thinking_ms: Option<i64> },
     Finished { chat_id: String, message_id: String },
     Chat { chat: Chat },
+    /// Something was remembered after this answer.
+    Memory { chat_id: String, message_id: String },
     Problem { problem: Problem },
 }
 

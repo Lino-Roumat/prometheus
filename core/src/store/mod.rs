@@ -3,6 +3,7 @@
 
 mod chats;
 mod files;
+mod memory;
 mod messages;
 mod projects;
 mod search;
@@ -11,6 +12,7 @@ mod settings;
 
 pub use chats::{Chat, ChatChange};
 pub use files::{FileInfo, NewFile};
+pub use memory::{Fact, Kind, Lesson, Memory, MemoryStep};
 pub use messages::{FilesLeft, Finish, Message, NewAnswer, State};
 pub use projects::{Project, ProjectChange};
 pub use services::Service;
@@ -22,7 +24,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Each entry upgrades the data by one version. Only ever add to the end.
-const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql")];
+const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql")];
 
 /// Settings the app keeps for itself, such as the models last seen in a closed app.
 pub const PRIVATE: &str = "seen:";
@@ -114,12 +116,14 @@ mod tests {
         let file = folder.path().join("a.db");
         let old = Connection::open(&file).unwrap();
         old.execute_batch(UPGRADES[0]).unwrap();
-        old.execute_batch("PRAGMA user_version = 1; INSERT INTO chats (id, title, effort, created_at, updated_at) VALUES ('c', 'Old chat', 'off', 1, 1);").unwrap();
+        old.execute_batch("PRAGMA user_version = 1; INSERT INTO chats (id, title, effort, created_at, updated_at) VALUES ('c', 'Old chat', 'off', 1, 1);
+            INSERT INTO messages (id, chat_id, role, body, state, created_at) VALUES ('m', 'c', 'user', 'I live in Lyon', 'done', 1);").unwrap();
         drop(old);
         let store = Store::open(&file).unwrap();
         let chat = store.chat("c").unwrap();
         assert_eq!((chat.title.as_str(), chat.project_id), ("Old chat", None));
         assert!(store.projects().unwrap().is_empty());
+        assert!(store.unlearned("m").unwrap().is_empty(), "old questions are not searched for facts");
         drop(store);
         assert!(Store::open(&file).is_ok());
     }
