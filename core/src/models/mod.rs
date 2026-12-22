@@ -12,6 +12,7 @@ mod strata;
 pub use hub::{Hub, Source, Status};
 pub use online::{Preset, PRESETS};
 
+use crate::github::Site;
 use crate::problem::{Problem, Result};
 use crate::wire::Dialect;
 use async_trait::async_trait;
@@ -109,6 +110,7 @@ pub struct Addresses {
     pub llamacpp: String,
     /// The search service.
     pub web: String,
+    pub github: Site,
 }
 
 impl Default for Addresses {
@@ -119,6 +121,7 @@ impl Default for Addresses {
             lmstudio: "http://127.0.0.1:1234".into(),
             llamacpp: "http://127.0.0.1:8080".into(),
             web: "https://api.you.com/mcp/free".into(),
+            github: Site::default(),
         }
     }
 }

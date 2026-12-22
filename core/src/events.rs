@@ -33,6 +33,8 @@ pub enum Event {
     Models,
     /// Something was remembered after this answer.
     Memory { chat_id: String, message_id: String },
+    /// How much of a repository is on this PC, out of a hundred.
+    Download { project_id: String, percent: usize },
     Problem { problem: Problem },
 }
 

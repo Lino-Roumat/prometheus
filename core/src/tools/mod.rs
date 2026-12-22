@@ -5,6 +5,7 @@ pub use crate::store::StepState;
 pub use crate::wire::ToolSpec;
 
 use crate::agent::Agent;
+use crate::github::GitHub;
 use crate::models::Model;
 use crate::problem::Result;
 use crate::store::{Chat, Store};
@@ -137,6 +138,7 @@ pub struct Toolbox {
     pub web: Arc<Web>,
     pub store: Arc<Store>,
     pub agent: Arc<Agent>,
+    pub github: Arc<GitHub>,
 }
 
 impl Toolbox {
@@ -149,7 +151,11 @@ impl Toolbox {
             tools.extend(web::offered(&self.web, &self.store, model));
         }
         if let Some(project) = &chat.project_id {
-            tools.extend(self.agent.tools(&self.store.project(project)?)?);
+            let project = self.store.project(project)?;
+            if let Some(session) = self.agent.session(&project)? {
+                tools.extend(self.agent.tools(&session));
+                tools.extend(self.github.tools(&project, &session));
+            }
         }
         Ok(tools)
     }

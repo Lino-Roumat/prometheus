@@ -6,6 +6,7 @@ mod calls;
 mod chat;
 pub mod events;
 mod export;
+pub mod github;
 pub mod models;
 pub mod preview;
 pub mod problem;
@@ -42,6 +43,7 @@ pub struct App {
     web: Arc<web::Web>,
     answers: chat::Answers,
     agent: Arc<agent::Agent>,
+    github: Arc<github::GitHub>,
     copies_dir: PathBuf,
     /// Something to tell the person at start, such as data brought back from a copy.
     notice: Option<Problem>,
@@ -58,12 +60,13 @@ impl App {
         let (store, notice) = backup::open_or_restore(&c.folder.join("prometheus.db"), &copies_dir)?;
         let store = Arc::new(store);
         let web = Arc::new(web::Web::new(store.clone(), c.addresses.web.clone()));
+        let github = Arc::new(github::GitHub::new(store.clone(), c.secrets.clone(), c.addresses.github.clone(), c.folder.clone(), c.tell.clone()));
         let hub = Arc::new(Hub::new(store.clone(), c.secrets, c.addresses));
         let agent = Arc::new(agent::Agent::new(store.clone(), c.folder.clone(), c.runner, c.tell.clone()));
         agent.pick_up();
-        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone(), tools::Toolbox { always: c.tools, web: web.clone(), store: store.clone(), agent: agent.clone() });
+        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone(), tools::Toolbox { always: c.tools, web: web.clone(), store: store.clone(), agent: agent.clone(), github: github.clone() });
         keep_copies(store.clone(), copies_dir.clone(), c.tell);
-        Ok(App { store, hub, web, answers, agent, copies_dir, notice, asking: Mutex::default(), deleted_facts: Mutex::default() })
+        Ok(App { store, hub, web, answers, agent, github, copies_dir, notice, asking: Mutex::default(), deleted_facts: Mutex::default() })
     }
 
     pub fn copies_dir(&self) -> &Path {
