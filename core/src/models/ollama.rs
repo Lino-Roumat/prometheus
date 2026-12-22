@@ -25,6 +25,8 @@ impl Ollama {
         }
         let mut m = Model::local(self, &id, &short_name(&id));
         m.vision = can.contains(&"vision");
+        // old versions don't say what a model can do
+        m.tools = can.is_empty() || can.contains(&"tools");
         m.loaded = loaded;
         if can.contains(&"thinking") {
             let levels: Vec<&str> = about.pointer("/thinking/values").and_then(Value::as_array).into_iter().flatten().map(|v| match v {

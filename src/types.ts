@@ -66,6 +66,21 @@ export interface MemoryStep {
   facts: string[]
 }
 
+/** One use of a tool. */
+export interface Step {
+  id: string
+  /** Steps with the same number were asked for at the same time. */
+  round: number
+  tool: string
+  state: 'waiting' | 'running' | 'done' | 'failed' | 'refused' | 'stopped'
+  /** Each tool has its own form, see src/steps/kinds.tsx. */
+  shown: unknown
+  /** How much of the answer and of the thinking was there before it. */
+  bodyAt: number
+  thinkingAt: number
+  totalMs: number | null
+}
+
 export interface Message {
   id: string
   chatId: string
@@ -85,6 +100,7 @@ export interface Message {
   /** How many remembered facts did not fit. */
   factsLeft: number
   memory: MemoryStep | null
+  steps: Step[]
   createdAt: number
   files: FileInfo[]
   versions: string[]
@@ -113,6 +129,7 @@ export interface Model {
   sourceName: string
   place: Place
   vision: boolean
+  tools: boolean
   efforts: Effort[]
   memory: number | null
   loaded: boolean
@@ -181,6 +198,7 @@ export interface Words {
 export type CoreEvent =
   | Words
   | ({ type: 'phase'; chatId: string } & Progress)
+  | { type: 'step'; chatId: string; messageId: string; step: Step }
   | { type: 'finished'; chatId: string; messageId: string }
   | { type: 'chat'; chat: Chat }
   | { type: 'memory'; chatId: string; messageId: string }

@@ -4,7 +4,7 @@ import { findItems } from './items'
 import { fileName, wantsInternet, wholePage } from './page'
 
 let n = 0
-const answer = (body: string) => ({ id: `m${n++}`, role: 'assistant', body }) as Message
+const answer = (body: string) => ({ id: `m${n++}`, role: 'assistant', steps: [], body }) as unknown as Message
 const file = (name: string, body: string, language = 'js') => answer('```' + `${language} ${name}\n${body}\n` + '```')
 const items = (...m: Message[]) => findItems(m, null).items
 

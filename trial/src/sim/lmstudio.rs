@@ -1,6 +1,7 @@
 use super::{script, Shared};
 use axum::extract::State;
-use axum::response::Response;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
@@ -41,6 +42,10 @@ async fn unload(State(s): State<Shared>) -> Json<Value> {
 async fn chat(State(s): State<Shared>, Json(b): Json<Value>) -> Response {
     if !s.is_ready(APP, &b) {
         return script::no_model();
+    }
+    if b["model"] == "mistral-small" && b.get("tools").is_some() {
+        s.asked.lock().unwrap().push(("refused".into(), b));
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": { "message": "This model does not support tools" } }))).into_response();
     }
     let thinks = script::thinks(&b);
     script::reply(&s, APP, b, thinks, script::openai)

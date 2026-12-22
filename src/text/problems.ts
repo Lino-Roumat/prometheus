@@ -17,6 +17,7 @@ const said: Record<string, Say> = {
   model_missing: () => 'This model is no longer available. Choose another one.',
   service_gone: () => 'This service is no longer connected. Choose another model.',
   no_vision: (app) => `${app} can’t look at pictures. Choose a model that can, or remove the picture.`,
+  no_tools: (app) => `This model of ${app} can’t use tools. Choose another one.`,
   // connections
   unreachable: (app) => `${app} did not answer. Check that it is running and that you are online.`,
   network: () => 'The connection could not be made.',

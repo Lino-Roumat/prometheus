@@ -1,5 +1,6 @@
 // Puts the pieces of a whole chat together: the same file written again is a new version of it.
 
+import { told } from '../steps/say'
 import type { Message } from '../types'
 import { findPieces, type Kind, type Part, type Piece } from './find'
 
@@ -42,7 +43,7 @@ export interface Found {
 const read = new WeakMap<Message, Part[]>()
 function partsOf(m: Message): Part[] {
   let parts = read.get(m)
-  if (!parts) read.set(m, (parts = findPieces(m.body)))
+  if (!parts) read.set(m, (parts = findPieces(told(m).answer)))
   return parts
 }
 
