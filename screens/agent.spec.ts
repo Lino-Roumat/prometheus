@@ -22,7 +22,10 @@ test('the agent changes files, says what changed, and all of it can be undone', 
   await boat(page)
   await ask(page, uses(['list_files', {}], [['read_file', { path: 'src/sail.js' }], ['read_file', { path: 'README.md' }]], ['edit_file', sail], ['write_file', { path: 'docs/how.md', text: 'Pull the rope.\n' }]))
   const changed = answer(page).getByRole('region', { name: 'What changed' })
-  await expect(changed.getByRole('listitem')).toHaveText(['Newdocs/how.md', 'Changedsrc/sail.js'], { timeout: 15_000 })
+  await expect(changed.getByRole('listitem')).toHaveText(['Newdocs/how.mdOpen', 'Changedsrc/sail.js'], { timeout: 15_000 })
+  await expect(changed.getByRole('button', { name: /^Open/ })).toHaveCount(1)
+  await changed.getByRole('button', { name: 'Open how.md' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await changed.getByRole('button', { name: /sail\.js/ }).click()
   await expect(changed.locator('.diff .added')).toHaveText('+export const height = 6\n')
 

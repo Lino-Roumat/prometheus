@@ -107,6 +107,8 @@ export const agent = {
     kinds: { new: 'New', changed: 'Changed', deleted: 'Deleted' },
     all: (n: number) => `Show all ${n}`,
     git: 'The history kept by git',
+    open: 'Open',
+    openIt: (path: string) => `Open ${nameOf(path)}`,
     noWords: 'This file holds no text to show.',
     secret: 'This file may hold passwords, so it is not shown.',
     undo: 'Undo all changes',

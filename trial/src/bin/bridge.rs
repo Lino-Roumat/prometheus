@@ -119,6 +119,7 @@ async fn shell(State((b, _)): Shared, Path(name): Path<String>, Json(args): Json
     }
     match name.as_str() {
         "choose_folder" => reply(b.app.set_folder(args["id"].as_str().unwrap(), &b.boat)),
+        "open_file" => reply(b.app.file_of(args["id"].as_str().unwrap(), args["path"].as_str().unwrap()).map(|_| Value::Null)),
         "programs" => {
             if let Some(on) = args["turn"].as_bool() {
                 b.fence.on.store(on, Relaxed);

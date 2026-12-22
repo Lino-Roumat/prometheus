@@ -3,6 +3,7 @@
 
 mod change;
 mod look;
+mod open;
 mod place;
 mod programs;
 mod run;
@@ -123,6 +124,10 @@ impl Agent {
             })
         });
         work.await.unwrap_or_else(|e| Err(Problem::new("files").detail(e.to_string())))
+    }
+
+    pub fn to_open(&self, message: &str, path: &str) -> Result<PathBuf> {
+        open::place(&self.store, message, path).map(|p| PathBuf::from(place::plain(&p)))
     }
 
     /// After a crash or a power cut: works out what answers changed that never came to their end.

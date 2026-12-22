@@ -88,6 +88,11 @@ async fn files_are_read_changed_and_made_without_asking_and_undone() {
         ])
         .await;
     assert_eq!(states(&m), ["done"; 5], "{m}");
+    let open = |path: &str| w.t.app.file_of(m["id"].as_str().unwrap(), path).map_err(|p| p.code);
+    assert!(open("docs/how.md").unwrap().ends_with("how.md"));
+    for no in ["src/sail.js", "README.md", "../x.txt"] {
+        assert_eq!(open(no).unwrap_err(), "not_found", "not one to look at, or not from this answer");
+    }
     let body = m["body"].as_str().unwrap();
     assert!(body.contains("README.md") && body.contains("src/sail.js:2: let mast = 2") && !body.contains("built/"), "{body}");
     assert_eq!(m["steps"][3]["shown"]["diff"], " let sail = 1\n-let mast = 2\n+let mast = 3\n");

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { call } from '../host'
+import { call, shell } from '../host'
 import { attempt, refreshOpen } from '../store'
 import { text } from '../text'
 import type { Changes, Message } from '../types'
@@ -11,6 +11,8 @@ import './agent.css'
 const t = text.agent.changes
 /** More than this and the answer above would be pushed away. */
 const FEW = 8
+/** The same as in core/src/agent/open.rs. */
+const LOOKED_AT = /\.(html?|png|jpe?g|gif|webp|svg|pdf|txt|md|csv|mp4)$/i
 
 type One = Changes['changes'][number]
 interface Seen {
@@ -20,7 +22,7 @@ interface Seen {
   secret?: boolean
 }
 
-function Row({ m, one }: { m: Message; one: One }) {
+function Row({ m, one, there }: { m: Message; one: One; there: boolean }) {
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState<Seen | null>(null)
   const git = one.path === '.git' || one.path.endsWith('/.git')
@@ -36,6 +38,7 @@ function Row({ m, one }: { m: Message; one: One }) {
         {inside}
         <Icon name={open ? 'down' : 'right'} size={16} />
       </button>
+      {there && LOOKED_AT.test(one.path) && one.kind !== 'deleted' && <button type="button" className="quiet" aria-label={t.openIt(one.path)} onClick={() => void attempt(shell('open_file', { id: m.id, path: one.path }))}>{t.open}</button>}
       {open && seen && (seen.diff ? <Diff text={seen.diff} /> : <p className="muted">{seen.secret ? t.secret : t.noWords}</p>)}
     </li>
   )
@@ -99,7 +102,7 @@ export function Changed({ m, changes: c, busy }: { m: Message; changes: Changes;
           <Button disabled={busy || working} onClick={() => void go('ask')}>{working ? t.undoing : c.state === 'undoing' ? t.again : t.undo}</Button>
         </header>
         {c.state === 'undoing' && <p className="muted">{t.halfUndone}</p>}
-        <ul>{shown.map((one) => <Row key={one.path} m={m} one={one} />)}</ul>
+        <ul>{shown.map((one) => <Row key={one.path} m={m} one={one} there={c.state === 'done'} />)}</ul>
         {shown.length < c.changes.length && <button type="button" className="quiet" onClick={() => setAll(true)}>{t.all(c.changes.length)}</button>}
       </section>
       {failed}

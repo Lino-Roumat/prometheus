@@ -71,6 +71,13 @@ fn open_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Result<()>
     app.opener().open_path(folder, None::<&str>).map_err(|e| Problem::new("folder_missing").detail(e.to_string()))
 }
 
+/// Opens a page, a picture or a text the agent made.
+#[tauri::command]
+fn open_file(app: AppHandle, core_: State<'_, Core>, id: String, path: String) -> Result<()> {
+    let file = core(&core_)?.file_of(&id, &path)?;
+    app.opener().open_path(file.to_string_lossy(), None::<&str>).map_err(|e| Problem::new("not_found").detail(e.to_string()))
+}
+
 /// Whether the agent can run programs: the fence around them is on. `turn` asks for that, or for taking it down.
 #[tauri::command]
 async fn programs(fenced: State<'_, Arc<Fenced>>, turn: Option<bool>) -> Result<bool> {
@@ -185,7 +192,7 @@ fn main() {
             app.manage(core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, export, save_text, choose_folder, open_folder, programs, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
+        .invoke_handler(tauri::generate_handler![call, export, save_text, choose_folder, open_folder, open_file, programs, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {

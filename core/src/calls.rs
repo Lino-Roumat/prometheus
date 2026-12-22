@@ -313,6 +313,11 @@ impl App {
         Ok(self.store.project(project)?.folder)
     }
 
+    /// A file an answer made or changed, for the person to open.
+    pub fn file_of(&self, message: &str, path: &str) -> Result<std::path::PathBuf> {
+        self.agent.to_open(message, path)
+    }
+
     fn show(&self, id: &str) -> Result<Value> {
         let chat = self.store.chat(id)?;
         let mut messages = self.store.messages(id)?;

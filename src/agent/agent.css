@@ -30,9 +30,10 @@
 .changed header { display: flex; align-items: center; gap: 16px; min-height: 56px; }
 .changed h2 { flex: 1; font: 500 .9375rem 'Inter Variable', sans-serif; letter-spacing: 0; }
 .changed ul { list-style: none; margin: 0; padding: 0; }
-.changed li { border-top: 1px solid var(--line); }
+.changed li { border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; }
+.changed li > .diff, .changed li > p { flex: 1 0 100%; }
 .changed li > p { padding: 0 0 12px 84px; }
-.changed-file { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 16px; }
+.changed-file { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 16px; }
 .changed-file small { width: 68px; flex: none; font-size: inherit; color: var(--mu); }
 .changed-file span { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .changed-file svg { color: var(--mu); }
