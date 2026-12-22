@@ -8,12 +8,14 @@ import remarkMath from 'remark-math'
 import { shell } from '../host'
 import { attempt } from '../store'
 import { blocks } from './blocks'
+import type { WebSource } from '../types'
+import { remarkCite } from '../web/sources'
 import { CodeBox } from './CodeBox'
 
 const plain = (n: Element): string => n.children.map((c) => (c.type === 'text' ? c.value : c.type === 'element' ? plain(c) : '')).join('')
 
-const Link = ({ href, children }: { href?: string; children?: React.ReactNode }) => (
-  <a href={href} onClick={(e) => { e.preventDefault(); if (href) void attempt(shell('open_link', { url: href })) }}>{children}</a>
+const Link = ({ href, title, className, children }: { href?: string; title?: string; className?: string; children?: React.ReactNode }) => (
+  <a href={href} title={title} className={className} onClick={(e) => { e.preventDefault(); if (href) void attempt(shell('open_link', { url: href })) }}>{children}</a>
 )
 
 const components: Components = {
@@ -26,15 +28,17 @@ const components: Components = {
     const file = /[\w./\\-]+\.\w+/.exec((code.data as { meta?: string } | undefined)?.meta ?? '')?.[0]
     return <CodeBox code={plain(code).replace(/\n$/, '')} language={language} file={file} />
   },
-  a: ({ href, children }) => <Link href={href}>{children}</Link>,
+  a: ({ href, title, className, children }) => <Link href={href} title={title} className={className}>{children}</Link>,
   // a picture from the internet would tell its owner that this chat was opened, so it is only a link
   img: ({ src, alt }) => <Link href={typeof src === 'string' ? src : undefined}>{alt || src}</Link>,
   table: ({ children }) => <div className="table"><table>{children}</table></div>,
 }
 
-const Part = memo(function Part({ text }: { text: string }) {
+const NONE: WebSource[] = []
+
+const Part = memo(function Part({ text, sources }: { text: string; sources: WebSource[] }) {
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]} rehypePlugins={[rehypeKatex]} components={components}>
+    <ReactMarkdown remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }], [remarkCite, { sources }]]} rehypePlugins={[rehypeKatex]} components={components}>
       {text}
     </ReactMarkdown>
   )
@@ -45,7 +49,7 @@ const formulas = (t: string) =>
   t.replace(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)/g, (all, code, block, inline) =>
     code ? all : block !== undefined ? `\n$$\n${block.trim()}\n$$\n` : `$$${inline}$$`)
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, sources = NONE }: { text: string; sources?: WebSource[] }) {
   const parts = useMemo(() => blocks(formulas(text)), [text])
-  return <div className="markdown">{parts.map((p, n) => <Part key={n} text={p} />)}</div>
+  return <div className="markdown">{parts.map((p, n) => <Part key={n} text={p} sources={sources} />)}</div>
 }

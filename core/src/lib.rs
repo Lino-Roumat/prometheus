@@ -10,6 +10,8 @@ pub mod preview;
 pub mod problem;
 pub mod secrets;
 mod store;
+mod web;
+pub mod tools;
 mod wire;
 
 use events::Tell;
@@ -27,11 +29,14 @@ pub struct Config {
     pub secrets: Arc<dyn Secrets>,
     pub addresses: Addresses,
     pub tell: Tell,
+    /// Tools for every model that can use them, besides the ones built in.
+    pub tools: tools::Tools,
 }
 
 pub struct App {
     store: Arc<Store>,
     hub: Arc<Hub>,
+    web: Arc<web::Web>,
     answers: chat::Answers,
     copies_dir: PathBuf,
     /// Something to tell the person at start, such as data brought back from a copy.
@@ -48,10 +53,11 @@ impl App {
         let copies_dir = c.folder.join("copies");
         let (store, notice) = backup::open_or_restore(&c.folder.join("prometheus.db"), &copies_dir)?;
         let store = Arc::new(store);
+        let web = Arc::new(web::Web::new(store.clone(), c.addresses.web.clone()));
         let hub = Arc::new(Hub::new(store.clone(), c.secrets, c.addresses));
-        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone());
+        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone(), tools::Toolbox { always: c.tools, web: web.clone(), store: store.clone() });
         keep_copies(store.clone(), copies_dir.clone(), c.tell);
-        Ok(App { store, hub, answers, copies_dir, notice, asking: Mutex::default(), deleted_facts: Mutex::default() })
+        Ok(App { store, hub, web, answers, copies_dir, notice, asking: Mutex::default(), deleted_facts: Mutex::default() })
     }
 
     pub fn copies_dir(&self) -> &Path {

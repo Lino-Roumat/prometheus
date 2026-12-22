@@ -6,6 +6,7 @@ publish.workspace = true
 description = "Simulated model apps, and a web server that runs the real core for the interface tests. Never shipped."
 
 [dependencies]
+async-trait = "0.1"
 axum = "0.8"
 futures-util = "0.3"
 prometheus-core.workspace = true

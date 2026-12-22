@@ -1,0 +1,10 @@
+/* The lines under Nano that say what the model did. */
+.steps { margin: -4px 0 6px 12px; font-size: .875rem; color: var(--mu); }
+.step { display: flex; align-items: center; gap: 6px; min-height: 28px; border-radius: 6px; text-align: left; }
+button.step:hover { color: var(--tx); }
+.step > :first-child { flex: none; width: 18px; margin-right: 30px; }
+.step > :last-child { flex: none; }
+.step > span { min-width: 0; overflow-wrap: anywhere; }
+.step-more { margin: 4px 0 8px 54px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+.thoughts { max-height: 22rem; overflow-y: auto; white-space: pre-wrap; }
+.said { margin: 8px 0 4px 54px; color: var(--tx); line-height: 1.6; user-select: text; }

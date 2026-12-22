@@ -7,6 +7,7 @@ import type { Effort } from '../types'
 import { Icon } from '../ui/Icon'
 import { Button, Pick, Popover, Switch } from '../ui/parts'
 import { MemorySettings } from '../memory/MemorySettings'
+import { WebSettings } from '../web/WebSettings'
 import { Sources } from './Sources'
 
 const t = text.settings
@@ -78,6 +79,7 @@ export function SettingsPage() {
         <Row name={t.animate} about={t.animateAbout}><Switch label={t.animate} on={animate} onChange={(animate) => void saveSetting({ animate })} /></Row>
       </Section>
       <Section name={t.models} about={t.modelsAbout}><Sources /><NewChats /></Section>
+      <Section name={text.web.title} about={text.web.about}><WebSettings /></Section>
       <Section name={text.memory.title} about={text.memory.about}><MemorySettings /></Section>
       <Section name={t.data} about={t.dataAbout}><Data /></Section>
       <Section name={t.about}><Row name={t.version(version)} about={t.versionAbout} /></Section>

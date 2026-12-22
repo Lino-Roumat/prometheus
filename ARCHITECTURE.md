@@ -19,6 +19,11 @@
 - **Nothing about files, documents and pages is saved apart.** `src/panel/` finds them in the answers each time; the same name again is a new version.
 - **A project only adds to a question.** `core/src/chat/project.rs` puts its instructions and files in front of the conversation each time; nothing of it is copied into the chats. When the files are too long, the parts closest to the question are chosen and the answer says so.
 - **Memory has one door in and one door out.** `core/src/chat/learn.rs` looks for something to remember after an answer, only with a local model and only in the person's own words, never in files or answers. `core/src/chat/lessons.rs` checks each line the model hands back, because small models invent. Try any change to these two on a real small model as well. `core/src/chat/recall.rs` is the only place that tells a model what is remembered, and it keeps it from cloud models unless the person allows that. Each change is a step under its answer that can be undone.
+- **A tool is one file.** It implements `Tool` from `core/src/tools/mod.rs`, is offered in `Toolbox::offered` there, and says how its steps look in `src/steps/kinds.tsx`. The core does the rest: `core/src/chat/job.rs` goes on until the model stops asking, `using.rs` runs the tools and saves each step, `fit.rs` shortens long results. A tool that fails tells the model why, and the answer goes on.
+- **The web has one door.** Everything about searching is in `core/src/web/`, and the service behind it is one file there, so it can be exchanged. It must be free and never able to charge.
+  - Pages are read by the service, never fetched by this PC. A model can be tricked by what it reads, so it only opens pages it found by searching or addresses the person wrote.
+  - The titles and addresses of pages are kept, their text is not. A page has one number in the whole chat; `src/web/sources.ts` turns the numbers in an answer into links.
+  - The words that tell a model when to search are measured. Try any change to them on a real small model as well.
 - **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.
 - **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.

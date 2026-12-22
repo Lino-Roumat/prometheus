@@ -52,7 +52,7 @@ fn question<'a>(known: impl Iterator<Item = &'a str>, wrote: &str) -> String {
 }
 
 fn turns(project: Option<&str>, known: &[Memory], wrote: &str) -> Vec<Turn> {
-    let turn = |role, text| Turn { role, text, pictures: vec![] };
+    let turn = |role, text| Turn::new(role, text);
     let mut out = vec![turn("system", instructions(project))];
     let (start, end) = EXAMPLES.split_at(8);
     for (known, wrote, reply) in start.iter().chain(project.iter().flat_map(|_| &IN_A_PROJECT)).chain(end) {
@@ -131,6 +131,8 @@ impl Lookout<'_> {
             // enough for a model that can't stop thinking; the others end after a few words
             max_tokens: Some(1500),
             temperature: Some(0.0),
+            tools: vec![],
+            no_more_tools: false,
         };
         let mut out = String::new();
         let mut on = |p| {

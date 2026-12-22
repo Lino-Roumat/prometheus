@@ -6,6 +6,10 @@ mod ollama;
 mod online;
 mod script;
 mod strata;
+mod web;
+mod tool;
+
+pub use tool::LookUp;
 
 use axum::Router;
 use prometheus_core::models::Addresses;
@@ -43,6 +47,10 @@ impl State {
     pub fn questions(&self, app: &str) -> Vec<Value> {
         let all = self.asked.lock().unwrap();
         all.iter().filter(|(a, b)| a == app && !b.to_string().contains("Name this conversation") && !script::is_learning(b)).map(|(_, b)| b.clone()).collect()
+    }
+    /// What the search service was asked, as (tool, inputs).
+    pub fn searched(&self) -> Vec<Value> {
+        self.asked.lock().unwrap().iter().filter(|(a, _)| a == "web").map(|(_, b)| b.clone()).collect()
     }
     /// What the models were given to look for something to remember.
     pub fn learned_from(&self) -> Vec<Value> {
@@ -92,6 +100,7 @@ impl World {
             ollama: or_nobody("ollama", ollama::routes(s())).await,
             lmstudio: or_nobody("lmstudio", lmstudio::routes(s())).await,
             llamacpp: or_nobody("llamacpp", llamacpp::routes(s())).await,
+            web: serve(web::routes(s())).await + "/mcp/free",
         };
         let online = serve(online::routes(s())).await;
         World { state, addresses, online, _closed: closed.into_inner().unwrap() }

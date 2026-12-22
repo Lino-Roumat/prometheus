@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
-import { chosenEffort, chosenModel, get, notify, refreshChats, show, useApp } from '../store'
+import { chosenEffort, chosenModel, get, notify, refreshChats, show, useApp, webOn } from '../store'
 import { text } from '../text'
 import type { FileInfo, OpenChat } from '../types'
 import { IconButton } from '../ui/parts'
@@ -8,6 +8,7 @@ import { EffortMenu } from './EffortMenu'
 import { FileChip } from './FileChip'
 import { addFile } from './files'
 import { ModelMenu } from './ModelMenu'
+import { Globe } from '../web/Globe'
 
 interface Draft {
   words: string
@@ -56,7 +57,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
     setSending(true)
     try {
       const open = await call<OpenChat>('ask', {
-        chatId: chatId ?? null, projectId: projectId ?? null, text: draft.words, files: draft.files.map((f) => f.id), model: model.key, effort: chosenEffort(get()),
+        chatId: chatId ?? null, projectId: projectId ?? null, text: draft.words, files: draft.files.map((f) => f.id), model: model.key, effort: chosenEffort(get()), web: webOn(get()),
       })
       drafts.delete(id)
       setDraft(EMPTY)
@@ -100,6 +101,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
       <div className="box-row">
         <IconButton icon="plus" label={text.box.attach} onClick={() => picker.current!.click()} />
         <input ref={picker} type="file" multiple hidden onChange={(e) => { attach([...e.target.files!]); e.target.value = '' }} />
+        <Globe />
         <span className="space" />
         <EffortMenu />
         <ModelMenu />

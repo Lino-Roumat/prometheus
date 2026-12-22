@@ -2,6 +2,9 @@
 //! "Write this:" gives back exactly what follows it.
 //! "slowly" writes for a few seconds, "code" writes a file, "break" loses the connection halfway,
 //! "busy" is refused, "nothing" gives an empty answer, "toolong" stops at the length limit.
+//! "Use:" asks for tools, as in "Use: look_up {"word":"tides"} + look_up {"word":"moon"} then look_up {}",
+//! where "+" is at the same time and "then" is after reading what was found. It ends by saying what it found,
+//! or nothing at all if the question holds "silent".
 //! Anything else is repeated back.
 //! Asked what to remember, it answers with what follows "Learn this:", with a new line for each "|".
 
@@ -19,6 +22,8 @@ const CODE: &str = "The waves share one direction, so they read as a single shee
 pub enum Line {
     Think(String),
     Text(String),
+    /// A tool to use: its place among those asked for together, its name and its inputs.
+    Call(usize, String, String),
     End(&'static str),
     Lost,
 }
@@ -44,7 +49,7 @@ impl Drop for Writing {
 }
 
 fn last_question(b: &Value) -> String {
-    let content = b["messages"].as_array().and_then(|m| m.last()).map(|m| m["content"].clone()).unwrap_or_default();
+    let content = b["messages"].as_array().and_then(|m| m.iter().rfind(|m| m["role"] == "user")).map(|m| m["content"].clone()).unwrap_or_default();
     match content {
         Value::Array(parts) => format!("[{} picture] {}", parts.len() - 1, parts[0]["text"].as_str().unwrap_or("")),
         v => v.as_str().unwrap_or("").to_string(),
@@ -58,6 +63,33 @@ pub fn is_learning(b: &Value) -> bool {
 
 fn words(text: &str) -> impl Iterator<Item = Line> + '_ {
     text.split_inclusive(' ').map(|w| Line::Text(w.into()))
+}
+
+/// What was found since the last question, one text for each time tools were asked for.
+fn found(b: &Value) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for m in b["messages"].as_array().into_iter().flatten() {
+        match m["role"].as_str() {
+            Some("user") if last_question(b) != "Now answer my question, using what you found." => out.clear(),
+            Some("assistant") if m["tool_calls"].is_array() => out.push(String::new()),
+            Some("tool") => out.last_mut().unwrap().push_str(&format!("{} ", m["content"].as_str().unwrap())),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The tools to ask for next, or None when there is nothing more to ask.
+fn uses(b: &Value, q: &str) -> Option<Vec<Line>> {
+    let may = b["tools"].is_array() && b["tool_choice"] != "none";
+    let next = q.split_once("Use:")?.1.split(" then ").nth(found(b).len()).filter(|_| may)?;
+    let mut out: Vec<Line> = words("Let me look. ").collect();
+    out.extend(next.split(" + ").enumerate().map(|(n, c)| {
+        let (name, inputs) = c.trim().split_once(' ').unwrap_or((c.trim(), ""));
+        Line::Call(n, name.into(), inputs.into())
+    }));
+    out.push(Line::End("tool_calls"));
+    Some(out)
 }
 
 fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
@@ -74,7 +106,16 @@ fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
         out.extend("The person wants a clear answer. I will keep it short.".split_inclusive(' ').map(|w| Line::Think(w.into())));
     }
     let slow = q.contains("slowly");
+    if let Some(calls) = uses(b, &q) {
+        out.extend(calls);
+        return (out, 5);
+    }
     match () {
+        _ if !found(b).is_empty() && q.contains("silent") => {}
+        _ if !found(b).is_empty() => {
+            let all = format!("I found: {}", found(b).concat());
+            if all.len() > 2000 { out.push(Line::Text(all)) } else { out.extend(words(&all)) }
+        }
         _ if q.contains("Write this:") => out.extend(words(q.split_once("Write this:").unwrap().1.trim_start())),
         _ if q.contains("nothing") => {}
         _ if q.contains("code") => out.extend(words(CODE)),
@@ -121,6 +162,12 @@ pub fn openai(l: Line) -> String {
     match l {
         Line::Think(t) => event(json!({ "reasoning_content": t }), Value::Null),
         Line::Text(t) => event(json!({ "content": t }), Value::Null),
+        // in bits, the way real ones do
+        Line::Call(n, name, inputs) => {
+            let (a, b) = inputs.split_at(inputs.len() / 2);
+            let bit = |call: Value| event(json!({ "tool_calls": [call] }), Value::Null);
+            bit(json!({ "index": n, "id": format!("call{n}"), "type": "function", "function": { "name": name, "arguments": a } })) + &bit(json!({ "index": n, "function": { "arguments": b } }))
+        }
         Line::End(why) => event(json!({}), json!(why)) + "data: [DONE]\n\n",
         Line::Lost => unreachable!(),
     }

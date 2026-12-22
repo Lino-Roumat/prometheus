@@ -40,6 +40,9 @@ pub struct Model {
     pub place: Place,
     /// It can look at pictures.
     pub vision: bool,
+    /// It can use tools. Yes when the app does not say: a refusal is noticed when it answers.
+    #[serde(default = "yes")]
+    pub tools: bool,
     /// The reasoning efforts it offers, lowest first. Empty when there is nothing to choose.
     pub efforts: Vec<String>,
     /// How much text it can hold at once, in tokens. None when the app does not say.
@@ -97,13 +100,15 @@ pub trait App: Send + Sync {
     async fn free(&self, key: Option<&str>) -> Result<()>;
 }
 
-/// Where each app answers. Tests point these at simulated ones.
+/// Where each app and service answers. Tests point these at simulated ones.
 #[derive(Clone, Debug)]
 pub struct Addresses {
     pub strata: Vec<String>,
     pub ollama: String,
     pub lmstudio: String,
     pub llamacpp: String,
+    /// The search service.
+    pub web: String,
 }
 
 impl Default for Addresses {
@@ -113,6 +118,7 @@ impl Default for Addresses {
             ollama: "http://127.0.0.1:11434".into(),
             lmstudio: "http://127.0.0.1:1234".into(),
             llamacpp: "http://127.0.0.1:8080".into(),
+            web: "https://api.you.com/mcp/free".into(),
         }
     }
 }
@@ -124,6 +130,10 @@ const LOADING: Duration = Duration::from_secs(900);
 /// Local models can hold far more than fits on a graphics card, and the apps' own defaults are often
 /// very small. This is a middle way that holds about 40 pages.
 const LOCAL_MEMORY: u64 = 16_384;
+
+fn yes() -> bool {
+    true
+}
 
 fn efforts(levels: &[&str]) -> Vec<String> {
     levels.iter().map(|s| s.to_string()).collect()
@@ -150,6 +160,7 @@ impl Model {
             source_name: app.name().into(),
             place: Place::Local,
             vision: false,
+            tools: true,
             efforts: vec![],
             memory: None,
             loaded: false,

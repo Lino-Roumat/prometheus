@@ -17,6 +17,17 @@ pub fn place_of(url: &str) -> Place {
     if local { Place::Local } else { Place::Cloud }
 }
 
+/// An address on the open web: not this PC, not another machine at home, not a bare number.
+pub fn public(url: &str) -> bool {
+    Url::parse(url).ok().is_some_and(|u| match u.host() {
+        Some(url::Host::Domain(d)) => {
+            let d = d.trim_end_matches('.').to_lowercase();
+            d.contains('.') && ![".localhost", ".local", ".lan", ".home", ".internal", ".home.arpa"].iter().any(|end| d.ends_with(end))
+        }
+        _ => false,
+    })
+}
+
 /// Checks an address typed by a person and gives it back in one standard form.
 pub fn tidy_address(text: &str) -> Result<String> {
     let bad = || Problem::new("bad_address");
@@ -143,6 +154,14 @@ mod tests {
         }
         for u in ["https://openrouter.ai/api/v1", "http://192.168.1.5:8080", "http://localhost.evil.com", "http://127.0.0.1.evil.com", "nonsense"] {
             assert_eq!(place_of(u), Place::Cloud, "{u}");
+        }
+    }
+
+    #[test]
+    fn home_is_not_the_web() {
+        assert!(public("https://example.com/a") && public("http://sub.example.org"));
+        for u in ["http://localhost", "http://a.localhost", "http://127.0.0.1", "http://[::1]", "http://8.8.8.8", "http://router", "http://nas.local/x", "nonsense"] {
+            assert!(!public(u), "{u}");
         }
     }
 

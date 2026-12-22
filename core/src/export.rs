@@ -2,6 +2,7 @@
 
 use crate::problem::{Problem, Result};
 use crate::store::{Kind, Memory, Message, Project, Store};
+use crate::web;
 use serde_json::json;
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -28,6 +29,7 @@ fn file_name(wanted: &str, ending: &str, used: &mut HashSet<String>) -> String {
 
 fn page(title: &str, messages: &[Message]) -> String {
     let mut out = format!("# {title}\n");
+    let mut known = vec![];
     for m in messages {
         let who = if m.role == "user" { "You" } else { m.model_name.as_deref().unwrap_or("Answer") };
         out.push_str(&format!("\n## {who}\n\n"));
@@ -36,6 +38,11 @@ fn page(title: &str, messages: &[Message]) -> String {
         }
         out.push_str(m.body.trim());
         out.push('\n');
+        let sources = web::under(&m.steps, &m.body, &mut known);
+        if !sources.is_empty() {
+            let lines: String = sources.iter().map(|s| format!("- [{}] {}: {}\n", s.n, s.title, s.url)).collect();
+            out.push_str(&format!("\nSources:\n\n{lines}"));
+        }
     }
     out
 }

@@ -1,13 +1,19 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
-import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp } from '../store'
+import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp, webOn } from '../store'
 import { explain, inSettings, text } from '../text'
 import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
+import { kindOf } from '../steps/kinds'
+import { told } from '../steps/say'
+import { Steps } from '../steps/Steps'
 import type { Message, OpenChat, Progress } from '../types'
 import { Icon } from '../ui/Icon'
 import { Nano, type Mood } from '../ui/Nano'
 import { Button, CopyButton, IconButton } from '../ui/parts'
+import { Sources, WebNote } from '../web/SourceList'
+import { withSources } from '../web/sources'
+import { useSources } from '../web/state'
 import { FileChip } from './FileChip'
 
 const t = text.chat
@@ -15,7 +21,7 @@ const t = text.chat
 async function again(messageId: string, words?: string) {
   const model = chosenModel(get())
   if (!model) return
-  const open = await attempt(call<OpenChat>('again', { messageId, text: words ?? null, model: model.key, effort: chosenEffort(get()) }))
+  const open = await attempt(call<OpenChat>('again', { messageId, text: words ?? null, model: model.key, effort: chosenEffort(get()), web: webOn(get()) }))
   if (open) show(open)
   return open
 }
@@ -94,9 +100,15 @@ function useStatus(m: Message, running: Progress | null): { mood: Mood; words: s
   const saved = useJustSaved(m.id)
   const behind = useApp((s) => s.chats.find((c) => c.id === running?.behind)?.title)
   if (running) {
-    if (m.body) return { mood: 'speak', words: t.answering }
-    if (m.thinking) return { mood: 'think', words: t.thinking }
+    const step = m.steps.find((s) => s.state === 'running')
     const phase = running.phase ?? 'reading'
+    // after a slow tool it may have to wait for its turn again
+    if (step && phase !== 'waiting') return { mood: kindOf(step).mood, words: kindOf(step).now(step) }
+    const last = m.steps.at(-1)
+    if (phase === 'reading') {
+      if (m.body.length > (last?.bodyAt ?? 0)) return { mood: 'speak', words: t.answering }
+      if (m.thinking.length > (last?.thinkingAt ?? 0)) return { mood: 'think', words: t.thinking }
+    }
     if (phase === 'waiting') return { mood: 'idle', words: behind ? t.behind(behind) : t.phases.waiting }
     return { mood: phase === 'reading' ? 'think' : 'run', words: t.phases[phase] }
   }
@@ -107,27 +119,13 @@ function useStatus(m: Message, running: Progress | null): { mood: Mood; words: s
   return { mood: 'idle', words: t.worked(m.totalMs ?? 0) }
 }
 
-/** What the model did before answering. Shown while it works, one click away afterwards. */
-function Steps({ m, live }: { m: Message; live: boolean }) {
-  const [open, setOpen] = useState(false)
-  const thinking = live && !m.body
-  return (
-    <div className="steps">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {thinking ? <i /> : <Icon name="check" />}
-        <span>{thinking || m.thinkingMs === null ? t.thoughtsNow : t.thought(m.thinkingMs)}</span>
-        <Icon name={open ? 'down' : 'right'} size={16} />
-      </button>
-      {open && <div className="thoughts">{m.thinking.trim()}</div>}
-    </div>
-  )
-}
-
 export function Answer({ m, running, last, busy }: { m: Message; running: Progress | null; last: boolean; busy: boolean }) {
   const [open, setOpen] = useState(false)
   const status = useStatus(m, running)
   const live = !!running
-  const steps = !!m.thinking.trim()
+  const steps = !!m.thinking.trim() || m.steps.length > 0
+  const answer = told(m).answer
+  const sources = useSources(m)
   const fold = steps && !live
   const problem = m.problem && explain(m.problem)
   return (
@@ -138,12 +136,14 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
           ? <button type="button" className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{status.words}<Icon name={open ? 'down' : 'right'} size={16} /></button>
           : <span data-live={live}>{status.words}</span>}
       </div>
-      {steps && (live || open) && <Steps m={m} live={live} />}
+      {steps && (live || open) && <Steps m={m} live={live} thinking={live && status.words === t.thinking} />}
       {m.memory && <MemoryNote m={m} step={m.memory} />}
       {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}
       {m.filesLeft && <p className="note">{text.projects.left(m.filesLeft)}</p>}
       {m.factsLeft > 0 && <p className="note">{text.memory.left(m.factsLeft)}</p>}
-      {m.body && <AnswerBody m={m} />}
+      <WebNote m={m} />
+      {answer.trim() && <AnswerBody m={m} />}
+      {!live && answer.trim() && sources.length > 0 && <Sources list={sources} />}
       {problem && (
         <div className="problem" role="alert">
           <p>{problem.text}</p>
@@ -156,7 +156,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
       )}
       {!live && (
         <div className="under">
-          {m.body && <CopyButton value={m.body} label={t.copyAnswer} />}
+          {answer.trim() && <CopyButton value={withSources(answer, sources)} label={t.copyAnswer} />}
           <IconButton icon="redo" label={t.again} disabled={busy} onClick={() => void again(m.id)} />
           <Versions m={m} busy={busy} />
           <small className="muted">{m.modelName}</small>

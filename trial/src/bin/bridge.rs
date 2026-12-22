@@ -1,5 +1,6 @@
 //! Serves the built interface with the real core behind it and pretend model apps behind that.
 //! Usage: bridge <folder with the interface> <apps to open, separated by commas>. Prints its address.
+//! "tool" among the apps gives the models a pretend tool.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -11,7 +12,7 @@ use futures_util::StreamExt;
 use prometheus_core::events::Event;
 use prometheus_core::preview::{self, Previews};
 use prometheus_core::{problem::Problem, secrets::InMemory, App, Config};
-use prometheus_trial::sim::World;
+use prometheus_trial::sim::{LookUp, World};
 use serde_json::{json, Value};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
@@ -43,6 +44,7 @@ async fn main() {
         secrets: Arc::new(InMemory::default()),
         addresses: world.addresses.clone(),
         tell: Arc::new(move |e| drop(send.send(e))),
+        tools: if apps.contains("tool") { vec![Arc::new(LookUp::default())] } else { vec![] },
     };
     let pages = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let bridge = Arc::new(Bridge {

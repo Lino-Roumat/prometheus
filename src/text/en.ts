@@ -3,6 +3,8 @@
 import { memory } from './memory'
 import { panel } from './panel'
 import { projects } from './projects'
+import { web } from './web'
+import { steps } from './steps'
 
 const seconds = (ms: number) => {
   const s = Math.max(1, Math.round(ms / 1000))
@@ -16,6 +18,8 @@ export const en = {
   memory,
   panel,
   projects,
+  web,
+  steps,
   app: 'Prometheus',
   close: 'Close',
   cancel: 'Cancel',

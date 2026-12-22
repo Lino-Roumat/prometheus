@@ -31,11 +31,13 @@ pub async fn suggest(route: &Route, key: Option<String>, effort: Option<String>,
         url: route.url.clone(),
         key,
         model: route.model.clone(),
-        turns: vec![Turn { role: "user", text, pictures: vec![] }],
+        turns: vec![Turn::new("user", text)],
         effort,
         memory: route.ask_memory,
         max_tokens: Some(300),
         temperature: None,
+        tools: vec![],
+        no_more_tools: false,
     };
     let mut out = String::new();
     let mut on = |p| {

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { asProblem, call, listen } from './host'
 import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Project, Settings, Source, Start } from './types'
-import { addWords } from './words'
+import { addWords, putStep } from './words'
 
 export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory'
 
@@ -27,13 +27,14 @@ export interface State {
   /** Chosen for the chat that is about to start. */
   newModel: string | null
   newEffort: Effort | null
+  newWeb: boolean | null
   /** The answer after which something was just remembered. */
   justSaved: string | null
 }
 
 let state: State = {
   ready: false, view: 'home', chats: [], projects: [], projectId: null, busy: [], open: null, sources: null, settings: {}, favourites: [],
-  presets: [], version: '', notice: null, newModel: null, newEffort: null, justSaved: null,
+  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null,
 }
 const watchers = new Set<() => void>()
 
@@ -84,6 +85,7 @@ function withNews(open: OpenChat): OpenChat {
 function onEvent(e: CoreEvent) {
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
+  if (e.type === 'models') return void lookForModels()
   const open = state.open?.chat.id === e.chatId ? state.open : null
   if (e.type === 'memory') {
     set({ justSaved: e.messageId })
@@ -97,14 +99,23 @@ function onEvent(e: CoreEvent) {
     if (open) void reload(e.chatId)
     return
   }
+  if (e.type === 'step') {
+    if (open) change(open, e.messageId, open.running, (m) => putStep(m, e.step))
+    return
+  }
   const progress: Progress = e.type === 'phase' ? { messageId: e.messageId, phase: e.phase, behind: e.behind } : { messageId: e.messageId, phase: null, behind: null }
   latest.set(e.messageId, progress)
   if (!state.busy.includes(e.chatId)) set({ busy: [...state.busy, e.chatId] })
   if (!open) return
   if (e.type === 'phase') return set({ open: { ...open, running: progress } })
-  const messages = open.messages.map((m) => (m.id === e.messageId ? addWords(m, e) : m))
-  if (messages.includes(null)) return void reload(e.chatId)
-  set({ open: { ...open, messages: messages as Message[], running: progress } })
+  change(open, e.messageId, progress, (m) => addWords(m, e))
+}
+
+/** Changes one answer. When something before the change was missed, the chat is read again. */
+function change(open: OpenChat, messageId: string, running: Progress | null, how: (m: Message) => Message | null) {
+  const messages = open.messages.map((m) => (m.id === messageId ? how(m) : m))
+  if (messages.includes(null)) return void reload(open.chat.id)
+  set({ open: { ...open, messages: messages as Message[], running } })
 }
 
 // ---- chats
@@ -161,7 +172,7 @@ export async function openChat(id: string) {
 
 export function goTo(view: Exclude<View, 'chat' | 'project'>) {
   reading++
-  set({ view, open: null, projectId: null, newModel: null, newEffort: null })
+  set({ view, open: null, projectId: null, newModel: null, newEffort: null, newWeb: null })
   if (view === 'settings') void lookForModels()
 }
 
@@ -202,6 +213,9 @@ export function usualModel(s: State): Model | null {
 
 export const chosenEffort = (s: State): Effort => s.open?.chat.effort ?? s.newEffort ?? s.settings.effort ?? 'medium'
 
+/** Whether the model may search the web in the open chat, or in the one about to start. */
+export const webOn = (s: State): boolean => s.open?.chat.web ?? s.newWeb ?? s.settings.web ?? true
+
 /** The closest effort a model offers, the same way the core decides it. */
 export function nearestEffort(m: Model, wanted: Effort): Effort | null {
   const e = m.efforts
@@ -211,7 +225,7 @@ export function nearestEffort(m: Model, wanted: Effort): Effort | null {
   return e.includes('on') ? 'on' : e.includes('medium') ? 'medium' : e[e.length - 1]!
 }
 
-export async function choose(change: { model?: string; effort?: Effort }) {
+export async function choose(change: { model?: string; effort?: Effort; web?: boolean }) {
   if (state.open) {
     const chat = await attempt(call<Chat>('change_chat', { id: state.open.chat.id, ...change }))
     if (chat) putChat(chat)
@@ -219,6 +233,7 @@ export async function choose(change: { model?: string; effort?: Effort }) {
   }
   if (change.model) set({ newModel: change.model })
   if (change.effort) set({ newEffort: change.effort })
+  if (change.web !== undefined) set({ newWeb: change.web })
   // the first choice ever becomes the usual one
   if (change.model && !state.settings.model) await saveSetting({ model: change.model })
 }

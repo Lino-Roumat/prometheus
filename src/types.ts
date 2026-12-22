@@ -19,6 +19,8 @@ export interface Chat {
   createdAt: number
   updatedAt: number
   projectId: string | null
+  /** The model may search the web. */
+  web: boolean
 }
 
 /** What the model could not read of the project's files. */
@@ -66,6 +68,21 @@ export interface MemoryStep {
   facts: string[]
 }
 
+/** One use of a tool. */
+export interface Step {
+  id: string
+  /** Steps with the same number were asked for at the same time. */
+  round: number
+  tool: string
+  state: 'waiting' | 'running' | 'done' | 'failed' | 'refused' | 'stopped'
+  /** Each tool has its own form, see src/steps/kinds.tsx. */
+  shown: unknown
+  /** How much of the answer and of the thinking was there before it. */
+  bodyAt: number
+  thinkingAt: number
+  totalMs: number | null
+}
+
 export interface Message {
   id: string
   chatId: string
@@ -85,6 +102,7 @@ export interface Message {
   /** How many remembered facts did not fit. */
   factsLeft: number
   memory: MemoryStep | null
+  steps: Step[]
   createdAt: number
   files: FileInfo[]
   versions: string[]
@@ -113,6 +131,7 @@ export interface Model {
   sourceName: string
   place: Place
   vision: boolean
+  tools: boolean
   efforts: Effort[]
   memory: number | null
   loaded: boolean
@@ -154,6 +173,31 @@ export interface Settings {
   memory?: boolean
   /** Cloud models may read it. Off unless turned on. */
   memoryCloud?: boolean
+  /** Web search in new chats. On unless turned off. */
+  web?: boolean
+}
+
+/** A page an answer may lean on. The model writes its number, like [2]. */
+export interface WebSource {
+  n: number
+  title: string
+  url: string
+  date?: string
+}
+
+/** A search, or a page that was read. */
+export interface Looked {
+  what: string
+  sources: WebSource[]
+  problem?: Problem
+}
+
+/** The free search service, and what is left of its allowance. */
+export interface WebStatus {
+  service: string
+  searches: number
+  daily: number
+  againAt: number
 }
 
 export interface Start {
@@ -181,7 +225,9 @@ export interface Words {
 export type CoreEvent =
   | Words
   | ({ type: 'phase'; chatId: string } & Progress)
+  | { type: 'step'; chatId: string; messageId: string; step: Step }
   | { type: 'finished'; chatId: string; messageId: string }
   | { type: 'chat'; chat: Chat }
+  | { type: 'models' }
   | { type: 'memory'; chatId: string; messageId: string }
   | { type: 'problem'; problem: Problem }
