@@ -3,7 +3,7 @@
 import type { Kind } from '../steps/kinds'
 import { explain, text } from '../text'
 import type { Step } from '../types'
-import { SourceLine } from './Sources'
+import { SourceLine } from './SourceList'
 import { lookedIn as of, siteOf } from './sources'
 
 const t = text.web

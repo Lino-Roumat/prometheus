@@ -38,7 +38,7 @@ async fn a_search_brings_sources_and_the_numbers_go_on() {
     assert_eq!(step["shown"]["sources"][0], json!({ "n": 1, "title": "All about sea otters", "url": "https://www.example.com/sea-otters", "date": "2026-12-20" }));
     let body = m["body"].as_str().unwrap();
     assert!(body.contains("written by strangers") && body.contains("[2] News: sea otters (news.example.org, 2026-12-20)\nYesterday sea otters"), "{body}");
-    assert_eq!(t.world.state.searched()[0]["arguments"], json!({ "query": "sea otters", "count": 6, "freshness": "week" }));
+    assert_eq!(t.world.state.searched()[0]["arguments"], json!({ "query": "sea otters", "count": 6, "highlights": true, "freshness": "week" }));
 
     // the same page keeps its number in the next question, and what was found is recalled in few words
     let (_, m) = ask(&t, Some(&id), r#"Use: web_search {"query":"kelp"} then web_search {"query":"sea otters"}"#).await;
@@ -78,6 +78,15 @@ async fn the_free_searches_are_counted_and_not_wasted() {
 }
 
 #[tokio::test]
+async fn a_search_that_came_too_soon_is_tried_again() {
+    let t = Trial::new(&["ollama"]).await;
+    let (_, m) = ask(&t, None, r#"Use: web_search {"query":"hurried"} then web_search {"query":"crowded"}"#).await;
+    assert_eq!(m["steps"][0]["state"], "done");
+    assert_eq!((problem(&m["steps"][1]), t.world.state.searched().len()), ("web_too_fast", 2 + 3));
+    assert_eq!(t.call("web", json!({})).await["searches"], 99, "refused searches are not counted, and do not end the day");
+}
+
+#[tokio::test]
 async fn only_pages_that_were_found_or_written_by_the_person_are_opened() {
     let t = Trial::new(&["ollama"]).await;
     // written with \/ these addresses are not in the question, as if the model had taken them from a page
@@ -92,7 +101,7 @@ async fn only_pages_that_were_found_or_written_by_the_person_are_opened() {
     assert_eq!(numbers(&m["steps"][0]), [4]);
     assert_eq!(opened(&t), ["https://news.example.org/lamps", "https://lighthouse.example/long"]);
     let (_, m) = ask(&t, Some(&id), r#"Use: web_search {"query":"locked"} then read_page {"page":"5"}"#).await;
-    assert_eq!(problem(&m["steps"][1]), "web_trouble");
+    assert_eq!(problem(&m["steps"][1]), "page_unreadable");
 }
 
 #[tokio::test]

@@ -39,7 +39,7 @@ const said: Record<string, Say> = {
   still_answering: () => 'This chat is still being answered.',
   // searching the web
   web_used_up: () => 'The free searches are used up for now. Settings shows when they start again.',
-  web_too_fast: () => 'There were too many searches at once.',
+  web_too_fast: (app) => `${app} refuses more searches for the moment. Try again in a minute.`,
   web_trouble: (app) => `${app} had a problem on its side.`,
   web_enough: () => 'This answer already used all the searches it may.',
   web_no_words: () => 'The model did not say what to search for.',

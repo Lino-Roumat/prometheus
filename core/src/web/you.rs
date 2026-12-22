@@ -3,17 +3,28 @@
 
 use super::{Hit, Service};
 use crate::problem::{Problem, Result};
+use crate::models::Place;
 use crate::wire::http;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::time::Duration;
+use tokio::sync::Mutex;
+use tokio::time::{sleep_until, Instant};
 
 const SPOKEN: &str = "2026-07-28";
 /// Reading a page can mean fetching it first.
 const PATIENCE: Duration = Duration::from_secs(40);
 
+/// It takes one search every few seconds and refuses the others, measured in December 2026.
+const PAUSE: Duration = Duration::from_secs(5);
+/// How often a refused search is tried in all.
+const TRIES: usize = 3;
+
 pub struct You {
-    pub url: String,
+    url: String,
+    pause: Duration,
+    /// When the next search may leave. Whoever holds it is searching, and the others wait in line.
+    next: Mutex<Instant>,
 }
 
 #[async_trait]
@@ -27,20 +38,38 @@ impl Service for You {
     }
 
     async fn search(&self, words: &str, recent: Option<&str>, count: usize) -> Result<Vec<Hit>> {
-        let mut args = json!({ "query": words, "count": count });
+        // the highlights are the passages that fit the search
+        let mut args = json!({ "query": words, "count": count, "highlights": true });
         if let Some(r) = recent {
             args["freshness"] = json!(r);
         }
-        Ok(hits(&self.ask("you-search", args).await?))
+        let mut next = self.next.lock().await;
+        for tried in 1.. {
+            sleep_until(*next).await;
+            let found = self.ask("you-search", args.clone()).await;
+            *next = Instant::now() + self.pause;
+            match found {
+                Err(p) if p.code == "web_too_fast" && tried < TRIES => {}
+                found => return Ok(hits(&found?)),
+            }
+        }
+        unreachable!()
     }
 
     async fn read(&self, url: &str) -> Result<Hit> {
-        let v = self.ask("you-extract", json!({ "url": url })).await?;
+        // a page it can't open is a refusal like any other here
+        let v = self.ask("you-extract", json!({ "url": url })).await.map_err(|p| if p.detail.as_ref().is_some_and(|d| d.contains("extract")) { Problem::new("page_unreadable") } else { p })?;
         page(&v).ok_or_else(|| Problem::new("page_unreadable"))
     }
 }
 
 impl You {
+    pub fn new(url: String) -> You {
+        // a pretend one on this PC has no such limit
+        let pause = if http::place_of(&url) == Place::Local { Duration::from_millis(50) } else { PAUSE };
+        You { url, pause, next: Mutex::new(Instant::now()) }
+    }
+
     async fn ask(&self, tool: &str, args: Value) -> Result<Value> {
         let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args, "_meta": {
             "io.modelcontextprotocol/protocolVersion": SPOKEN,
@@ -58,15 +87,12 @@ impl You {
             .json(&body);
         let reply = q.send().await.map_err(http::unreachable)?;
         let status = reply.status().as_u16();
-        let wait = reply.headers().get("retry-after").and_then(|v| v.to_str().ok()?.trim().parse::<u64>().ok());
         let text = reply.text().await.map_err(http::unreachable)?;
         match status {
             200..=299 => {}
             // 402 asks for payment, which Prometheus never does
             402 => return Err(Problem::new("web_used_up")),
-            // too many at once is over in a moment; anything longer is the allowance of the day
-            429 if wait.is_some_and(|s| s <= 60) => return Err(Problem::new("web_too_fast")),
-            429 => return Err(Problem::new("web_used_up")),
+            429 => return Err(Some(refusal(&text)).filter(|p| p.code == "web_used_up").unwrap_or_else(|| Problem::new("web_too_fast"))),
             _ => return Err(Problem::new("web_trouble").detail(format!("{status} {}", said(&text)))),
         }
         let v = message(&text).ok_or_else(|| Problem::new("web_trouble"))?;
@@ -105,8 +131,13 @@ fn message(text: &str) -> Option<Value> {
 
 fn refusal(text: &str) -> Problem {
     let low = text.to_lowercase();
-    let over = ["daily", "per day", "quota", "limit reached", "limit exceeded", "free tier", "payment", "insufficient credits"];
-    Problem::new(if over.iter().any(|w| low.contains(w)) { "web_used_up" } else { "web_trouble" }).detail(text)
+    let says = |list: &[&str]| list.iter().any(|w| low.contains(w));
+    let code = match () {
+        _ if says(&["daily", "per day", "today", "quota", "free tier", "payment", "credits"]) => "web_used_up",
+        _ if says(&["rate limit", "too many"]) => "web_too_fast",
+        _ => "web_trouble",
+    };
+    Problem::new(code).detail(text)
 }
 
 fn words(v: &Value, key: &str) -> String {
@@ -138,6 +169,10 @@ fn day(age: &str) -> Option<String> {
 
 /// A page can come bare, in a list, or among results; its text is always called markdown.
 fn page(v: &Value) -> Option<Hit> {
+    let whole = &v["output"]["contents"]["full_page"];
+    if whole.is_object() {
+        return Some(Hit { title: words(&v["output"], "title"), passages: vec![words(whole, "markdown")], ..Hit::default() }).filter(|h| !h.passages[0].is_empty());
+    }
     let places = [v, &v[0], &v["results"], &v["results"][0], &v["results"]["web"][0], &v["pages"][0], &v["contents"][0]];
     places.into_iter().find_map(|p| {
         let text = [words(p, "markdown"), words(&p["contents"], "markdown"), words(p, "content")].into_iter().find(|t| !t.is_empty())?;
@@ -173,12 +208,14 @@ mod tests {
     #[test]
     fn a_used_up_day_is_told_from_other_trouble() {
         assert_eq!(refusal("Daily limit reached for the free profile").code, "web_used_up");
+        assert_eq!(refusal("Error: Rate limited by You.com API. Please try again later.").code, "web_too_fast");
         assert_eq!(refusal("count must be less than or equal to 100").code, "web_trouble");
     }
 
     #[test]
     fn pages_are_found_wherever_they_are() {
-        for v in [json!({ "markdown": "text" }), json!([{ "markdown": "text" }]), json!({ "results": [{ "contents": { "markdown": "text" } }] })] {
+        // the first one is how it came in December 2026
+        for v in [json!({ "output": { "contents": { "full_page": { "markdown": "text" } }, "title": "T" } }), json!({ "markdown": "text" }), json!([{ "markdown": "text" }]), json!({ "results": [{ "contents": { "markdown": "text" } }] })] {
             assert_eq!(page(&v).unwrap().passages, ["text"]);
         }
         assert!(page(&json!({ "results": [] })).is_none());
