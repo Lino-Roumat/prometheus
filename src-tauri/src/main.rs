@@ -102,7 +102,18 @@ fn close(window: WebviewWindow) {
     let _ = window.close();
 }
 
+/// Lets the check after each build look inside the window, with the very arguments people get.
+fn open_to_checks(context: &mut tauri::Context) {
+    let Some(port) = std::env::var("PROMETHEUS_CHECK_PORT").ok().and_then(|p| p.parse::<u16>().ok()) else { return };
+    for window in &mut context.config_mut().app.windows {
+        let args = window.additional_browser_args.get_or_insert_default();
+        args.push_str(&format!(" --remote-debugging-port={port}"));
+    }
+}
+
 fn main() {
+    let mut context = tauri::generate_context!();
+    open_to_checks(&mut context);
     tauri::Builder::default()
         // a second start brings the open window forward: two apps on the same data would disturb each other
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -129,7 +140,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![call, export, save_text, preview, open_copies, open_link, ready, minimize, maximize, close])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("the window could not be made")
         .run(|app, event| {
             if let RunEvent::Exit = event {

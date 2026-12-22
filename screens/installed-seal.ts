@@ -4,7 +4,7 @@
 import dgram from 'node:dgram'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { chromium } from 'playwright'
+import { chromium, type Browser } from 'playwright'
 import { inPage, ways } from './ways.ts'
 
 const heard: string[] = []
@@ -15,7 +15,20 @@ await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
 await new Promise<void>((ok) => calls.bind(0, '127.0.0.1', ok))
 const web = `127.0.0.1:${(server.address() as AddressInfo).port}`
 
-const browser = await chromium.connectOverCDP('http://127.0.0.1:9222')
+process.on('uncaughtException', (e) => {
+  console.error(e)
+  process.exit(2)
+})
+const connect = async (tries: number): Promise<Browser> => {
+  try {
+    return await chromium.connectOverCDP('http://127.0.0.1:9222')
+  } catch (e) {
+    if (!tries) throw e
+    await new Promise((ok) => setTimeout(ok, 1000))
+    return connect(tries - 1)
+  }
+}
+const browser = await connect(20)
 const app = browser.contexts()[0]!.pages()[0]!
 const sizeNow = () => app.evaluate(async () => (await (window as any).__TAURI_INTERNALS__.invoke('call', { name: 'start', args: {} })).settings.size)
 const setSize = `invoke('call', { name: 'set', args: { key: 'size', value: 'large' } })`
