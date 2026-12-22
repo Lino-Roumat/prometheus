@@ -56,6 +56,15 @@ pub fn type_into_canary() -> i32 {
             let sent = SendMessageTimeoutW(window, WM_SETTEXT, 0 as WPARAM, text.as_ptr() as LPARAM, SMTO_ABORTIFHUNG, 3000, &mut answer);
             println!("message sent: {}", sent != 0 && answer != 0);
         }
+        // Click in the box first, as a person would.
+        SetCursorPos(250, 200);
+        let click = |flag| INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flag, time: 0, dwExtraInfo: 0 } },
+        };
+        let press = [click(MOUSEEVENTF_LEFTDOWN), click(MOUSEEVENTF_LEFTUP)];
+        SendInput(2, press.as_ptr(), mem::size_of::<INPUT>() as i32);
+        std::thread::sleep(Duration::from_millis(500));
         let key = |up: u32| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0, wScan: 'K' as u16, dwFlags: KEYEVENTF_UNICODE | up, time: 0, dwExtraInfo: 0 } },

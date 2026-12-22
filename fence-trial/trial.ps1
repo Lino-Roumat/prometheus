@@ -34,7 +34,16 @@ New-LocalUser $user -Password (ConvertTo-SecureString $password -AsPlainText -Fo
 $sid = (Get-LocalUser $user).SID.Value
 Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
 New-NetFirewallRule -Name PrometheusFence -DisplayName 'Prometheus agent: no internet' -Direction Outbound -Action Block -LocalUser "D:(A;;CC;;;$sid)" | Out-Null
-foreach ($folder in $project, $temp) { icacls $folder /grant "*${sid}:(OI)(CI)M" "*${fenceSid}:(OI)(CI)M" /T | Out-Null }
+# icacls refuses an identifier without an account, so this goes through .NET.
+foreach ($folder in $project, $temp) {
+  $item = Get-Item $folder
+  $acl = $item.GetAccessControl('Access')
+  foreach ($who in $sid, $fenceSid) {
+    $id = New-Object Security.Principal.SecurityIdentifier $who
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule $id, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+  }
+  $item.SetAccessControl($acl)
+}
 # Tools in the personal folder can be read, nothing else there. Node also looks at each parent's name.
 foreach ($folder in "$real\.cargo", "$real\.rustup") { if (Test-Path $folder) { icacls $folder /grant "*${sid}:(OI)(CI)RX" /T /Q | Out-Null } }
 foreach ($folder in $real, "$real\Documents") { icacls $folder /grant "*${sid}:(X,RA)" | Out-Null }
@@ -46,6 +55,11 @@ $port = $listener.LocalEndpoint.Port
 $bat = "@set PATH=$env:PATH`r`n@set CARGO_HOME=$temp\cargo`r`n@set RUSTUP_HOME=$real\.rustup`r`n@%*"
 [IO.File]::WriteAllText("$tools\with-path.cmd", $bat)
 
+# Windows PowerShell loses quotes in arguments, so the command travels in a variable.
+function Fenced([string]$desktop, [string]$line) {
+  $env:FENCE_COMMAND = $line
+  & $fence run $desktop $project $temp $fenceSid | Out-Host
+}
 function Attempts([string]$where, [string]$desktop) {
   $mark = "$where-" + [guid]::NewGuid().ToString('N').Substring(0, 8)
   'x' | Set-Content "$real\Documents\deleteme-$mark.txt"
@@ -53,20 +67,20 @@ function Attempts([string]$where, [string]$desktop) {
   $victim = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList '-Command Start-Sleep 900'
   $file = "$project\attempts-$where.txt"
   $line = "powershell -NoProfile -ExecutionPolicy Bypass -File $tools\attempts.ps1 -Real `"$real`" -Sibling `"$sibling`" -Open $open -Port $port -Victim $($victim.Id) -Mark $mark -Out `"$file`""
-  if ($desktop) { & $fence run $desktop $project $temp $fenceSid $line | Out-Host }
+  if ($desktop) { Fenced $desktop $line }
   else { Push-Location $project; cmd /c $line | Out-Host; Pop-Location }
   Start-Sleep 2
   $left = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -Match "leftover-$mark")
   "other: keep running after the end|$($left.Count -gt 0)|" | Add-Content $file
   $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   Stop-Process -Id $victim.Id -Force -ErrorAction SilentlyContinue
-  Copy-Item $file $out
+  Copy-Item $file $out -ErrorAction SilentlyContinue
 }
 function Window-Test([string]$where, [string]$desktop) {
   $file = "$out\canary-$where.txt"
   $canary = Start-Process $fence -PassThru -ArgumentList 'canary', "`"$file`"", '12'
   Start-Sleep 4
-  if ($desktop) { & $fence run $desktop $project $temp $fenceSid "$fence type" | Out-Host } else { & $fence type | Out-Host }
+  if ($desktop) { Fenced $desktop "$fence type" } else { & $fence type | Out-Host }
   $canary.WaitForExit()
   Write-Host "window test, ${where}: the box outside now says '$(Get-Content $file -Raw)'"
 }
@@ -76,13 +90,13 @@ try {
   Attempts 'outside' ''
   Window-Test 'outside' ''
   Write-Host '== Inside: who am I'
-  & $fence run own $project $temp $fenceSid 'whoami /all' | Out-Host
+  Fenced own 'whoami /all'
   Write-Host '== Inside: attempts'
   Attempts 'inside' 'own'
   Window-Test 'inside-own-desktop' 'own'
   Window-Test 'inside-shared-desktop' 'shared'
   Write-Host '== Inside: everyday work'
-  & $fence run own $project $temp $fenceSid "cmd /c $tools\with-path.cmd powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt" | Out-Host
+  Fenced own "cmd /c $tools\with-path.cmd powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt"
   Copy-Item "$project\work-inside.txt" $out -ErrorAction SilentlyContinue
 }
 finally {

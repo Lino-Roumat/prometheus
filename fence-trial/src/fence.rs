@@ -73,12 +73,13 @@ unsafe fn open_station(station: HWINSTA, sids: &[PSID]) {
     assert_eq!(set, 0, "set station rights");
 }
 
-/// run <own|shared desktop> <folder> <temp folder> <fence SID> <command line>
-/// The account comes from FENCE_USER, FENCE_USER_SID and FENCE_PASSWORD.
+/// run <own|shared desktop> <folder> <temp folder> <fence SID>
+/// The account and the command come from FENCE_USER, FENCE_USER_SID, FENCE_PASSWORD and FENCE_COMMAND.
 pub fn outer(a: &[String]) -> i32 {
-    let [desktop, folder, temp, fence_sid, command] = a else { panic!("five arguments") };
+    let [desktop, folder, temp, fence_sid] = a else { panic!("four arguments") };
     let var = |n: &str| env::var(n).unwrap_or_else(|_| panic!("{n} is missing"));
     let (user, user_sid, password) = (var("FENCE_USER"), var("FENCE_USER_SID"), var("FENCE_PASSWORD"));
+    let command = &var("FENCE_COMMAND");
     unsafe {
         let mut place = Vec::new();
         if desktop == "own" {
