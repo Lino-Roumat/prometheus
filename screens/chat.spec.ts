@@ -6,13 +6,14 @@ test('a first question becomes a named chat with a drawn answer', async ({ page,
   await ask(page, 'Write the code for softer waves')
   await expect(page.getByText('Thinking', { exact: true })).toBeVisible()
   await expect(answer(page).getByText('Worked for')).toBeVisible()
-  await expect(answer(page).locator('figcaption')).toContainText('water.glsl')
+  await expect(answer(page).getByRole('button', { name: 'water.glsl' })).toBeVisible()
   await expect(answer(page).getByRole('cell', { name: '0.06' })).toBeVisible()
   await expect(page.locator('.topbar-title')).toHaveText('Softer water waves')
   await expect(page.getByRole('navigation').getByRole('button', { name: 'Softer water waves', exact: true })).toBeVisible()
 
-  await answer(page).getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect(answer(page).getByText('Copied')).toBeVisible()
+  const panel = page.getByRole('complementary', { name: 'Side panel' })
+  await panel.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(panel.getByRole('button', { name: 'Copied' })).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^vec3 wave[\s\S]*\}$/)
 
   await answer(page).getByRole('button', { name: /Worked for/ }).click()

@@ -115,8 +115,10 @@ async fn listen(State((b, _)): Shared) -> Stream<impl futures_util::Stream<Item 
 
 /// What the installed app allows its own page, so the tests run under the same rules.
 fn app_rules(b: &Bridge) -> String {
-    format!("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
-        font-src 'self' data:; worker-src 'self' blob:; frame-src {}; object-src 'none'; base-uri 'self'; form-action 'none'", b.preview_address)
+    let conf: Value = serde_json::from_str(include_str!("../../../src-tauri/tauri.conf.json")).unwrap();
+    let rules = conf["app"]["security"]["csp"].as_str().unwrap();
+    assert!(rules.contains("http://preview.localhost"));
+    rules.replace("http://preview.localhost", &b.preview_address)
 }
 
 async fn file(State((b, dist)): Shared, Path(path): Path<String>) -> Response {

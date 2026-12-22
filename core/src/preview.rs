@@ -4,9 +4,13 @@
 //! 1. The frame around the page is sandboxed, so it has no storage and no way to the app's own page.
 //! 2. `RULES` goes with every page and refuses every address. The app's own rules allow frames from
 //!    the preview only, so a page cannot leave for another address either.
-//! 3. `NO_NETWORK` starts the whole window without a way to the internet. The first two do not cover
-//!    WebRTC, the part of a browser made for video calls, which can send data on its own.
-//!    The screen itself never needs the internet: everything it asks for goes through the core.
+//! 3. `additionalBrowserArgs` in src-tauri/tauri.conf.json starts the whole window without a way to
+//!    the internet. The first two do not cover WebRTC, the part of a browser made for video calls,
+//!    which can send data on its own. The screen itself never needs the internet: everything it asks
+//!    for goes through the core. `--site-per-process` there keeps a page that never stops working
+//!    from stopping the app too.
+//!
+//! screens/seal.spec.ts tries to get out, and screens/installed-seal.ts does so in the installed app.
 
 use crate::store::new_id;
 use std::collections::VecDeque;
@@ -25,13 +29,6 @@ pub const HEADERS: [(&str, &str); 6] = [
     ("x-content-type-options", "nosniff"),
     ("x-dns-prefetch-control", "off"),
 ];
-
-/// An argument for the browser part of the window.
-pub const NO_NETWORK: &str =
-    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp --proxy-server=http://127.0.0.1:1 --proxy-bypass-list=<-loopback>";
-
-/// Another one: a page that never stops working then only stops itself, not the whole app.
-pub const APART: &str = "--site-per-process";
 
 /// Runs before the page. What a sealed page cannot have would stop many of them at their first line,
 /// so it gets stand-ins that forget everything when the page closes.

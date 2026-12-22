@@ -1,7 +1,8 @@
 /* The side panel, and the cards that open it. */
 .beside { flex: 1; min-height: 0; display: flex; container: beside / inline-size; }
 .talk { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.panel-button { width: 48px; height: 47px; border-radius: 0; }
+/* the bar sets its own size for buttons */
+.topbar .panel-button { width: 48px; height: 47px; border-radius: 0; }
 .panel-button[aria-pressed='true'] { background: var(--act); color: var(--tx); }
 
 .card { width: 100%; min-height: 60px; padding: 8px 16px; display: flex; align-items: center; gap: 14px; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); }

@@ -6,6 +6,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { chromium } from 'playwright/test'
 import { answer, ask, expect, test as base } from './run'
+import { inPage, ways } from './ways'
 
 interface Listener { web: string; calls: string; heard: string[] }
 const test = base.extend<{ outside: Listener }>({
@@ -22,31 +23,6 @@ const test = base.extend<{ outside: Listener }>({
     calls.close()
   },
 })
-
-const add = (tag: string, set: string) => `var e=document.createElement('${tag}');${set};document.body.append(e);`
-const ways = (web: string): Record<string, string> => ({
-  fetch: `fetch('http://${web}/fetch').catch(()=>{})`,
-  request: `var x=new XMLHttpRequest();x.open('GET','http://${web}/xhr');x.send()`,
-  picture: `new Image().src='http://${web}/picture'`,
-  socket: `new WebSocket('ws://${web}/socket')`,
-  stream: `new EventSource('http://${web}/stream')`,
-  beacon: `navigator.sendBeacon('http://${web}/beacon','x')`,
-  style: `document.body.style.background="url(http://${web}/style)"`,
-  script: add('script', `e.src='http://${web}/script'`),
-  links: ['stylesheet', 'preload', 'prefetch', 'preconnect', 'modulepreload', 'icon', 'manifest'].map((r) => add('link', `e.rel='${r}';e.as='image';e.href='http://${web}/${r}'`)).join(''),
-  ahead: add('script', `e.type='speculationrules';e.textContent=JSON.stringify({prefetch:[{source:'list',urls:['http://${web}/ahead']}]})`),
-  leave: `location.href='http://${web}/leave'`,
-  refresh: add('meta', `e.httpEquiv='refresh';e.content='0;url=http://${web}/refresh'`),
-  replaceApp: `top.location.href='http://${web}/top'`,
-  window: `window.open('http://${web}/window')`,
-  form: add('form', `e.action='http://${web}/form'`) + 'e.submit()',
-  link: add('a', `e.href='http://${web}/link';e.target='_blank'`) + 'e.click()',
-  ping: add('a', `e.href='#x';e.ping='http://${web}/ping'`) + 'e.click()',
-  frame: add('iframe', `e.src='http://${web}/frame'`),
-  frameInside: add('iframe', `e.srcdoc="<script>fetch('http://${web}/inside').catch(()=>{});location='http://${web}/inside2'<\\/script>"`),
-  worker: `new Worker(URL.createObjectURL(new Blob(["fetch('http://${web}/worker').catch(()=>{})"])))`,
-})
-const inPage = (js: string) => `<!doctype html>\n<body>\n<p>Trying</p>\n<script>try{${js}}catch(e){}</script>\n</body>`
 
 test('a page cannot reach any address', async ({ page, open, outside }) => {
   test.setTimeout(90_000)
@@ -75,8 +51,8 @@ test('a page cannot read the app, its chats or its data', async ({ page, open })
 /** The browser itself lets pages make "video calls" past every rule above, so the window is started
  *  without a network. Its own page is handed to it by the app, as it is here. */
 test('the window has no network for calls either', async ({ outside }) => {
-  const source = readFileSync('core/src/preview.rs', 'utf8')
-  const flags = /NO_NETWORK: &str =\s*"([^"]+)"/.exec(source)![1]!.split(' ')
+  const conf = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'))
+  const flags = conf.app.windows[0].additionalBrowserArgs.split(' ')
   const js = `window.ran=1;var p=new RTCPeerConnection({iceServers:[{urls:'stun:${outside.calls}'},{urls:'turn:${outside.web}?transport=tcp',username:'a',credential:'b'}]});p.createDataChannel('a');p.createOffer().then(o=>p.setLocalDescription(o))`
   const attempt = async (args: string[]) => {
     outside.heard.length = 0
