@@ -137,6 +137,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
       </div>
       {steps && (live || open) && <Steps m={m} live={live} />}
       {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}
+      {m.filesLeft && <p className="note">{text.projects.left(m.filesLeft)}</p>}
       {m.body && <AnswerBody m={m} />}
       {problem && (
         <div className="problem" role="alert">

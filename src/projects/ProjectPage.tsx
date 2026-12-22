@@ -1,0 +1,109 @@
+import { useRef, useState } from 'react'
+import { Composer } from '../chat/Composer'
+import { openChat, useApp } from '../store'
+import { text } from '../text'
+import type { FileInfo, Project } from '../types'
+import { Icon } from '../ui/Icon'
+import { Ask, IconButton, Popover } from '../ui/parts'
+import { InstructionsDialog, ProjectDialog } from './Dialogs'
+import { LookButton } from './Picture'
+import { addProjectFiles, deleteProject, projectOf, removeProjectFile, saveProject } from './state'
+
+const t = text.projects
+
+function Menu({ project: p }: { project: Project }) {
+  const [open, setOpen] = useState<'name' | 'delete' | null>(null)
+  return (
+    <>
+      <Popover className="project-menu below" button={(b) => <IconButton icon="more" label={t.more(p.name)} {...b} />}>
+        {(close) => (
+          <>
+            <button type="button" className="item" onClick={() => { close(); setOpen('name') }}><Icon name="pen" size={16} />{t.rename}</button>
+            <button type="button" className="item" onClick={() => { close(); void saveProject(p.id, { pinned: !p.pinned }) }}><Icon name="pin" size={16} />{p.pinned ? t.unpin : t.pin}</button>
+            <button type="button" className="item danger" onClick={() => { close(); setOpen('delete') }}><Icon name="close" size={16} />{t.remove}</button>
+          </>
+        )}
+      </Popover>
+      {open === 'name' && <ProjectDialog old={p} onClose={() => setOpen(null)} />}
+      {open === 'delete' && <Ask title={t.removeAsk} about={t.removeAbout(p.name)} yes={t.remove} onYes={() => void deleteProject(p.id)} onClose={() => setOpen(null)} />}
+    </>
+  )
+}
+
+function Files({ project: p }: { project: Project }) {
+  const picker = useRef<HTMLInputElement>(null)
+  const [reading, setReading] = useState(0)
+  const [over, setOver] = useState(false)
+  const [removing, setRemoving] = useState<FileInfo | null>(null)
+  const add = async (files: FileList) => {
+    // the list is emptied as soon as the picker is reset
+    const all = [...files]
+    if (!all.length) return
+    setReading((n) => n + 1)
+    await addProjectFiles(p.id, all)
+    setReading((n) => n - 1)
+  }
+  return (
+    <section
+      aria-label={t.files} data-over={over}
+      onDragOver={() => setOver(true)} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { setOver(false); void add(e.dataTransfer.files) }}
+    >
+      <div className="aside-title"><h2>{t.files}</h2><IconButton icon="plus" label={t.addFiles} onClick={() => picker.current!.click()} /></div>
+      <input ref={picker} type="file" multiple hidden onChange={(e) => { void add(e.target.files!); e.target.value = '' }} />
+      <ul>
+        {p.files.map((f) => (
+          <li key={f.id} title={f.name}>
+            <Icon name="file" /><span>{f.name}</span>
+            <IconButton icon="close" size={14} label={t.removeFile(f.name)} onClick={() => setRemoving(f)} />
+          </li>
+        ))}
+      </ul>
+      {reading > 0 && <p className="muted" role="status">{t.reading}</p>}
+      <p className="muted">{p.files.length ? t.filesAbout : t.noFiles}</p>
+      {removing && <Ask title={t.removeFileAsk} about={t.removeFileAbout(removing.name)} yes={t.removeFileYes} onYes={() => void removeProjectFile(p.id, removing.id)} onClose={() => setRemoving(null)} />}
+    </section>
+  )
+}
+
+export function ProjectPage() {
+  const p = useApp((s) => projectOf(s, s.projectId))
+  const all = useApp((s) => s.chats)
+  const busy = useApp((s) => s.busy)
+  const [editing, setEditing] = useState(false)
+  if (!p) return null
+  const chats = all.filter((c) => c.projectId === p.id)
+  return (
+    <div className="project"><div className="project-body">
+      <div className="project-main">
+        <div className="project-top">
+          <div className="project-name">
+            <LookButton look={p} onPick={(l) => void saveProject(p.id, l)} />
+            <div><h1>{p.name}</h1>{p.about && <p className="muted">{p.about}</p>}</div>
+            <Menu project={p} />
+          </div>
+          <Composer key={p.id} projectId={p.id} placeholder={t.ask} />
+        </div>
+        <section className="project-chats" aria-label={t.chats}>
+          <h2>{t.chats}</h2>
+          {chats.map((c) => (
+            <button key={c.id} type="button" onClick={() => void openChat(c.id)}>
+              <span>{c.title}</span>
+              {busy.includes(c.id) && <i className="busy" role="img" aria-label={text.side.busy} />}
+              <small>{t.when(c.updatedAt)}</small>
+            </button>
+          ))}
+          {!chats.length && <p className="muted">{t.noChats}</p>}
+        </section>
+      </div>
+      <aside aria-label={t.side}>
+        <section aria-label={t.instructions}>
+          <div className="aside-title"><h2>{t.instructions}</h2><IconButton icon="pen" label={t.editInstructions} onClick={() => setEditing(true)} /></div>
+          <p className="muted words">{p.instructions || t.noInstructions}</p>
+        </section>
+        <Files project={p} />
+      </aside>
+      {editing && <InstructionsDialog project={p} onClose={() => setEditing(false)} />}
+    </div></div>
+  )
+}

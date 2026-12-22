@@ -2,7 +2,7 @@ use super::{files, new_id, now, search, FileInfo, Store};
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
 use rusqlite::{params, Connection, OptionalExtension, Row};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -38,6 +38,15 @@ impl State {
     }
 }
 
+/// What the model could not read of the project's files.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct FilesLeft {
+    /// Files of which only some parts were read, or none.
+    pub partial: i64,
+    /// Pictures it cannot see, or that did not fit.
+    pub pictures: i64,
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
@@ -55,6 +64,7 @@ pub struct Message {
     pub thinking_ms: Option<i64>,
     pub total_ms: Option<i64>,
     pub left_out: i64,
+    pub files_left: Option<FilesLeft>,
     pub created_at: i64,
     pub files: Vec<FileInfo>,
     /// Every version of this message, oldest first, its own id included.
@@ -77,7 +87,7 @@ pub struct Finish<'a> {
     pub total_ms: i64,
 }
 
-const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at";
+const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at, files_left";
 
 fn read(r: &Row) -> rusqlite::Result<Message> {
     Ok(Message {
@@ -96,6 +106,7 @@ fn read(r: &Row) -> rusqlite::Result<Message> {
         total_ms: r.get(12)?,
         left_out: r.get(13)?,
         created_at: r.get(14)?,
+        files_left: r.get::<_, Option<String>>(15)?.and_then(|t| serde_json::from_str(&t).ok()),
         files: vec![],
         versions: vec![],
     })
@@ -179,11 +190,11 @@ impl Store {
     }
 
     /// The first question of a new chat, with its answer ready to be written. Returns (chat, answer).
-    pub fn start_chat(&self, title: &str, body: &str, attached: &[String], a: &NewAnswer) -> Result<(String, String)> {
+    pub fn start_chat(&self, title: &str, project: Option<&str>, body: &str, attached: &[String], a: &NewAnswer) -> Result<(String, String)> {
         let mut db = self.db();
         let tx = db.transaction()?;
         let chat = new_id();
-        Self::insert_chat(&tx, &chat, title, &a.model.key, a.effort)?;
+        Self::insert_chat(&tx, &chat, title, project, &a.model.key, a.effort)?;
         let question = insert_question(&tx, &chat, None, body, attached)?;
         let answer = insert_answer(&tx, &chat, &question, a)?;
         tx.commit()?;
@@ -244,8 +255,9 @@ impl Store {
         Ok(chat)
     }
 
-    pub fn set_running(&self, id: &str, left_out: i64) -> Result<()> {
-        self.db().execute("UPDATE messages SET state = 'running', left_out = ?2 WHERE id = ?1", params![id, left_out])?;
+    pub fn set_running(&self, id: &str, left_out: i64, files_left: FilesLeft) -> Result<()> {
+        let files = (files_left != FilesLeft::default()).then(|| serde_json::to_string(&files_left)).transpose()?;
+        self.db().execute("UPDATE messages SET state = 'running', left_out = ?2, files_left = ?3 WHERE id = ?1", params![id, left_out, files])?;
         Ok(())
     }
 

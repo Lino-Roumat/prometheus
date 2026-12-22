@@ -1,7 +1,7 @@
 use super::{new_id, Store};
 use crate::problem::{Problem, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Row};
 use serde::{Deserialize, Serialize};
 
 /// The largest single file, so one picture cannot make every daily copy huge.
@@ -74,13 +74,29 @@ impl Store {
     }
 }
 
+fn info(r: &Row) -> rusqlite::Result<FileInfo> {
+    Ok(FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)? })
+}
+
 pub(super) fn of_message(db: &Connection, message_id: &str) -> Result<Vec<FileInfo>> {
     let mut q = db.prepare_cached(
         "SELECT f.id, f.name, f.kind, f.size FROM message_files m JOIN files f ON f.id = m.file_id WHERE m.message_id = ?1 ORDER BY m.position",
     )?;
-    let rows = q
-        .query_map([message_id], |r| Ok(FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)? }))?
-        .collect::<rusqlite::Result<_>>()?;
+    let rows = q.query_map([message_id], info)?.collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+pub(super) fn of_project(db: &Connection, project_id: &str) -> Result<Vec<FileInfo>> {
+    let mut q = db.prepare_cached(
+        "SELECT f.id, f.name, f.kind, f.size FROM project_files p JOIN files f ON f.id = p.file_id WHERE p.project_id = ?1 ORDER BY p.created_at, p.rowid",
+    )?;
+    let rows = q.query_map([project_id], info)?.collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+pub(super) fn of_chat(db: &Connection, chat_id: &str) -> Result<Vec<String>> {
+    let mut q = db.prepare("SELECT DISTINCT f.file_id FROM message_files f JOIN messages m ON m.id = f.message_id WHERE m.chat_id = ?1")?;
+    let rows = q.query_map([chat_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     Ok(rows)
 }
 
@@ -91,7 +107,19 @@ pub(super) fn attach(db: &Connection, message_id: &str, files: &[String]) -> Res
     Ok(())
 }
 
-pub(super) fn drop_unused(db: &Connection) -> Result<()> {
-    db.execute("DELETE FROM files WHERE id NOT IN (SELECT file_id FROM message_files)", [])?;
+const UNUSED: &str = "id NOT IN (SELECT file_id FROM message_files) AND id NOT IN (SELECT file_id FROM project_files)";
+
+/// Drops those of these files that nothing needs any more. Others may be waiting in a message box.
+pub(super) fn drop_unused(db: &Connection, these: &[String]) -> Result<()> {
+    let mut q = db.prepare(&format!("DELETE FROM files WHERE id = ?1 AND {UNUSED}"))?;
+    for id in these {
+        q.execute([id])?;
+    }
+    Ok(())
+}
+
+/// Only at start, when no message box can hold a file yet.
+pub(super) fn drop_all_unused(db: &Connection) -> Result<()> {
+    db.execute(&format!("DELETE FROM files WHERE {UNUSED}"), [])?;
     Ok(())
 }

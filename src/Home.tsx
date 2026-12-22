@@ -1,7 +1,17 @@
 import { Composer } from './chat/Composer'
+import { Picture } from './projects/Picture'
+import { projectOf } from './projects/state'
 import { chosenModel, openChat, useApp } from './store'
 import { text } from './text'
+import type { Chat } from './types'
 import { Nano } from './ui/Nano'
+
+/** The project a chat belongs to, or its date when it has none. */
+function From({ chat }: { chat: Chat }) {
+  const p = useApp((s) => projectOf(s, chat.projectId))
+  if (p) return <small className="from-project"><Picture icon={p.icon} colour={p.colour} /><span>{p.name}</span></small>
+  return <small>{new Date(chat.updatedAt).toLocaleDateString('en', { day: 'numeric', month: 'long' })}</small>
+}
 
 export function Home() {
   const chats = useApp((s) => s.chats)
@@ -17,7 +27,7 @@ export function Home() {
         <section className="recent-cells" aria-label={text.home.recent}>
           {chats.slice(0, 3).map((c) => (
             <button key={c.id} type="button" onClick={() => void openChat(c.id)}>
-              <small>{new Date(c.updatedAt).toLocaleDateString('en', { day: 'numeric', month: 'long' })}</small>
+              <From chat={c} />
               <span>{c.title}</span>
             </button>
           ))}

@@ -63,27 +63,39 @@ fn write_all(store: &Store, to: &Path) -> Result<usize> {
         zip.start_file(name, SimpleFileOptions::default().large_file(data.len() > u32::MAX as usize)).map_err(zip_error)?;
         zip.write_all(data).map_err(Problem::from)
     };
-    let (mut pages, mut files) = (HashSet::new(), HashSet::new());
-    let mut done = HashSet::new();
+    let (mut pages, mut folders) = (HashSet::new(), HashSet::new());
+    let mut attached = vec![];
     let mut all = vec![];
     let chats = store.chats()?;
     for chat in &chats {
         add(format!("Chats/{}", file_name(&chat.title, ".md", &mut pages)), page(&chat.title, &store.messages(&chat.id)?).as_bytes())?;
         let messages = store.all_messages(&chat.id)?;
-        for f in messages.iter().flat_map(|m| &m.files) {
-            if !done.insert(f.id.clone()) {
-                continue;
-            }
+        attached.extend(messages.iter().flat_map(|m| m.files.clone()));
+        all.push(json!({ "chat": chat, "messages": messages }));
+    }
+    let mut done = HashSet::new();
+    attached.retain(|f| done.insert(f.id.clone()));
+    let mut groups = vec![("Files".to_string(), attached)];
+    let projects = store.projects()?;
+    for p in &projects {
+        let folder = format!("Projects/{}", file_name(&p.name, "", &mut folders));
+        if !p.instructions.is_empty() {
+            add(format!("{folder}/Instructions.md"), p.instructions.as_bytes())?;
+        }
+        groups.push((format!("{folder}/Files"), p.files.clone()));
+    }
+    for (folder, files) in groups {
+        let mut used = HashSet::new();
+        for f in files {
             let file = store.file(&f.id)?;
             let (stem, ending) = f.name.rsplit_once('.').map_or((f.name.as_str(), String::new()), |(s, e)| (s, format!(".{e}")));
             // the words of a PDF are kept, not the PDF
             let ending = if file.text.is_some() && file.mime == "application/pdf" { ".pdf.txt".into() } else { ending };
             let data = file.data.or(file.text.map(String::into_bytes)).unwrap_or_default();
-            add(format!("Files/{}", file_name(stem, &ending, &mut files)), &data)?;
+            add(format!("{folder}/{}", file_name(stem, &ending, &mut used)), &data)?;
         }
-        all.push(json!({ "chat": chat, "messages": messages }));
     }
-    add("everything.json".into(), serde_json::to_string_pretty(&json!({ "format": 1, "chats": all, "settings": store.settings()? }))?.as_bytes())?;
+    add("everything.json".into(), serde_json::to_string_pretty(&json!({ "format": 1, "chats": all, "projects": projects, "settings": store.settings()? }))?.as_bytes())?;
     zip.finish().map_err(zip_error)?;
     Ok(chats.len())
 }
