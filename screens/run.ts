@@ -27,6 +27,8 @@ export const box = (page: Page) => page.getByRole('textbox', { name: 'Your messa
 
 export async function ask(page: Page, words: string) {
   await box(page).fill(words)
+  // right after the start the models are still being looked for, and nothing can be sent yet
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
   await box(page).press('Enter')
 }
 
