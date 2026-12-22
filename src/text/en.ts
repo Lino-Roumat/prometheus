@@ -1,5 +1,7 @@
 // Every word on the screen. Another language is another file with the same names.
 
+import { panel } from './panel'
+
 const seconds = (ms: number) => {
   const s = Math.max(1, Math.round(ms / 1000))
   if (s < 60) return s === 1 ? '1 second' : `${s} seconds`
@@ -9,6 +11,7 @@ const seconds = (ms: number) => {
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export const en = {
+  panel,
   app: 'Prometheus',
   close: 'Close',
   cancel: 'Cancel',

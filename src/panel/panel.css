@@ -1,0 +1,41 @@
+/* The side panel, and the cards that open it. */
+.beside { flex: 1; min-height: 0; display: flex; container: beside / inline-size; }
+.talk { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.panel-button { width: 48px; height: 47px; border-radius: 0; }
+.panel-button[aria-pressed='true'] { background: var(--act); color: var(--tx); }
+
+.card { width: 100%; min-height: 60px; padding: 8px 16px; display: flex; align-items: center; gap: 14px; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); }
+.card:hover { background: var(--act); }
+.card[aria-pressed='true'] { border-color: var(--tx); }
+.card svg { color: var(--mu); }
+.card > span { min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
+.card b { font-size: .9375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card small { color: var(--mu); }
+
+.panel { flex: 0 0 54%; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); }
+.panel > header { height: 56px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 20px; border-bottom: 1px solid var(--line); }
+.panel > header h2 { flex: 1; min-width: 0; font: 500 .9375rem 'Inter Variable', sans-serif; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel .versions { margin: 0 8px 0 0; height: 2.25rem; }
+.panel .versions span { min-width: 3rem; padding: 0; text-align: center; }
+.panel-note { flex: none; min-height: 3.5rem; display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--line); background: var(--act); }
+.panel-note span { flex: 1; }
+
+.page { flex: 1; min-height: 0; margin: 16px 16px 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+.page iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: light; }
+.page-note { flex: none; padding: 12px 20px 16px; font-size: .8125rem; color: var(--mu); }
+.panel-wait { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--mu); }
+
+.panel-code { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; padding: 18px 0; font: .84375rem/1.7 var(--mono); outline-offset: -4px; }
+.panel-code pre { margin: 0; font: inherit; padding: 0 20px 0 4px; user-select: text; }
+.panel-code pre code { font: inherit; }
+.panel-code pre:first-child { position: sticky; left: 0; padding: 0 14px 0 20px; text-align: right; color: var(--mu); background: var(--bg); user-select: none; }
+
+.panel-document { flex: 1; min-height: 0; overflow-y: auto; padding: 36px 40px; font-size: 1rem; line-height: 1.65; }
+.panel-document > * { max-width: 45rem; margin: 0 auto; }
+.panel-document .markdown h1 { font-size: 2rem; line-height: 1.15; letter-spacing: -.02em; }
+
+/* too narrow for both: the panel covers the chat until it is closed */
+@container beside (max-width: 760px) {
+  .panel { flex-basis: 100%; border-left: 0; }
+  .talk:has(+ .panel) { display: none; }
+}

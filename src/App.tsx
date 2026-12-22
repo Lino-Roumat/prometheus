@@ -3,6 +3,7 @@ import { ChatPage } from './chat/ChatPage'
 import { Home } from './Home'
 import { shell } from './host'
 import { SettingsPage } from './settings/SettingsPage'
+import { Panel, PanelButton } from './panel/Panel'
 import { Search } from './sidebar/Search'
 import { Sidebar } from './sidebar/Sidebar'
 import { goTo, lookForModels, set, useApp } from './store'
@@ -26,10 +27,12 @@ function useLook() {
 }
 
 function TopBar() {
+  const inChat = useApp((s) => s.view === 'chat')
   const title = useApp((s) => (s.view === 'chat' ? s.open?.chat.title : '')) ?? ''
   return (
     <header className="topbar">
       <div className="topbar-title" data-tauri-drag-region>{title}</div>
+      {inChat && <PanelButton />}
       <div className="window-buttons">
         <IconButton icon="minimize" size={16} label={text.minimize} onClick={() => void shell('minimize')} />
         <IconButton icon="maximize" size={16} label={text.maximize} onClick={() => void shell('maximize')} />
@@ -88,7 +91,7 @@ export function App() {
       <main>
         <TopBar />
         {view === 'home' && <Home />}
-        {view === 'chat' && <ChatPage />}
+        {view === 'chat' && <div className="beside"><div className="talk"><ChatPage /></div><Panel /></div>}
         {view === 'settings' && <SettingsPage />}
       </main>
       {searching && <Search onClose={() => setSearching(false)} />}
