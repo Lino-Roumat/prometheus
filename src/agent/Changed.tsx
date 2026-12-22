@@ -34,11 +34,13 @@ function Row({ m, one, there }: { m: Message; one: One; there: boolean }) {
   }
   return (
     <li>
-      <button type="button" className="changed-file" aria-expanded={open} onClick={() => void look()}>
-        {inside}
-        <Icon name={open ? 'down' : 'right'} size={16} />
-      </button>
-      {there && LOOKED_AT.test(one.path) && one.kind !== 'deleted' && <button type="button" className="quiet" aria-label={t.openIt(one.path)} onClick={() => void attempt(shell('open_file', { id: m.id, path: one.path }))}>{t.open}</button>}
+      <div>
+        <button type="button" className="changed-file" aria-expanded={open} onClick={() => void look()}>
+          {inside}
+          <Icon name={open ? 'down' : 'right'} size={16} />
+        </button>
+        {there && LOOKED_AT.test(one.path) && one.kind !== 'deleted' && <button type="button" className="quiet" aria-label={t.openIt(one.path)} onClick={() => void attempt(shell('open_file', { id: m.id, path: one.path }))}>{t.open}</button>}
+      </div>
       {open && seen && (seen.diff ? <Diff text={seen.diff} /> : <p className="muted">{seen.secret ? t.secret : t.noWords}</p>)}
     </li>
   )

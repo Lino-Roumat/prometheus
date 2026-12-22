@@ -28,6 +28,9 @@ test('the agent changes files, says what changed, and all of it can be undone', 
   await expect(page.getByRole('alert')).toHaveCount(0)
   await changed.getByRole('button', { name: /sail\.js/ }).click()
   await expect(changed.locator('.diff .added')).toHaveText('+export const height = 6\n')
+  const [row, diff] = [await changed.getByRole('button', { name: /sail\.js/ }).boundingBox(), await changed.locator('.diff').boundingBox()]
+  expect(row!.height).toBeLessThan(60)
+  expect(diff!.y).toBeGreaterThanOrEqual(row!.y + row!.height)
 
   await answer(page).getByRole('button', { name: /Worked for/ }).click()
   const steps = answer(page).locator('.steps')
