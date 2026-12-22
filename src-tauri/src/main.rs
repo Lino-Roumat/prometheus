@@ -5,7 +5,7 @@
 mod keys;
 
 use prometheus_core::models::Addresses;
-use prometheus_core::preview::{Previews, HEADERS};
+use prometheus_core::preview::{Previews, HEADERS, NO_CALLS};
 use prometheus_core::problem::{Problem, Result};
 use prometheus_core::{App, Config};
 use serde_json::Value;
@@ -123,6 +123,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED).build())
+        .plugin(tauri::plugin::Builder::<_, ()>::new("no-calls").js_init_script_on_all_frames(NO_CALLS).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Previews::default())

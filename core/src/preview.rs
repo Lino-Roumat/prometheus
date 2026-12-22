@@ -1,14 +1,16 @@
 //! Web pages written by a model, run where they can reach nothing.
 //!
-//! The seal has three layers, because none is enough alone:
+//! The seal has four layers, because none is enough alone:
 //! 1. The frame around the page is sandboxed, so it has no storage and no way to the app's own page.
 //! 2. `RULES` goes with every page and refuses every address. The app's own rules allow frames from
 //!    the preview only, so a page cannot leave for another address either.
 //! 3. `additionalBrowserArgs` in src-tauri/tauri.conf.json starts the whole window without a way to
 //!    the internet. The first two do not cover WebRTC, the part of a browser made for video calls,
 //!    which can send data on its own. The screen itself never needs the internet: everything it asks
-//!    for goes through the core. `--site-per-process` there keeps a page that never stops working
+//!    for goes through the core. The names of these arguments differ between browsers: they must be
+//!    tried in the full one, not in the small one the other tests use. `--site-per-process` there keeps a page that never stops working
 //!    from stopping the app too.
+//! 4. `NO_CALLS` takes WebRTC away from every frame, in case a later browser drops that argument.
 //!
 //! screens/seal.spec.ts tries to get out, and screens/installed-seal.ts does so in the installed app.
 
@@ -29,6 +31,9 @@ pub const HEADERS: [(&str, &str); 6] = [
     ("x-content-type-options", "nosniff"),
     ("x-dns-prefetch-control", "off"),
 ];
+
+/// Runs first in every frame of the window, also in frames that a page makes inside itself.
+pub const NO_CALLS: &str = include_str!("no_calls.js");
 
 /// Runs before the page. What a sealed page cannot have would stop many of them at their first line,
 /// so it gets stand-ins that forget everything when the page closes.
