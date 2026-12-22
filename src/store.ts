@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { asProblem, call, listen } from './host'
-import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Settings, Source, Start } from './types'
+import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Settings, Source, Start } from './types'
 import { addWords } from './words'
 
 export type View = 'home' | 'chat' | 'settings'
@@ -64,22 +64,37 @@ export async function start() {
   await lookForModels()
 }
 
+/** News about an answer can overtake the reply that first shows it, so the latest is kept here. */
+const latest = new Map<string, Progress | 'finished'>()
+
+/** The chat as it was sent, with any news that got here first. */
+function withNews(open: OpenChat): OpenChat {
+  const news = open.running && latest.get(open.running.messageId)
+  if (!news) return open
+  if (news !== 'finished') return { ...open, running: news }
+  void reload(open.chat.id)
+  return open
+}
+
 function onEvent(e: CoreEvent) {
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
   const open = state.open?.chat.id === e.chatId ? state.open : null
   if (e.type === 'finished') {
+    latest.set(e.messageId, 'finished')
     set({ busy: state.busy.filter((id) => id !== e.chatId) })
     void refreshChats()
     if (open) void reload(e.chatId)
     return
   }
+  const progress: Progress = e.type === 'phase' ? { messageId: e.messageId, phase: e.phase, behind: e.behind } : { messageId: e.messageId, phase: null, behind: null }
+  latest.set(e.messageId, progress)
   if (!state.busy.includes(e.chatId)) set({ busy: [...state.busy, e.chatId] })
   if (!open) return
-  if (e.type === 'phase') return set({ open: { ...open, running: e } })
+  if (e.type === 'phase') return set({ open: { ...open, running: progress } })
   const messages = open.messages.map((m) => (m.id === e.messageId ? addWords(m, e) : m))
   if (messages.includes(null)) return void reload(e.chatId)
-  set({ open: { ...open, messages: messages as Message[], running: { messageId: e.messageId, phase: null, behind: null } } })
+  set({ open: { ...open, messages: messages as Message[], running: progress } })
 }
 
 // ---- chats
@@ -104,14 +119,16 @@ export function show(open: OpenChat) {
   reading++
   const id = open.chat.id
   const busy = state.busy.filter((b) => b !== id)
-  set({ open, view: 'chat', busy: open.running ? [...busy, id] : busy })
+  const running = open.running && latest.get(open.running.messageId) !== 'finished'
+  set({ open, view: 'chat', busy: running ? [...busy, id] : busy })
+  set({ open: withNews(open) })
 }
 
 async function reload(id: string) {
   const turn = ++reading
   const open = await attempt(call<OpenChat>('chat', { id }))
   // a newer answer from the core, or another chat, has been shown meanwhile
-  if (open && turn === reading && state.open?.chat.id === id) set({ open })
+  if (open && turn === reading && state.open?.chat.id === id) set({ open: withNews(open) })
 }
 
 export async function openChat(id: string) {
