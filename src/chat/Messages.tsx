@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
 import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp } from '../store'
 import { explain, inSettings, text } from '../text'
+import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
 import type { Message, OpenChat, Progress } from '../types'
 import { Icon } from '../ui/Icon'
@@ -90,6 +91,7 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
 }
 
 function useStatus(m: Message, running: Progress | null): { mood: Mood; words: string } {
+  const saved = useJustSaved(m.id)
   const behind = useApp((s) => s.chats.find((c) => c.id === running?.behind)?.title)
   if (running) {
     if (m.body) return { mood: 'speak', words: t.answering }
@@ -98,6 +100,7 @@ function useStatus(m: Message, running: Progress | null): { mood: Mood; words: s
     if (phase === 'waiting') return { mood: 'idle', words: behind ? t.behind(behind) : t.phases.waiting }
     return { mood: phase === 'reading' ? 'think' : 'run', words: t.phases[phase] }
   }
+  if (saved && m.memory) return { mood: 'save', words: text.memory.step(m.memory) }
   if (m.state === 'failed') return { mood: 'error', words: t.failed }
   if (m.state === 'stopped') return { mood: 'idle', words: t.stopped }
   if (m.state === 'interrupted') return { mood: 'idle', words: t.interrupted }
@@ -136,8 +139,10 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
           : <span data-live={live}>{status.words}</span>}
       </div>
       {steps && (live || open) && <Steps m={m} live={live} />}
+      {m.memory && <MemoryNote m={m} step={m.memory} />}
       {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}
       {m.filesLeft && <p className="note">{text.projects.left(m.filesLeft)}</p>}
+      {m.factsLeft > 0 && <p className="note">{text.memory.left(m.factsLeft)}</p>}
       {m.body && <AnswerBody m={m} />}
       {problem && (
         <div className="problem" role="alert">

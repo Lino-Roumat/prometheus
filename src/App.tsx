@@ -3,6 +3,7 @@ import { ChatPage } from './chat/ChatPage'
 import { Home } from './Home'
 import { shell } from './host'
 import { SettingsPage } from './settings/SettingsPage'
+import { MemoryPage } from './memory/MemoryPage'
 import { Panel, PanelButton } from './panel/Panel'
 import { ProjectPage } from './projects/ProjectPage'
 import { ProjectsPage } from './projects/ProjectsPage'
@@ -32,7 +33,17 @@ function useLook() {
 
 function Title() {
   const title = useApp((s) => (s.view === 'chat' ? s.open?.chat.title : '')) ?? ''
+  const inMemory = useApp((s) => s.view === 'memory')
   const project = useApp((s) => projectOf(s, s.view === 'chat' ? s.open?.chat.projectId : s.projectId))
+  if (inMemory) {
+    return (
+      <div className="topbar-title crumb" data-tauri-drag-region>
+        <button type="button" onClick={() => goTo('settings')}>{text.settings.title}</button>
+        <Icon name="right" size={16} />
+        <span data-tauri-drag-region>{text.memory.title}</span>
+      </div>
+    )
+  }
   if (!project) return <div className="topbar-title" data-tauri-drag-region>{title}</div>
   return (
     <div className="topbar-title crumb" data-tauri-drag-region>
@@ -114,6 +125,7 @@ export function App() {
         {view === 'projects' && <ProjectsPage />}
         {view === 'project' && <ProjectPage />}
         {view === 'settings' && <SettingsPage />}
+        {view === 'memory' && <MemoryPage />}
       </main>
       {searching && <Search onClose={() => setSearching(false)} />}
       <Notice />
