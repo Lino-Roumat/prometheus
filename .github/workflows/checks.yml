@@ -1,0 +1,71 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests with pretend models
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: cargo test --locked -p prometheus-core -p prometheus-trial
+      - run: npx playwright install --with-deps chromium
+      - run: npm run screens
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: screens, path: test-results }
+
+  windows-core:
+    name: Core tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - run: cargo test --locked -p prometheus-core -p prometheus-trial
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - run: npm ci
+      - run: npx tauri build --ci --bundles nsis -- --locked
+      - name: Install it, open it, close it, remove it
+        run: ./scripts/try-installer.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer
+          path: |
+            target/release/bundle/nsis/*.exe
+            installed.png
+          if-no-files-found: error

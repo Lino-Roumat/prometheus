@@ -1,0 +1,102 @@
+//! Everything in one zip: pages anyone can read, the attached files, and one complete file for other programs.
+
+use crate::problem::{Problem, Result};
+use crate::store::{Message, Store};
+use serde_json::json;
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::Path;
+use zip::{write::SimpleFileOptions, ZipWriter};
+
+/// A name Windows accepts for a file, not used before.
+fn file_name(wanted: &str, ending: &str, used: &mut HashSet<String>) -> String {
+    let clean: String = wanted.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).take(80).collect();
+    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean = match clean.trim_matches(['.', ' ']) {
+        "" => "Untitled",
+        c => c,
+    };
+    let mut name = format!("{clean}{ending}");
+    let mut n = 2;
+    while !used.insert(name.to_lowercase()) {
+        name = format!("{clean} ({n}){ending}");
+        n += 1;
+    }
+    name
+}
+
+fn page(title: &str, messages: &[Message]) -> String {
+    let mut out = format!("# {title}\n");
+    for m in messages {
+        let who = if m.role == "user" { "You" } else { m.model_name.as_deref().unwrap_or("Answer") };
+        out.push_str(&format!("\n## {who}\n\n"));
+        for f in &m.files {
+            out.push_str(&format!("*Attached: {}*\n\n", f.name));
+        }
+        out.push_str(m.body.trim());
+        out.push('\n');
+    }
+    out
+}
+
+fn zip_error(e: impl std::fmt::Display) -> Problem {
+    Problem::new("files").detail(e.to_string())
+}
+
+/// Returns how many chats were written.
+pub fn write(store: &Store, to: &Path) -> Result<usize> {
+    let part = to.with_extension("part");
+    let result = write_all(store, &part).and_then(|n| {
+        fs::rename(&part, to)?;
+        Ok(n)
+    });
+    if result.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    result
+}
+
+fn write_all(store: &Store, to: &Path) -> Result<usize> {
+    let mut zip = ZipWriter::new(File::create(to)?);
+    let mut add = |name: String, data: &[u8]| -> Result<()> {
+        zip.start_file(name, SimpleFileOptions::default().large_file(data.len() > u32::MAX as usize)).map_err(zip_error)?;
+        zip.write_all(data).map_err(Problem::from)
+    };
+    let (mut pages, mut files) = (HashSet::new(), HashSet::new());
+    let mut done = HashSet::new();
+    let mut all = vec![];
+    let chats = store.chats()?;
+    for chat in &chats {
+        add(format!("Chats/{}", file_name(&chat.title, ".md", &mut pages)), page(&chat.title, &store.messages(&chat.id)?).as_bytes())?;
+        let messages = store.all_messages(&chat.id)?;
+        for f in messages.iter().flat_map(|m| &m.files) {
+            if !done.insert(f.id.clone()) {
+                continue;
+            }
+            let file = store.file(&f.id)?;
+            let (stem, ending) = f.name.rsplit_once('.').map_or((f.name.as_str(), String::new()), |(s, e)| (s, format!(".{e}")));
+            // the words of a PDF are kept, not the PDF
+            let ending = if file.text.is_some() && file.mime == "application/pdf" { ".pdf.txt".into() } else { ending };
+            let data = file.data.or(file.text.map(String::into_bytes)).unwrap_or_default();
+            add(format!("Files/{}", file_name(stem, &ending, &mut files)), &data)?;
+        }
+        all.push(json!({ "chat": chat, "messages": messages }));
+    }
+    add("everything.json".into(), serde_json::to_string_pretty(&json!({ "format": 1, "chats": all, "settings": store.settings()? }))?.as_bytes())?;
+    zip.finish().map_err(zip_error)?;
+    Ok(chats.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_work_on_windows() {
+        let mut used = HashSet::new();
+        assert_eq!(file_name("Why? a/b: \"c\"", ".md", &mut used), "Why a b c.md");
+        assert_eq!(file_name("why a b c", ".md", &mut used), "why a b c (2).md");
+        assert_eq!(file_name("...", ".md", &mut used), "Untitled.md");
+    }
+}

@@ -1,0 +1,237 @@
+//! Everything the screen can ask for, by name. The app and the test bridge both come through here.
+
+use crate::chat::first_title;
+use crate::models::{Model, PRESETS};
+use crate::problem::{Problem, Result};
+use crate::store::{ChatChange, NewAnswer, NewFile, Service, PRIVATE};
+use crate::{backup, export, App};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Ask {
+    /// None starts a new chat.
+    chat_id: Option<String>,
+    text: String,
+    #[serde(default)]
+    files: Vec<String>,
+    model: String,
+    effort: String,
+}
+
+/// Another try: an edited question when there is text, a new answer when there is none.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Again {
+    message_id: String,
+    text: Option<String>,
+    model: String,
+    effort: String,
+}
+
+#[derive(Deserialize)]
+struct Connect {
+    /// Given when changing the key of a service that is already there.
+    id: Option<String>,
+    kind: String,
+    name: String,
+    url: String,
+    key: String,
+}
+
+#[derive(Deserialize)]
+struct Change {
+    id: String,
+    #[serde(flatten)]
+    change: ChatChange,
+}
+
+#[derive(Deserialize)]
+struct Choose {
+    id: String,
+    model: Model,
+    on: bool,
+}
+
+#[derive(Deserialize)]
+struct Id {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct Text {
+    text: String,
+}
+
+#[derive(Deserialize)]
+struct Key {
+    id: String,
+    key: String,
+}
+
+#[derive(Deserialize)]
+struct Switch {
+    id: String,
+    on: bool,
+}
+
+#[derive(Deserialize)]
+struct Setting {
+    key: String,
+    value: Value,
+}
+
+fn given<T: DeserializeOwned>(v: Value) -> Result<T> {
+    Ok(serde_json::from_value(v)?)
+}
+
+fn answer(v: impl Serialize) -> Result<Value> {
+    Ok(serde_json::to_value(v)?)
+}
+
+impl App {
+    pub async fn call(&self, name: &str, args: Value) -> Result<Value> {
+        let (store, hub) = (&self.store, &self.hub);
+        match name {
+            "start" => answer(json!({
+                "chats": store.chats()?, "busy": self.answers.busy_chats(), "settings": store.settings()?,
+                "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"),
+            })),
+            "chats" => answer(store.chats()?),
+            "chat" => self.show(&given::<Id>(args)?.id),
+            "search" => answer(store.search(&given::<Text>(args)?.text)?),
+            "change_chat" => {
+                let c: Change = given(args)?;
+                answer(store.change_chat(&c.id, &c.change)?)
+            }
+            "delete_chat" => {
+                let id = given::<Id>(args)?.id;
+                self.answers.stop_and_wait(&id).await;
+                answer(store.delete_chat(&id)?)
+            }
+            "ask" => self.ask(given(args)?),
+            "again" => self.again(given(args)?),
+            "stop" => {
+                self.answers.stop(&given::<Id>(args)?.id);
+                Ok(Value::Null)
+            }
+            "show_version" => {
+                let id = given::<Id>(args)?.id;
+                self.answers.check_free(&store.message(&id)?.chat_id)?;
+                self.show(&store.show_version(&id)?)
+            }
+            "add_file" => answer(store.add_file(given::<NewFile>(args)?)?),
+            "picture" => answer(store.picture(&given::<Id>(args)?.id)?),
+            "sources" => answer(hub.sources().await?),
+            "open_app" => answer(hub.start(&given::<Id>(args)?.id).await?),
+            "free_app" => answer(hub.free(&given::<Id>(args)?.id).await?),
+            "unlock_app" => {
+                let k: Key = given(args)?;
+                answer(hub.unlock(&k.id, k.key.trim()).await?)
+            }
+            "connect" => {
+                let c: Connect = given(args)?;
+                // one of each known service; any number of others
+                let new = if c.kind == "other" { format!("other-{}", crate::store::new_id()) } else { c.kind.clone() };
+                let service = match c.id {
+                    Some(id) => store.services()?.into_iter().find(|s| s.id == id).ok_or_else(|| Problem::new("service_gone"))?,
+                    None => Service { id: new, kind: c.kind, name: c.name.trim().into(), url: c.url },
+                };
+                let id = service.id.clone();
+                let models = hub.connect(service, &c.key).await?;
+                answer(json!({ "id": id, "models": models }))
+            }
+            "offered" => answer(hub.offered(&given::<Id>(args)?.id).await?),
+            "choose_model" => {
+                let c: Choose = given(args)?;
+                answer(store.choose_model(&c.id, &c.model, c.on)?)
+            }
+            "disconnect" => answer(hub.disconnect(&given::<Id>(args)?.id)?),
+            "favourite" => {
+                let s: Switch = given(args)?;
+                answer(store.set_favourite(&s.id, s.on)?)
+            }
+            "set" => {
+                let s: Setting = given(args)?;
+                if s.key.starts_with(PRIVATE) {
+                    return Err(Problem::new("bad_request"));
+                }
+                answer(store.set_setting(&s.key, &s.value)?)
+            }
+            "copies" => {
+                let days: Vec<String> = backup::copies(&self.copies_dir).iter().filter_map(|p| Some(p.file_stem()?.to_str()?.trim_start_matches("prometheus-").to_string())).collect();
+                answer(days)
+            }
+            _ => Err(Problem::new("bad_request").detail(name)),
+        }
+    }
+
+    /// Writes everything to one zip. Not part of `call`: only the app itself chooses where files go.
+    pub async fn export(&self, to: &Path) -> Result<usize> {
+        let (store, to) = (self.store.clone(), to.to_path_buf());
+        tokio::task::spawn_blocking(move || export::write(&store, &to)).await.map_err(|e| Problem::new("files").detail(e.to_string()))?
+    }
+
+    fn show(&self, id: &str) -> Result<Value> {
+        let chat = self.store.chat(id)?;
+        let mut messages = self.store.messages(id)?;
+        let running = self.answers.catch_up(id, &mut messages);
+        answer(json!({ "chat": chat, "messages": messages, "running": running }))
+    }
+
+    /// Refused before anything is saved, so the person's text and picture stay in the message box.
+    fn check_pictures(&self, model: &Model, files: &[String]) -> Result<()> {
+        for id in files {
+            if !model.vision && self.store.file(id)?.info.kind == "image" {
+                return Err(Problem::new("no_vision").app(&model.name));
+            }
+        }
+        Ok(())
+    }
+
+    fn ask(&self, a: Ask) -> Result<Value> {
+        // two questions pressed at once must not both get through
+        let _one = self.asking.lock().unwrap_or_else(|e| e.into_inner());
+        let text = a.text.trim();
+        if text.is_empty() && a.files.is_empty() {
+            return Err(Problem::new("bad_request"));
+        }
+        let model = self.hub.model(&a.model)?;
+        self.check_pictures(&model, &a.files)?;
+        let new = NewAnswer { model: &model, effort: &a.effort };
+        let (chat, id) = match a.chat_id {
+            Some(chat) => {
+                self.answers.check_free(&chat)?;
+                let id = self.store.ask(&chat, text, &a.files, &new)?;
+                (chat, id)
+            }
+            None => {
+                let file = a.files.first().map(|f| self.store.file(f)).transpose()?;
+                self.store.start_chat(&first_title(text, file.as_ref().map(|f| f.info.name.as_str())), text, &a.files, &new)?
+            }
+        };
+        self.answers.begin(chat.clone(), id, model, a.effort);
+        self.show(&chat)
+    }
+
+    fn again(&self, a: Again) -> Result<Value> {
+        let _one = self.asking.lock().unwrap_or_else(|e| e.into_inner());
+        let old = self.store.message(&a.message_id)?;
+        self.answers.check_free(&old.chat_id)?;
+        let model = self.hub.model(&a.model)?;
+        let new = NewAnswer { model: &model, effort: &a.effort };
+        let id = match a.text.as_deref().map(str::trim) {
+            Some("") if old.files.is_empty() => return Err(Problem::new("bad_request")),
+            Some(text) => {
+                self.check_pictures(&model, &old.files.iter().map(|f| f.id.clone()).collect::<Vec<_>>())?;
+                self.store.edit_question(&a.message_id, text, &new)?
+            }
+            None => self.store.answer_again(&a.message_id, &new)?,
+        };
+        self.answers.begin(old.chat_id.clone(), id, model, a.effort);
+        self.show(&old.chat_id)
+    }
+}

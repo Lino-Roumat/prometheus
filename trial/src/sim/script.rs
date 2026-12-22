@@ -1,0 +1,139 @@
+//! What the pretend models say. A word in the last question chooses:
+//! "Write this:" gives back exactly what follows it.
+//! "slowly" writes for a few seconds, "code" writes a file, "break" loses the connection halfway,
+//! "busy" is refused, "nothing" gives an empty answer, "toolong" stops at the length limit.
+//! Anything else is repeated back.
+
+use super::{Shared, State};
+use axum::body::Body;
+use axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use futures_util::StreamExt;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+const CODE: &str = "The waves share one direction, so they read as a single sheet. Give each layer its own:\n\n```glsl water.glsl\nvec3 wave(vec2 p, float t) {\n  // two layers, two directions\n  float h = sin(p.x * 1.7 + t) * 0.06;\n  h += sin(dot(p, vec2(0.6, 0.8)) * 3.1) * 0.02;\n  return vec3(0.0, h, 0.0);\n}\n```\n\nTwo things to **watch**:\n\n1. Keep the heights small.\n2. Use `t` in seconds.\n\n| Layer | Height |\n| --- | --- |\n| Large | 0.06 |\n| Small | 0.02 |\n";
+
+pub enum Line {
+    Think(String),
+    Text(String),
+    End(&'static str),
+    Lost,
+}
+
+/// Counts an answer as being written until it is finished or the connection closes.
+struct Writing(Shared);
+
+impl Writing {
+    fn new(s: Shared) -> Writing {
+        {
+            let mut w = s.writing.lock().unwrap();
+            w.0 += 1;
+            w.1 = w.1.max(w.0);
+        }
+        Writing(s)
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        self.0.writing.lock().unwrap().0 -= 1;
+    }
+}
+
+fn last_question(b: &Value) -> String {
+    let content = b["messages"].as_array().and_then(|m| m.last()).map(|m| m["content"].clone()).unwrap_or_default();
+    match content {
+        Value::Array(parts) => format!("[{} picture] {}", parts.len() - 1, parts[0]["text"].as_str().unwrap_or("")),
+        v => v.as_str().unwrap_or("").to_string(),
+    }
+}
+
+fn words(text: &str) -> impl Iterator<Item = Line> + '_ {
+    text.split_inclusive(' ').map(|w| Line::Text(w.into()))
+}
+
+fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
+    let q = last_question(b);
+    if q.contains("Name this conversation") {
+        return (vec![Line::Text("\"Softer water waves\"".into()), Line::End("stop")], 1);
+    }
+    let mut out = vec![];
+    if thinks {
+        out.extend("The person wants a clear answer. I will keep it short.".split_inclusive(' ').map(|w| Line::Think(w.into())));
+    }
+    let slow = q.contains("slowly");
+    match () {
+        _ if q.contains("Write this:") => out.extend(words(q.split_once("Write this:").unwrap().1.trim_start())),
+        _ if q.contains("nothing") => {}
+        _ if q.contains("code") => out.extend(words(CODE)),
+        _ if q.contains("break") => {
+            out.extend(words("Half of an answer that "));
+            out.push(Line::Lost);
+            return (out, 5);
+        }
+        _ if slow => (1..=60).for_each(|n| out.push(Line::Text(format!("word{n} ")))),
+        _ => out.extend(words(&format!("You said: {q}"))),
+    }
+    out.push(Line::End(if q.contains("toolong") { "length" } else { "stop" }));
+    (out, if slow { 50 } else { 5 })
+}
+
+/// Writes the answer in the app's own format.
+pub fn reply(state: &Shared, app: &str, b: Value, thinks: bool, format: fn(Line) -> String) -> Response {
+    state.asked.lock().unwrap().push((app.into(), b.clone()));
+    if last_question(&b).contains("busy") {
+        return (StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": { "message": "Too many requests today" } }))).into_response();
+    }
+    let (lines, pause) = answer(&b, thinks);
+    let writing = Writing::new(state.clone());
+    let parts = futures_util::stream::iter(lines).then(move |l| {
+        let _ = &writing;
+        async move {
+            // thinking is slow enough to be seen
+            let pause = if matches!(l, Line::Think(_)) { 40 } else { pause };
+            tokio::time::sleep(Duration::from_millis(pause)).await;
+            match l {
+                Line::Lost => Err(std::io::Error::other("lost")),
+                l => Ok(format(l)),
+            }
+        }
+    });
+    Body::from_stream(parts).into_response()
+}
+
+/// The way most apps write: one `data:` line at a time.
+pub fn openai(l: Line) -> String {
+    let event = |delta: Value, end: Value| format!("data: {}\n\n", json!({ "choices": [{ "delta": delta, "finish_reason": end }] }));
+    match l {
+        Line::Think(t) => event(json!({ "reasoning_content": t }), Value::Null),
+        Line::Text(t) => event(json!({ "content": t }), Value::Null),
+        Line::End(why) => event(json!({}), json!(why)) + "data: [DONE]\n\n",
+        Line::Lost => unreachable!(),
+    }
+}
+
+pub fn thinks(b: &Value) -> bool {
+    let effort = b["reasoning_effort"].as_str().or(b["reasoning"]["effort"].as_str());
+    effort.is_some_and(|e| e != "none") || b["reasoning"]["enabled"] == true
+}
+
+pub fn has_key(h: &HeaderMap, key: &str) -> bool {
+    h.get(AUTHORIZATION).is_some_and(|v| v == &format!("Bearer {key}"))
+}
+
+pub fn refuse_key() -> Response {
+    (StatusCode::UNAUTHORIZED, Json(json!({ "error": { "message": "Wrong key" } }))).into_response()
+}
+
+pub fn no_model() -> Response {
+    (StatusCode::NOT_FOUND, Json(json!({ "error": { "message": "No such model" } }))).into_response()
+}
+
+impl State {
+    pub fn is_ready(&self, app: &str, b: &Value) -> bool {
+        self.is_loaded(app, b["model"].as_str().unwrap_or(""))
+    }
+}
+

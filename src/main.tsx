@@ -1,0 +1,17 @@
+import '@fontsource-variable/host-grotesk'
+import '@fontsource-variable/inter'
+import '@fontsource-variable/jetbrains-mono'
+import { createRoot } from 'react-dom/client'
+import { App } from './App'
+import { shell } from './host'
+import { notify, start } from './store'
+import './ui/tokens.css'
+import './ui/parts.css'
+import './ui/layout.css'
+import './chat/chat.css'
+import './chat/markdown.css'
+import './settings/settings.css'
+
+createRoot(document.getElementById('root')!).render(<App />)
+// the window stays hidden until there is something to see
+start().catch(notify).finally(() => void shell('ready'))

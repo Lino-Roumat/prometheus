@@ -1,0 +1,45 @@
+const PATHS = {
+  plus: <path d="M12 5v14M5 12h14" />,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
+  gear: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></>,
+  down: <path d="M7 10l5 5 5-5" />,
+  left: <path d="M14 7l-5 5 5 5" />,
+  right: <path d="M10 7l5 5-5 5" />,
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 5.5v-1h-11v11h1" /></>,
+  redo: <path d="M5 12a7 7 0 1 0 2.1-5L5 9M5 4.5V9h4.5" />,
+  pen: <path d="M4.5 19.5l1-4L16 5l3 3L8.5 18.5z" />,
+  file: <path d="M6 3.5h8l4.5 4.5v12.5h-12.5zM14 3.5v4.5h4.5" />,
+  panel: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M14 4.5v15" /></>,
+  web: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 9h17" /></>,
+  code: <path d="M9 7l-5 5 5 5M15 7l5 5-5 5" />,
+  save: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 19.5h15" />,
+  minimize: <path d="M6 12h12" />,
+  maximize: <rect x="6.5" y="6.5" width="11" height="11" />,
+  close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
+  more: <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="2.2" />,
+  star: <path d="M12 4l2.5 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z" />,
+  stop: <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />,
+  pin: <path d="M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6" />,
+}
+
+export type IconName = keyof typeof PATHS
+
+export function Icon({ name, size = 18, filled }: { name: IconName; size?: number; filled?: boolean }) {
+  return (
+    <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {PATHS[name]}
+    </svg>
+  )
+}
+
+/** Three bars that fill up with the reasoning effort. */
+export function Bars({ level }: { level: 0 | 1 | 2 | 3 }) {
+  const bars = ['M0 6h2v3h-2z', 'M3 3h2v6h-2z', 'M6 0h2v9h-2z']
+  return (
+    <svg aria-hidden width="18" height="18" viewBox="0 0 9 9" shapeRendering="crispEdges" fill="currentColor">
+      {bars.map((d, n) => <path key={d} d={d} opacity={n < level ? 1 : 0.25} />)}
+    </svg>
+  )
+}

@@ -1,0 +1,64 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useApp } from '../store'
+import { text } from '../text'
+import { IconButton } from '../ui/parts'
+import { Composer } from './Composer'
+import { Answer, Question } from './Messages'
+
+/** Follows the answer as it grows, until the person scrolls away to read. */
+function useFollow(key: string, count: number) {
+  const box = useRef<HTMLDivElement>(null)
+  const inside = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  const [away, setAway] = useState(false)
+  const toEnd = () => {
+    follow.current = true
+    box.current!.scrollTop = box.current!.scrollHeight
+  }
+  useLayoutEffect(toEnd, [key, count])
+  useLayoutEffect(() => {
+    const b = box.current!
+    const grown = new ResizeObserver(() => follow.current && toEnd())
+    grown.observe(inside.current!)
+    grown.observe(b)
+    let before = b.scrollTop
+    const scrolled = () => {
+      const left = b.scrollHeight - b.scrollTop - b.clientHeight
+      // only going up counts as leaving: a growing answer also makes distance
+      if (b.scrollTop < before - 2 && left > 40) follow.current = false
+      else if (left < 40) follow.current = true
+      before = b.scrollTop
+      setAway(left > 300)
+    }
+    b.addEventListener('scroll', scrolled, { passive: true })
+    return () => {
+      grown.disconnect()
+      b.removeEventListener('scroll', scrolled)
+    }
+  }, [])
+  return { box, inside, away, toEnd }
+}
+
+export function ChatPage() {
+  const open = useApp((s) => s.open)!
+  const id = open.chat.id
+  const busy = useApp((s) => s.busy.includes(id))
+  const { box, inside, away, toEnd } = useFollow(id, open.messages.length)
+  return (
+    <>
+      <div className="messages" ref={box} tabIndex={-1}>
+        <div className="column" ref={inside}>
+          {open.messages.map((m, n) =>
+            m.role === 'user'
+              ? <Question key={m.id} m={m} busy={busy} />
+              : <Answer key={m.id} m={m} busy={busy} last={n === open.messages.length - 1} running={open.running?.messageId === m.id ? open.running : null} />,
+          )}
+        </div>
+      </div>
+      <div className="dock">
+        {away && <IconButton className="to-end" icon="down" label={text.chat.latest} onClick={toEnd} />}
+        <Composer key={id} chatId={id} placeholder={text.box.placeholder} />
+      </div>
+    </>
+  )
+}

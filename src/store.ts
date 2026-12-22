@@ -1,0 +1,208 @@
+// What the screen knows. The core owns the truth; this is the part being looked at.
+
+import { useSyncExternalStore } from 'react'
+import { asProblem, call, listen } from './host'
+import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Settings, Source, Start } from './types'
+import { addWords } from './words'
+
+export type View = 'home' | 'chat' | 'settings'
+
+export interface State {
+  ready: boolean
+  view: View
+  chats: Chat[]
+  busy: string[]
+  open: OpenChat | null
+  /** null until the first look is done. */
+  sources: Source[] | null
+  settings: Settings
+  favourites: string[]
+  presets: Preset[]
+  version: string
+  /** Shown at the bottom until closed. */
+  notice: Problem | null
+  /** Chosen for the chat that is about to start. */
+  newModel: string | null
+  newEffort: Effort | null
+}
+
+let state: State = {
+  ready: false, view: 'home', chats: [], busy: [], open: null, sources: null, settings: {}, favourites: [],
+  presets: [], version: '', notice: null, newModel: null, newEffort: null,
+}
+const watchers = new Set<() => void>()
+
+export function set(change: Partial<State>) {
+  state = { ...state, ...change }
+  watchers.forEach((w) => w())
+}
+export const get = () => state
+
+/** Pick only what is needed: the part is drawn again when that value changes. */
+export function useApp<T>(pick: (s: State) => T): T {
+  return useSyncExternalStore((w) => (watchers.add(w), () => watchers.delete(w)), () => pick(state))
+}
+
+export const notify = (e: unknown) => set({ notice: asProblem(e) })
+
+/** Does something, and says so if it fails. */
+export async function attempt<T>(work: Promise<T>): Promise<T | null> {
+  try {
+    return await work
+  } catch (e) {
+    notify(e)
+    return null
+  }
+}
+
+// ---- start and events
+
+export async function start() {
+  await listen(onEvent)
+  const s = await call<Start>('start')
+  set({ ...s, ready: true })
+  await lookForModels()
+}
+
+/** News about an answer can overtake the reply that first shows it, so the latest is kept here. */
+const latest = new Map<string, Progress | 'finished'>()
+
+/** The chat as it was sent, with any news that got here first. */
+function withNews(open: OpenChat): OpenChat {
+  const news = open.running && latest.get(open.running.messageId)
+  if (!news) return open
+  if (news !== 'finished') return { ...open, running: news }
+  void reload(open.chat.id)
+  return open
+}
+
+function onEvent(e: CoreEvent) {
+  if (e.type === 'chat') return putChat(e.chat)
+  if (e.type === 'problem') return set({ notice: e.problem })
+  const open = state.open?.chat.id === e.chatId ? state.open : null
+  if (e.type === 'finished') {
+    latest.set(e.messageId, 'finished')
+    set({ busy: state.busy.filter((id) => id !== e.chatId) })
+    void refreshChats()
+    if (open) void reload(e.chatId)
+    return
+  }
+  const progress: Progress = e.type === 'phase' ? { messageId: e.messageId, phase: e.phase, behind: e.behind } : { messageId: e.messageId, phase: null, behind: null }
+  latest.set(e.messageId, progress)
+  if (!state.busy.includes(e.chatId)) set({ busy: [...state.busy, e.chatId] })
+  if (!open) return
+  if (e.type === 'phase') return set({ open: { ...open, running: progress } })
+  const messages = open.messages.map((m) => (m.id === e.messageId ? addWords(m, e) : m))
+  if (messages.includes(null)) return void reload(e.chatId)
+  set({ open: { ...open, messages: messages as Message[], running: progress } })
+}
+
+// ---- chats
+
+let changes = 0
+export function putChat(chat: Chat) {
+  changes++
+  const chats = [chat, ...state.chats.filter((c) => c.id !== chat.id)].sort((a, b) => b.updatedAt - a.updatedAt)
+  set({ chats, open: state.open?.chat.id === chat.id ? { ...state.open, chat } : state.open })
+}
+
+export async function refreshChats(): Promise<void> {
+  const before = ++changes
+  const chats = await attempt(call<Chat[]>('chats'))
+  // a chat that changed meanwhile, such as one that just got its name, must not be put back
+  if (chats && before === changes) set({ chats })
+  else if (chats) await refreshChats()
+}
+
+let reading = 0
+export function show(open: OpenChat) {
+  reading++
+  const id = open.chat.id
+  const busy = state.busy.filter((b) => b !== id)
+  const running = open.running && latest.get(open.running.messageId) !== 'finished'
+  set({ open, view: 'chat', busy: running ? [...busy, id] : busy })
+  set({ open: withNews(open) })
+}
+
+async function reload(id: string) {
+  const turn = ++reading
+  const before = changes
+  const open = await attempt(call<OpenChat>('chat', { id }))
+  // a newer answer from the core, or another chat, has been shown meanwhile
+  if (!open || turn !== reading || state.open?.chat.id !== id) return
+  // so may have a change to the chat itself, such as its name
+  set({ open: withNews(before === changes ? open : { ...open, chat: state.open.chat }) })
+}
+
+export async function openChat(id: string) {
+  const turn = ++reading
+  const open = await attempt(call<OpenChat>('chat', { id }))
+  if (open && turn === reading) show(open)
+}
+
+export function goTo(view: 'home' | 'settings') {
+  reading++
+  set({ view, open: null, newModel: null, newEffort: null })
+  if (view === 'settings') void lookForModels()
+}
+
+// ---- models
+
+let looking: Promise<void> | null = null
+export function lookForModels(): Promise<void> {
+  looking ??= attempt(call<Source[]>('sources')).then((sources) => {
+    looking = null
+    if (sources) set({ sources })
+    else if (!state.sources) set({ sources: [] })
+  })
+  return looking
+}
+
+export const allModels = (s: State): Model[] => s.sources?.flatMap((x) => x.models) ?? []
+
+/** The model for the open chat, or for the one about to start. */
+export function chosenModel(s: State): Model | null {
+  const all = allModels(s)
+  const find = (key?: string | null) => all.find((m) => m.key === key)
+  if (s.open) return find(s.open.chat.model) ?? null
+  return find(s.newModel) ?? usualModel(s)
+}
+
+/** The model for new chats: the one chosen in Settings, or the one most likely to answer at once. */
+export function usualModel(s: State): Model | null {
+  const all = allModels(s)
+  return all.find((m) => m.key === s.settings.model) ?? all.find((m) => m.loaded) ?? all[0] ?? null
+}
+
+export const chosenEffort = (s: State): Effort => s.open?.chat.effort ?? s.newEffort ?? s.settings.effort ?? 'medium'
+
+/** The closest effort a model offers, the same way the core decides it. */
+export function nearestEffort(m: Model, wanted: Effort): Effort | null {
+  const e = m.efforts
+  if (!e.length) return null
+  if (e.includes(wanted)) return wanted
+  if (wanted === 'off') return e[0]!
+  return e.includes('on') ? 'on' : e.includes('medium') ? 'medium' : e[e.length - 1]!
+}
+
+export async function choose(change: { model?: string; effort?: Effort }) {
+  if (state.open) {
+    const chat = await attempt(call<Chat>('change_chat', { id: state.open.chat.id, ...change }))
+    if (chat) putChat(chat)
+    return
+  }
+  if (change.model) set({ newModel: change.model })
+  if (change.effort) set({ newEffort: change.effort })
+  // the first choice ever becomes the usual one
+  if (change.model && !state.settings.model) await saveSetting({ model: change.model })
+}
+
+export async function saveSetting(change: Settings) {
+  set({ settings: { ...state.settings, ...change } })
+  for (const [key, value] of Object.entries(change)) await attempt(call('set', { key, value }))
+}
+
+export async function favourite(id: string, on: boolean) {
+  set({ favourites: on ? [...state.favourites, id] : state.favourites.filter((f) => f !== id) })
+  await attempt(call('favourite', { id, on }))
+}

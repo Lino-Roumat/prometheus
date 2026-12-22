@@ -1,0 +1,38 @@
+import { memo } from 'react'
+import { Markdown } from '../chat/Markdown'
+import { text } from '../text'
+import type { Message } from '../types'
+import { Icon } from '../ui/Icon'
+import type { Item } from './items'
+import { usePanel } from './state'
+import './panel.css'
+
+const t = text.panel
+export const ICONS = { web: 'web', code: 'code', document: 'file' } as const
+export const titleOf = (item: Item) => item.name ?? (item.kind === 'code' ? t.codeIn(item.language) : t.kinds[item.kind])
+
+/** Stands in the answer for something that opens in the side panel. */
+function Card({ at }: { at: string }) {
+  const { found, place, on, go } = usePanel()
+  const mine = found.places.get(at)
+  if (!mine) return null
+  const { item, version } = mine
+  const v = item.versions[version]!
+  const kind = t.kinds[item.kind]
+  const about = v.live ? t.writing(kind) : v.cut ? t.cut(kind) : item.versions.length > 1 ? t.versionOf(kind, version + 1, item.versions.length) : kind
+  return (
+    <button type="button" className="card" aria-pressed={on && place?.item === item && place.version === version} onClick={() => go(at)}>
+      <Icon name={ICONS[item.kind]} />
+      <span><b>{titleOf(item)}</b><small>{about}</small></span>
+    </button>
+  )
+}
+
+const Words = memo(Markdown)
+
+/** An answer, with a card in place of each piece. */
+export function AnswerBody({ m }: { m: Message }) {
+  const { found } = usePanel()
+  const parts = found.answers.get(m.id) ?? [{ type: 'text' as const, text: m.body }]
+  return <>{parts.map((p, n) => (p.type === 'text' ? <Words key={n} text={p.text} /> : <Card key={n} at={p.ref} />))}</>
+}

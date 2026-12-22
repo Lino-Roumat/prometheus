@@ -1,0 +1,31 @@
+/* What a model writes. */
+.markdown { user-select: text; overflow-wrap: anywhere; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown .table, .markdown .code { margin: 0 0 12px; }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4 { margin: 24px 0 8px; font-family: var(--head); font-weight: 500; line-height: 1.3; }
+.markdown h1 { font-size: 1.5rem; }
+.markdown h2 { font-size: 1.3125rem; }
+.markdown h3, .markdown h4 { font-size: 1.125rem; }
+.markdown strong { font-weight: 600; }
+.markdown ul, .markdown ol { padding-left: 1.5rem; }
+.markdown li { margin: 4px 0; }
+.markdown li > p { margin: 0 0 6px; }
+.markdown li:has(> input) { list-style: none; margin-left: -1.25rem; }
+.markdown blockquote { padding-left: 1rem; border-left: 2px solid var(--line2); color: var(--mu); }
+.markdown hr { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
+.markdown a { color: var(--kw); text-underline-offset: 3px; }
+.markdown :not(pre) > code { padding: 2px 5px; border-radius: 5px; background: var(--act); font: .875em var(--mono); }
+.markdown .table { overflow-x: auto; }
+.markdown table { border-collapse: collapse; font-size: .9375rem; }
+.markdown th, .markdown td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.markdown th { font-weight: 500; border-color: var(--line2); }
+.markdown .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+
+.code { border: 1px solid var(--line); border-radius: 10px; background: var(--code); overflow: hidden; }
+.code figcaption { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; padding: 4px 6px 0 16px; font-size: .8125rem; color: var(--mu); }
+.code pre { margin: 0; padding: 6px 16px 16px; overflow-x: auto; font: .84375rem/1.6 var(--mono); }
+.code pre code { font: inherit; }
+.hljs-keyword, .hljs-type, .hljs-built_in, .hljs-tag, .hljs-name, .hljs-selector-tag, .hljs-section, .hljs-attr { color: var(--kw); }
+.hljs-number, .hljs-literal, .hljs-string, .hljs-regexp, .hljs-symbol, .hljs-addition { color: var(--num); }
+.hljs-comment, .hljs-quote, .hljs-meta, .hljs-deletion { color: var(--mu); }
