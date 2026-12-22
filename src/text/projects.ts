@@ -54,7 +54,7 @@ export const projects = {
   unpin: 'Unpin',
   remove: 'Delete',
   removeAsk: 'Delete this project?',
-  removeAbout: (name: string) => `“${name}” loses its instructions and files for good. Its chats stay in your list.`,
+  removeAbout: (name: string) => `“${name}” loses its instructions, its files and what was remembered about it for good. Its chats stay in your list.`,
   move: 'Move to a project',
   moveTitle: 'Move this chat',
   noProject: 'No project',

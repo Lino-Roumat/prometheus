@@ -27,6 +27,9 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<C
     if let Some(n) = r.max_tokens {
         b["options"]["num_predict"] = json!(n);
     }
+    if let Some(t) = r.temperature {
+        b["options"]["temperature"] = json!(t);
+    }
     let reply = http::client(&r.url, None)?.post(format!("{}/api/chat", r.url)).json(&b).send().await.map_err(http::unreachable)?;
     if !reply.status().is_success() {
         return Err(http::refused(reply).await);

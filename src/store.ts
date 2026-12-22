@@ -5,7 +5,7 @@ import { asProblem, call, listen } from './host'
 import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Project, Settings, Source, Start } from './types'
 import { addWords } from './words'
 
-export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project'
+export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory'
 
 export interface State {
   ready: boolean
@@ -27,11 +27,13 @@ export interface State {
   /** Chosen for the chat that is about to start. */
   newModel: string | null
   newEffort: Effort | null
+  /** The answer after which something was just remembered. */
+  justSaved: string | null
 }
 
 let state: State = {
   ready: false, view: 'home', chats: [], projects: [], projectId: null, busy: [], open: null, sources: null, settings: {}, favourites: [],
-  presets: [], version: '', notice: null, newModel: null, newEffort: null,
+  presets: [], version: '', notice: null, newModel: null, newEffort: null, justSaved: null,
 }
 const watchers = new Set<() => void>()
 
@@ -83,6 +85,11 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
   const open = state.open?.chat.id === e.chatId ? state.open : null
+  if (e.type === 'memory') {
+    set({ justSaved: e.messageId })
+    if (open) void reload(e.chatId)
+    return
+  }
   if (e.type === 'finished') {
     latest.set(e.messageId, 'finished')
     set({ busy: state.busy.filter((id) => id !== e.chatId) })
@@ -135,6 +142,11 @@ async function read(id: string): Promise<OpenChat | null> {
   if (turn !== reading) return null
   // its name or model may have changed while the reply was on its way
   return open && before !== changes ? read(id) : open
+}
+
+/** Reads the open chat again, after a change made outside the usual events. */
+export async function refreshOpen(id: string) {
+  if (state.open?.chat.id === id) await reload(id)
 }
 
 async function reload(id: string) {

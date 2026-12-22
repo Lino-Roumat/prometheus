@@ -47,6 +47,25 @@ export interface Project {
   files: FileInfo[]
 }
 
+export interface Memory {
+  id: string
+  kind: 'you' | 'answers' | 'project'
+  projectId: string | null
+  text: string
+  /** The chat it was learned in, while that chat exists. */
+  chatId: string | null
+  byPerson: boolean
+  learnedAt: number
+}
+
+/** What was remembered after an answer. */
+export interface MemoryStep {
+  act: 'saved' | 'forgot'
+  canUndo: boolean
+  undone: boolean
+  facts: string[]
+}
+
 export interface Message {
   id: string
   chatId: string
@@ -63,6 +82,9 @@ export interface Message {
   totalMs: number | null
   leftOut: number
   filesLeft: FilesLeft | null
+  /** How many remembered facts did not fit. */
+  factsLeft: number
+  memory: MemoryStep | null
   createdAt: number
   files: FileInfo[]
   versions: string[]
@@ -128,6 +150,10 @@ export interface Settings {
   animate?: boolean
   model?: string
   effort?: Effort
+  /** Remember things. On unless turned off. */
+  memory?: boolean
+  /** Cloud models may read it. Off unless turned on. */
+  memoryCloud?: boolean
 }
 
 export interface Start {
@@ -157,4 +183,5 @@ export type CoreEvent =
   | ({ type: 'phase'; chatId: string } & Progress)
   | { type: 'finished'; chatId: string; messageId: string }
   | { type: 'chat'; chat: Chat }
+  | { type: 'memory'; chatId: string; messageId: string }
   | { type: 'problem'; problem: Problem }

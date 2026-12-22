@@ -61,7 +61,9 @@ jobs:
       - uses: swatinem/rust-cache@v2
       - run: npm ci
       - run: npx tauri build --ci --bundles nsis -- --locked
-      - name: Install it, open it, close it, remove it
+      - name: Install it over the published version, open it, close it, remove it
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: ./scripts/try-installer.ps1
       - uses: actions/upload-artifact@v4
         if: always()

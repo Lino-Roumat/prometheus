@@ -18,6 +18,7 @@
 - **Data upgrades only add.** Never change `core/src/store/schema.sql` once released; add a new file to `UPGRADES` in `store/mod.rs`.
 - **Nothing about files, documents and pages is saved apart.** `src/panel/` finds them in the answers each time; the same name again is a new version.
 - **A project only adds to a question.** `core/src/chat/project.rs` puts its instructions and files in front of the conversation each time; nothing of it is copied into the chats. When the files are too long, the parts closest to the question are chosen and the answer says so.
+- **Memory has one door in and one door out.** `core/src/chat/learn.rs` looks for something to remember after an answer, only with a local model and only in the person's own words, never in files or answers. `core/src/chat/lessons.rs` checks each line the model hands back, because small models invent. Try any change to these two on a real small model as well. `core/src/chat/recall.rs` is the only place that tells a model what is remembered, and it keeps it from cloud models unless the person allows that. Each change is a step under its answer that can be undone.
 - **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.
 - **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.
@@ -39,4 +40,4 @@ npm run screens                      # the real screens, with pretend models
 2. Write what is new for the person using the app in `releases/v<version>.md`.
 3. Merge to `main`, then open Actions, Release on GitHub and choose "Run workflow".
 
-This starts `.github/workflows/release.yml`: it runs every check above, tries the installer on Windows, and publishes that same installer with its tag. Nothing is published when a check fails.
+This starts `.github/workflows/release.yml`: it runs every check above, tries the installer on Windows as an update over the version published now, and publishes that same installer with its tag. Nothing is published when a check fails.

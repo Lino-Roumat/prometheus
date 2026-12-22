@@ -16,6 +16,9 @@ fn body(r: &Request) -> Value {
     if let Some(n) = r.max_tokens {
         b["max_tokens"] = json!(n);
     }
+    if let Some(t) = r.temperature {
+        b["temperature"] = json!(t);
+    }
     let Some(effort) = r.effort.as_deref() else { return b };
     let level = if effort == "off" { "none" } else { effort };
     match r.dialect {

@@ -11,6 +11,7 @@ const PATHS = {
   copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 5.5v-1h-11v11h1" /></>,
   redo: <path d="M5 12a7 7 0 1 0 2.1-5L5 9M5 4.5V9h4.5" />,
   pen: <path d="M4.5 19.5l1-4L16 5l3 3L8.5 18.5z" />,
+  bin: <path d="M4.5 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500" />,
   file: <path d="M6 3.5h8l4.5 4.5v12.5h-12.5zM14 3.5v4.5h4.5" />,
   panel: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M14 4.5v15" /></>,
   web: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 9h17" /></>,
