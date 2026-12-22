@@ -74,6 +74,8 @@ fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
             return (out, 5);
         }
         _ if slow => (1..=60).for_each(|n| out.push(Line::Text(format!("word{n} ")))),
+        // Windows cannot pause for less than 15 ms, so a long text word by word would take forever
+        _ if q.len() > 2000 => out.push(Line::Text(format!("You said: {q}"))),
         _ => out.extend(words(&format!("You said: {q}"))),
     }
     out.push(Line::End(if q.contains("toolong") { "length" } else { "stop" }));
