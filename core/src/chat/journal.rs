@@ -10,7 +10,7 @@ const END: &str = "\n]";
 /// The input that says most about a call.
 const TELLING: [&str; 5] = ["path", "command", "query", "url", "text"];
 
-fn first_line(text: &str, letters: usize) -> String {
+pub fn first_line(text: &str, letters: usize) -> String {
     let line = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
     let short: String = line.chars().take(letters).collect();
     if short.len() < line.len() { short + "…" } else { short }

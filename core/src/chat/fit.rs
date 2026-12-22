@@ -82,21 +82,30 @@ impl Pile<'_> {
         self.turns.drain(from..to).collect()
     }
 
-    /// Shortens what tools were asked and what they found, oldest first, until everything fits.
+    /// Shortens rounds until everything fits, oldest first: what the model said and asked in them, and then
+    /// what was found, which it needs more.
     fn shorten(&mut self, from: usize, to: usize) {
-        for n in from..to {
-            if !self.full() {
-                return;
+        for found in [false, true] {
+            for n in from..to {
+                if !self.full() {
+                    return;
+                }
+                let t = &mut self.turns[n];
+                if t.of.is_some() != found {
+                    continue;
+                }
+                if found {
+                    t.text = cut(&t.text, SHORT);
+                } else if t.sealed.is_empty() {
+                    // sealed thinking belongs to its calls as they were written
+                    t.thinking.clear();
+                    t.calls.iter_mut().for_each(|c| c.inputs = journal::short_inputs(c, SHORT));
+                    if !t.calls.is_empty() {
+                        t.text = journal::first_line(&t.text, SHORT);
+                    }
+                }
+                self.weigh(n);
             }
-            let t = &mut self.turns[n];
-            if t.of.is_some() {
-                t.text = cut(&t.text, SHORT);
-            } else if t.sealed.is_empty() {
-                // sealed thinking belongs to its calls as they were written
-                t.thinking.clear();
-                t.calls.iter_mut().for_each(|c| c.inputs = journal::short_inputs(c, SHORT));
-            }
-            self.weigh(n);
         }
     }
 
@@ -229,6 +238,16 @@ mod tests {
     fn call(letters: usize) -> [Turn; 2] {
         let c = ToolCall { id: "1".into(), name: "read".into(), inputs: "{}".into() };
         [Turn { calls: vec![c.clone()], ..turn("assistant", 10) }, Turn { of: Some(c), ..turn("tool", letters) }]
+    }
+
+    #[test]
+    fn what_the_model_said_goes_before_what_it_found() {
+        let [mut said, found] = call(1500);
+        said.text = format!("I look.\n{}", "Hmm, wait. ".repeat(400));
+        let mut all = vec![turn("system", 100), turn("user", 100), said, found];
+        all.extend(call(700));
+        fit(&mut all, Some(2000)).unwrap();
+        assert_eq!((all[2].text.as_str(), all[3].text.len()), ("I look.", 1500));
     }
 
     #[test]
