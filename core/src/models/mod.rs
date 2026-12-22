@@ -60,6 +60,18 @@ pub struct Look {
     pub at_once: usize,
 }
 
+impl Look {
+    /// The app answered with a problem. If the answer cannot come from this app, another program uses its
+    /// address, and then only an installed app is worth showing.
+    fn trouble(p: Problem, installed: bool) -> Look {
+        let stranger = p.code == "not_a_model_server" || p.code == "model_missing";
+        if stranger && !installed {
+            return Look::default();
+        }
+        Look { running: true, installed: true, problem: Some(p), ..Look::default() }
+    }
+}
+
 /// Where to send a question, once the model is ready.
 #[derive(Debug, Clone)]
 pub struct Route {

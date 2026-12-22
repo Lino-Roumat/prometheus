@@ -17,6 +17,7 @@
 - **A chat is a tree.** Editing a question or trying again adds a branch, so nothing is overwritten. `chats.head` is the last message of the version on screen.
 - **Data upgrades only add.** Never change `core/src/store/schema.sql` once released; add a new file to `UPGRADES` in `store/mod.rs`.
 - **Nothing about files, documents and pages is saved apart.** `src/panel/` finds them in the answers each time; the same name again is a new version.
+- **A project only adds to a question.** `core/src/chat/project.rs` puts its instructions and files in front of the conversation each time; nothing of it is copied into the chats. When the files are too long, the parts closest to the question are chosen and the answer says so.
 - **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.
 - **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.

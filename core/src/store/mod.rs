@@ -4,13 +4,15 @@
 mod chats;
 mod files;
 mod messages;
+mod projects;
 mod search;
 mod services;
 mod settings;
 
 pub use chats::{Chat, ChatChange};
 pub use files::{FileInfo, NewFile};
-pub use messages::{Finish, Message, NewAnswer, State};
+pub use messages::{FilesLeft, Finish, Message, NewAnswer, State};
+pub use projects::{Project, ProjectChange};
 pub use services::Service;
 
 use crate::problem::{Problem, Result};
@@ -20,7 +22,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Each entry upgrades the data by one version. Only ever add to the end.
-const UPGRADES: &[&str] = &[include_str!("schema.sql")];
+const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql")];
 
 /// Settings the app keeps for itself, such as the models last seen in a closed app.
 pub const PRIVATE: &str = "seen:";
@@ -72,7 +74,7 @@ impl Store {
             tx.execute("UPDATE messages SET state = 'interrupted' WHERE id = ?1", [&id])?;
             search::index_message(&tx, &id)?;
         }
-        files::drop_unused(&tx)?;
+        files::drop_all_unused(&tx)?;
         tx.commit()?;
         Ok(())
     }
@@ -100,4 +102,25 @@ fn upgrade(db: &mut Connection) -> Result<()> {
         tx.commit()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_from_the_first_version_is_upgraded_and_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.db");
+        let old = Connection::open(&file).unwrap();
+        old.execute_batch(UPGRADES[0]).unwrap();
+        old.execute_batch("PRAGMA user_version = 1; INSERT INTO chats (id, title, effort, created_at, updated_at) VALUES ('c', 'Old chat', 'off', 1, 1);").unwrap();
+        drop(old);
+        let store = Store::open(&file).unwrap();
+        let chat = store.chat("c").unwrap();
+        assert_eq!((chat.title.as_str(), chat.project_id), ("Old chat", None));
+        assert!(store.projects().unwrap().is_empty());
+        drop(store);
+        assert!(Store::open(&file).is_ok());
+    }
 }

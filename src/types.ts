@@ -18,6 +18,13 @@ export interface Chat {
   effort: Effort
   createdAt: number
   updatedAt: number
+  projectId: string | null
+}
+
+/** What the model could not read of the project's files. */
+export interface FilesLeft {
+  partial: number
+  pictures: number
 }
 
 export interface FileInfo {
@@ -25,6 +32,19 @@ export interface FileInfo {
   name: string
   kind: 'image' | 'text'
   size: number
+}
+
+export interface Project {
+  id: string
+  name: string
+  about: string
+  instructions: string
+  icon: string
+  colour: string
+  pinned: boolean
+  createdAt: number
+  updatedAt: number
+  files: FileInfo[]
 }
 
 export interface Message {
@@ -42,6 +62,7 @@ export interface Message {
   thinkingMs: number | null
   totalMs: number | null
   leftOut: number
+  filesLeft: FilesLeft | null
   createdAt: number
   files: FileInfo[]
   versions: string[]
@@ -111,6 +132,7 @@ export interface Settings {
 
 export interface Start {
   chats: Chat[]
+  projects: Project[]
   busy: string[]
   settings: Settings
   favourites: string[]

@@ -10,7 +10,7 @@ if (-not (Test-Path $app)) { throw "Not installed at $app" }
 $ready = Join-Path $env:RUNNER_TEMP 'ready.txt'
 $env:PROMETHEUS_READY_FILE = $ready
 # lets the seal test below look inside the window
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+$env:PROMETHEUS_CHECK_PORT = '9222'
 $run = Start-Process $app -PassThru
 $until = (Get-Date).AddSeconds(90)
 while (-not (Test-Path $ready)) {
@@ -27,7 +27,8 @@ $image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
 $image.Save((Join-Path $PWD 'installed.png'))
 
 node screens/installed-seal.ts
-if ($LASTEXITCODE -ne 0) { throw 'A web page got out of the sealed preview' }
+if ($LASTEXITCODE -eq 1) { throw 'A web page got out of the sealed preview' }
+if ($LASTEXITCODE -ne 0) { throw 'The sealed preview could not be checked' }
 
 if (-not (Test-Path "$env:APPDATA\app.prometheus.desktop\prometheus.db")) { throw 'No data was saved' }
 if (-not (Get-ChildItem "$env:APPDATA\app.prometheus.desktop\copies\*.db")) { throw 'No daily copy was made' }

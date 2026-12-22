@@ -14,6 +14,7 @@ pub struct Chat {
     pub effort: String,
     pub created_at: i64,
     pub updated_at: i64,
+    pub project_id: Option<String>,
 }
 
 /// Only what is given is changed.
@@ -23,9 +24,12 @@ pub struct ChatChange {
     pub pinned: Option<bool>,
     pub model: Option<String>,
     pub effort: Option<String>,
+    /// Empty takes the chat out of its project.
+    #[serde(rename = "projectId")]
+    pub project_id: Option<String>,
 }
 
-const COLUMNS: &str = "id, title, named, pinned, model, effort, created_at, updated_at";
+const COLUMNS: &str = "id, title, named, pinned, model, effort, created_at, updated_at, project_id";
 
 fn read(r: &Row) -> rusqlite::Result<Chat> {
     Ok(Chat {
@@ -37,6 +41,7 @@ fn read(r: &Row) -> rusqlite::Result<Chat> {
         effort: r.get(5)?,
         created_at: r.get(6)?,
         updated_at: r.get(7)?,
+        project_id: r.get(8)?,
     })
 }
 
@@ -60,8 +65,9 @@ impl Store {
             search::index_title(&tx, id, title)?;
         }
         tx.execute(
-            "UPDATE chats SET pinned = coalesce(?2, pinned), model = coalesce(?3, model), effort = coalesce(?4, effort) WHERE id = ?1",
-            params![id, change.pinned, change.model, change.effort],
+            "UPDATE chats SET pinned = coalesce(?2, pinned), model = coalesce(?3, model), effort = coalesce(?4, effort),
+             project_id = nullif(coalesce(?5, project_id), '') WHERE id = ?1",
+            params![id, change.pinned, change.model, change.effort, change.project_id],
         )?;
         let chat = tx.query_row(&format!("SELECT {COLUMNS} FROM chats WHERE id = ?1"), [id], read)?;
         tx.commit()?;
@@ -83,18 +89,19 @@ impl Store {
     pub fn delete_chat(&self, id: &str) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
+        let had = files::of_chat(&tx, id)?;
         tx.execute("DELETE FROM words WHERE chat_id = ?1", [id])?;
         tx.execute("DELETE FROM chats WHERE id = ?1", [id])?;
-        files::drop_unused(&tx)?;
+        files::drop_unused(&tx, &had)?;
         tx.commit()?;
         Ok(())
     }
 
-    pub(super) fn insert_chat(tx: &rusqlite::Transaction, id: &str, title: &str, model: &str, effort: &str) -> Result<()> {
+    pub(super) fn insert_chat(tx: &rusqlite::Transaction, id: &str, title: &str, project: Option<&str>, model: &str, effort: &str) -> Result<()> {
         let t = now();
         tx.execute(
-            "INSERT INTO chats (id, title, model, effort, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-            params![id, title, model, effort, t],
+            "INSERT INTO chats (id, title, model, effort, created_at, updated_at, project_id) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)",
+            params![id, title, model, effort, t, project],
         )?;
         search::index_title(tx, id, title)
     }

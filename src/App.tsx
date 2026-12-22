@@ -4,10 +4,14 @@ import { Home } from './Home'
 import { shell } from './host'
 import { SettingsPage } from './settings/SettingsPage'
 import { Panel, PanelButton } from './panel/Panel'
+import { ProjectPage } from './projects/ProjectPage'
+import { ProjectsPage } from './projects/ProjectsPage'
+import { projectOf } from './projects/state'
 import { Search } from './sidebar/Search'
 import { Sidebar } from './sidebar/Sidebar'
-import { goTo, lookForModels, set, useApp } from './store'
+import { goTo, lookForModels, openProject, set, useApp } from './store'
 import { explain, text } from './text'
+import { Icon } from './ui/Icon'
 import { IconButton } from './ui/parts'
 
 function useLook() {
@@ -26,12 +30,26 @@ function useLook() {
   }, [theme, size, animate])
 }
 
+function Title() {
+  const title = useApp((s) => (s.view === 'chat' ? s.open?.chat.title : '')) ?? ''
+  const project = useApp((s) => projectOf(s, s.view === 'chat' ? s.open?.chat.projectId : s.projectId))
+  if (!project) return <div className="topbar-title" data-tauri-drag-region>{title}</div>
+  return (
+    <div className="topbar-title crumb" data-tauri-drag-region>
+      {title
+        ? <button type="button" onClick={() => openProject(project.id)}>{project.name}</button>
+        : <button type="button" onClick={() => goTo('projects')}>{text.projects.title}</button>}
+      <Icon name="right" size={16} />
+      <span data-tauri-drag-region>{title || project.name}</span>
+    </div>
+  )
+}
+
 function TopBar() {
   const inChat = useApp((s) => s.view === 'chat')
-  const title = useApp((s) => (s.view === 'chat' ? s.open?.chat.title : '')) ?? ''
   return (
     <header className="topbar">
-      <div className="topbar-title" data-tauri-drag-region>{title}</div>
+      <Title />
       {inChat && <PanelButton />}
       <div className="window-buttons">
         <IconButton icon="minimize" size={16} label={text.minimize} onClick={() => void shell('minimize')} />
@@ -93,6 +111,8 @@ export function App() {
         <TopBar />
         {view === 'home' && <Home />}
         {view === 'chat' && <div className="beside"><div className="talk"><ChatPage /></div><Panel /></div>}
+        {view === 'projects' && <ProjectsPage />}
+        {view === 'project' && <ProjectPage />}
         {view === 'settings' && <SettingsPage />}
       </main>
       {searching && <Search onClose={() => setSearching(false)} />}

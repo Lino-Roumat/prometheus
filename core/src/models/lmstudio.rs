@@ -58,7 +58,7 @@ impl App for LmStudio {
                 Look { running: true, installed: true, problem: None, models: models.iter().filter_map(|m| self.describe(m)).collect(), at_once: at_once.max(1) as usize }
             }
             Err(p) if p.code == "unreachable" => Look { installed: self.program().is_some(), ..Look::default() },
-            Err(p) => Look { running: true, installed: true, problem: Some(p), ..Look::default() },
+            Err(p) => Look::trouble(p, self.program().is_some()),
         }
     }
 

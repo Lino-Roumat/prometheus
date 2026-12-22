@@ -26,12 +26,14 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .chat-row:hover, .chat-row:focus-within, .chat-row[data-current='true'] { background: var(--act); }
 .chat-link { flex: 1; min-width: 0; min-height: 2.25rem; padding: 0 16px; display: flex; align-items: center; gap: 8px; }
 .chat-link span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* room for the icon, as in the design */
+.pinned-project { min-height: 2.5rem; gap: 12px; }
 .chat-row[data-current='true'] .chat-link { font-weight: 500; }
 .chat-row .popover { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); opacity: 0; }
 .chat-row .popover .icon-button { width: 1.875rem; height: 1.875rem; background: var(--act); }
 .chat-row:hover .popover, .chat-row .popover:focus-within, .chat-row .popover:has([aria-expanded='true']) { opacity: 1; }
 .chat-row:hover .chat-link, .chat-row:focus-within .chat-link { padding-right: 40px; }
-.menu.chat-menu { width: 10rem; right: 0; top: calc(100% + 2px); bottom: auto; }
+.menu.chat-menu { width: 12rem; right: 0; top: calc(100% + 2px); bottom: auto; }
 .busy { width: 7px; height: 7px; flex: none; background: var(--local); animation: blink 1.2s step-end infinite; }
 @keyframes blink { 50% { opacity: .25 } }
 .rename { width: calc(100% - 16px); height: 2.25rem; margin: 0 8px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 6px; background: var(--card); }

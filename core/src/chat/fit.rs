@@ -4,17 +4,22 @@ use crate::problem::{Problem, Result};
 use crate::wire::Turn;
 
 /// Pictures cost roughly this much, whatever their size.
-const PICTURE: u64 = 1200;
+pub const PICTURE: u64 = 1200;
 
 /// A careful guess: about 3.5 letters per token in Latin script, one token per letter elsewhere.
-fn tokens(text: &str) -> u64 {
+pub fn tokens(text: &str) -> u64 {
     let plain = text.chars().filter(|c| (*c as u32) < 0x250).count() as u64;
     let other = text.chars().count() as u64 - plain;
     plain * 2 / 7 + other + 4
 }
 
-fn cost(t: &Turn) -> u64 {
+pub fn cost(t: &Turn) -> u64 {
     tokens(&t.text) + PICTURE * t.pictures.len() as u64
+}
+
+/// What a conversation may take, keeping room for the answer.
+pub fn room(memory: u64) -> u64 {
+    memory - (memory / 4).min(8192)
 }
 
 /// Drops the oldest messages until the rest fits, keeping room for the answer.
@@ -22,7 +27,7 @@ fn cost(t: &Turn) -> u64 {
 /// Returns how many were dropped.
 pub fn fit(turns: &mut Vec<Turn>, memory: Option<u64>) -> Result<i64> {
     let Some(memory) = memory else { return Ok(0) };
-    let room = memory - (memory / 4).min(8192);
+    let room = room(memory);
     let costs: Vec<u64> = turns.iter().map(cost).collect();
     let mut total: u64 = costs.iter().sum();
     let last = turns.len() - 1;

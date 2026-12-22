@@ -1,6 +1,7 @@
 // Every word on the screen. Another language is another file with the same names.
 
 import { panel } from './panel'
+import { projects } from './projects'
 
 const seconds = (ms: number) => {
   const s = Math.max(1, Math.round(ms / 1000))
@@ -12,6 +13,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 export const en = {
   panel,
+  projects,
   app: 'Prometheus',
   close: 'Close',
   cancel: 'Cancel',
@@ -161,7 +163,7 @@ export const en = {
     copiesAbout: (day: string | null) => (day ? `Last one ${day}. The last seven are kept.` : 'The first one is being made.'),
     openFolder: 'Open folder',
     export: 'Take everything with you',
-    exportAbout: 'Saves all your chats and files in one file.',
+    exportAbout: 'Saves all your chats, projects and files in one file.',
     exportDo: 'Export',
     exported: (n: number) => `Saved ${count(n, 'chat')}.`,
     about: 'About',

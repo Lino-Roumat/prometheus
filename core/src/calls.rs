@@ -3,7 +3,7 @@
 use crate::chat::first_title;
 use crate::models::{Model, PRESETS};
 use crate::problem::{Problem, Result};
-use crate::store::{ChatChange, NewAnswer, NewFile, Service, PRIVATE};
+use crate::store::{ChatChange, NewAnswer, NewFile, ProjectChange, Service, PRIVATE};
 use crate::{backup, export, App};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,8 @@ use std::path::Path;
 struct Ask {
     /// None starts a new chat.
     chat_id: Option<String>,
+    /// Where the new chat goes.
+    project_id: Option<String>,
     text: String,
     #[serde(default)]
     files: Vec<String>,
@@ -47,6 +49,20 @@ struct Change {
     id: String,
     #[serde(flatten)]
     change: ChatChange,
+}
+
+#[derive(Deserialize)]
+struct ChangeProject {
+    /// None makes a new project.
+    id: Option<String>,
+    #[serde(flatten)]
+    change: ProjectChange,
+}
+
+#[derive(Deserialize)]
+struct ProjectFile {
+    id: String,
+    file: String,
 }
 
 #[derive(Deserialize)]
@@ -97,7 +113,7 @@ impl App {
         let (store, hub) = (&self.store, &self.hub);
         match name {
             "start" => answer(json!({
-                "chats": store.chats()?, "busy": self.answers.busy_chats(), "settings": store.settings()?,
+                "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "settings": store.settings()?,
                 "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"),
             })),
             "chats" => answer(store.chats()?),
@@ -111,6 +127,23 @@ impl App {
                 let id = given::<Id>(args)?.id;
                 self.answers.stop_and_wait(&id).await;
                 answer(store.delete_chat(&id)?)
+            }
+            "projects" => answer(store.projects()?),
+            "save_project" => {
+                let c: ChangeProject = given(args)?;
+                answer(match &c.id {
+                    Some(id) => store.change_project(id, &c.change)?,
+                    None => store.new_project(&c.change)?,
+                })
+            }
+            "delete_project" => answer(store.delete_project(&given::<Id>(args)?.id)?),
+            "add_project_file" => {
+                let f: ProjectFile = given(args)?;
+                answer(store.add_project_file(&f.id, &f.file)?)
+            }
+            "remove_project_file" => {
+                let f: ProjectFile = given(args)?;
+                answer(store.remove_project_file(&f.id, &f.file)?)
             }
             "ask" => self.ask(given(args)?),
             "again" => self.again(given(args)?),
@@ -210,7 +243,8 @@ impl App {
             }
             None => {
                 let file = a.files.first().map(|f| self.store.file(f)).transpose()?;
-                self.store.start_chat(&first_title(text, file.as_ref().map(|f| f.info.name.as_str())), text, &a.files, &new)?
+                let title = first_title(text, file.as_ref().map(|f| f.info.name.as_str()));
+                self.store.start_chat(&title, a.project_id.as_deref(), text, &a.files, &new)?
             }
         };
         self.answers.begin(chat.clone(), id, model, a.effort);

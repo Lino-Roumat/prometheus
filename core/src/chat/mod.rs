@@ -3,6 +3,7 @@
 
 mod fit;
 mod gate;
+mod project;
 mod prompt;
 mod title;
 
@@ -223,9 +224,9 @@ impl Job {
         self.phase(if self.model.place == Place::Local && !self.model.loaded { Phase::Loading } else { Phase::Reading });
         let (route, key) = hub.prepare(&self.model, || self.phase(Phase::Opening)).await?;
         let store = &self.all.store;
-        let mut turns = prompt::turns(store, &store.message(&self.answer)?, &self.model)?;
+        let (mut turns, files_left) = prompt::turns(store, &store.message(&self.answer)?, &self.model, route.memory)?;
         let left_out = fit::fit(&mut turns, route.memory)?;
-        store.set_running(&self.answer, left_out)?;
+        store.set_running(&self.answer, left_out, files_left)?;
         self.phase(Phase::Reading);
         let request = Request {
             dialect: route.dialect,

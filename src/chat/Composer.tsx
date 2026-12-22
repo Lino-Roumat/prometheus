@@ -18,8 +18,8 @@ interface Draft {
 const drafts = new Map<string, Draft>()
 const EMPTY: Draft = { words: '', files: [] }
 
-export function Composer({ chatId, placeholder }: { chatId?: string; placeholder: string }) {
-  const id = chatId ?? 'new'
+export function Composer({ chatId, projectId, placeholder }: { chatId?: string; projectId?: string; placeholder: string }) {
+  const id = chatId ?? projectId ?? 'new'
   const [draft, setDraft] = useState(drafts.get(id) ?? EMPTY)
   const [reading, setReading] = useState(0)
   const [sending, setSending] = useState(false)
@@ -56,7 +56,7 @@ export function Composer({ chatId, placeholder }: { chatId?: string; placeholder
     setSending(true)
     try {
       const open = await call<OpenChat>('ask', {
-        chatId: chatId ?? null, text: draft.words, files: draft.files.map((f) => f.id), model: model.key, effort: chosenEffort(get()),
+        chatId: chatId ?? null, projectId: projectId ?? null, text: draft.words, files: draft.files.map((f) => f.id), model: model.key, effort: chosenEffort(get()),
       })
       drafts.delete(id)
       setDraft(EMPTY)

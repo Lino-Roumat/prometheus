@@ -1,8 +1,9 @@
 //! Turning a saved chat into what the model reads.
 
+use super::project::{self, file_block};
 use crate::models::Model;
 use crate::problem::{Problem, Result};
-use crate::store::{Message, Store};
+use crate::store::{FilesLeft, Message, Store};
 use crate::wire::{Picture, Turn};
 use base64::{engine::general_purpose::STANDARD, Engine};
 
@@ -18,7 +19,7 @@ fn turn(store: &Store, m: &Message, model: &Model, is_question: bool) -> Result<
     for f in &m.files {
         let file = store.file(&f.id)?;
         match (file.text, file.data) {
-            (Some(t), _) => text.push_str(&format!("<file name=\"{}\">\n{}\n</file>\n\n", f.name.replace('"', "'"), t.trim_end())),
+            (Some(t), _) => text.push_str(&file_block(&f.name, &t)),
             (_, Some(data)) if model.vision => pictures.push(Picture { mime: file.mime, base64: STANDARD.encode(data) }),
             _ if is_question => return Err(Problem::new("no_vision")),
             // the chat moved to a model that cannot see, so it is told a picture was here
@@ -29,8 +30,8 @@ fn turn(store: &Store, m: &Message, model: &Model, is_question: bool) -> Result<
     Ok(Turn { role: if m.role == "user" { "user" } else { "assistant" }, text, pictures })
 }
 
-/// Everything up to the question this answer belongs to.
-pub fn turns(store: &Store, answer: &Message, model: &Model) -> Result<Vec<Turn>> {
+/// Everything up to the question this answer belongs to, and what could not be read of the project's files.
+pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>) -> Result<(Vec<Turn>, FilesLeft)> {
     let mut out = vec![Turn { role: "system", text: instructions(), pictures: vec![] }];
     let history = store.messages_before(&answer.id)?;
     let question = history.len().saturating_sub(1);
@@ -50,5 +51,11 @@ pub fn turns(store: &Store, answer: &Message, model: &Model) -> Result<Vec<Turn>
             None => out.push(t),
         }
     }
-    Ok(out)
+    let mut left = FilesLeft::default();
+    if let Some(id) = store.chat(&answer.chat_id)?.project_id {
+        // a short "and the other one?" only makes sense with the question before it
+        let asked: Vec<&str> = history.iter().rev().filter(|m| m.role == "user").take(2).map(|m| m.body.as_str()).collect();
+        left = project::add(&mut out, store, &store.project(&id)?, model, memory, &asked.join(" "))?;
+    }
+    Ok((out, left))
 }

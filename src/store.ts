@@ -2,15 +2,18 @@
 
 import { useSyncExternalStore } from 'react'
 import { asProblem, call, listen } from './host'
-import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Settings, Source, Start } from './types'
+import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Project, Settings, Source, Start } from './types'
 import { addWords } from './words'
 
-export type View = 'home' | 'chat' | 'settings'
+export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project'
 
 export interface State {
   ready: boolean
   view: View
   chats: Chat[]
+  projects: Project[]
+  /** The project whose page is open. */
+  projectId: string | null
   busy: string[]
   open: OpenChat | null
   /** null until the first look is done. */
@@ -27,7 +30,7 @@ export interface State {
 }
 
 let state: State = {
-  ready: false, view: 'home', chats: [], busy: [], open: null, sources: null, settings: {}, favourites: [],
+  ready: false, view: 'home', chats: [], projects: [], projectId: null, busy: [], open: null, sources: null, settings: {}, favourites: [],
   presets: [], version: '', notice: null, newModel: null, newEffort: null,
 }
 const watchers = new Set<() => void>()
@@ -120,7 +123,7 @@ export function show(open: OpenChat) {
   const id = open.chat.id
   const busy = state.busy.filter((b) => b !== id)
   const running = open.running && latest.get(open.running.messageId) !== 'finished'
-  set({ open, view: 'chat', busy: running ? [...busy, id] : busy })
+  set({ open, view: 'chat', projectId: null, busy: running ? [...busy, id] : busy })
   set({ open: withNews(open) })
 }
 
@@ -144,10 +147,15 @@ export async function openChat(id: string) {
   if (open) show(open)
 }
 
-export function goTo(view: 'home' | 'settings') {
+export function goTo(view: Exclude<View, 'chat' | 'project'>) {
   reading++
-  set({ view, open: null, newModel: null, newEffort: null })
+  set({ view, open: null, projectId: null, newModel: null, newEffort: null })
   if (view === 'settings') void lookForModels()
+}
+
+export function openProject(id: string) {
+  goTo('projects')
+  set({ view: 'project', projectId: id })
 }
 
 // ---- models
@@ -169,7 +177,9 @@ export function chosenModel(s: State): Model | null {
   const all = allModels(s)
   const find = (key?: string | null) => all.find((m) => m.key === key)
   if (s.open) return find(s.open.chat.model) ?? null
-  return find(s.newModel) ?? usualModel(s)
+  // a project goes on with the model last used in it, so its files don't go anywhere new by surprise
+  const last = s.projectId ? s.chats.find((c) => c.projectId === s.projectId && find(c.model)) : null
+  return find(s.newModel) ?? find(last?.model) ?? usualModel(s)
 }
 
 /** The model for new chats: the one chosen in Settings, or the one most likely to answer at once. */

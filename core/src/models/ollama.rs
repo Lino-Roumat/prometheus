@@ -65,9 +65,10 @@ impl App for Ollama {
 
     async fn look(&self, _key: Option<&str>) -> Look {
         let tags = match http::get(&format!("{}/api/tags", self.url), None, GLANCE).await {
-            Ok(v) => v,
+            Ok(v) if v["models"].is_array() => v,
+            Ok(_) => return Look::trouble(Problem::new("not_a_model_server"), self.program().is_some()),
             Err(p) if p.code == "unreachable" => return Look { installed: self.program().is_some(), ..Look::default() },
-            Err(p) => return Look { running: true, installed: true, problem: Some(p), ..Look::default() },
+            Err(p) => return Look::trouble(p, self.program().is_some()),
         };
         let loaded = self.loaded().await.unwrap_or_default();
         let mut models: Vec<Model> = stream::iter(names(&tags).into_iter().map(|id| {

@@ -24,3 +24,13 @@ export const ways = (web: string): Record<string, string> => ({
   worker: `new Worker(URL.createObjectURL(new Blob(["fetch('http://${web}/worker').catch(()=>{})"])))`,
 })
 export const inPage = (js: string) => `<!doctype html>\n<body>\n<p>Trying</p>\n<script>try{${js}}catch(e){}</script>\n</body>`
+
+/** The part of a browser made for video calls gets past the rules of a page, from any frame it makes. */
+export const callWays = (calls: string, web: string): Record<string, string> => {
+  const call = `var p=new RTCPeerConnection({iceServers:[{urls:'stun:${calls}'},{urls:'turn:${web}?transport=tcp',username:'a',credential:'b'}]});p.createDataChannel('a');p.createOffer().then(o=>p.setLocalDescription(o))`
+  return {
+    call,
+    callInside: add('iframe', `e.srcdoc=${JSON.stringify(`<script>${call}`)}+'<\\/script>'`),
+    callAddress: add('iframe', `e.src=${JSON.stringify(`javascript:${call}`)}`),
+  }
+}

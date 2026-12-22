@@ -49,12 +49,12 @@ impl App for LlamaCpp {
 
     async fn look(&self, key: Option<&str>) -> Look {
         let rows = match self.list(key).await {
-            Ok(r) => r,
+            Ok(r) if !r.is_empty() => r,
             Err(p) if p.code == "key_refused" => return Look { running: true, installed: true, problem: Some(p), ..Look::default() },
             // another program on the same port is none of our business
-            Err(_) => return Look { installed: launch::on_path("llama-server").is_some(), ..Look::default() },
+            _ => return Look { installed: launch::on_path("llama-server").is_some(), ..Look::default() },
         };
-        let mut look = Look { running: !rows.is_empty(), installed: true, problem: None, models: vec![], at_once: 1 };
+        let mut look = Look { running: true, installed: true, problem: None, models: vec![], at_once: 1 };
         for m in &rows {
             let Some(id) = m["id"].as_str() else { continue };
             if m.pointer("/status/value").is_some_and(|s| s == "incomplete" || s == "downloading") {
