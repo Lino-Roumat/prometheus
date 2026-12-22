@@ -11,6 +11,7 @@ use axum::Router;
 use prometheus_core::models::Addresses;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
+use tokio::net::TcpSocket;
 
 pub const KEY: &str = "sk-good";
 
@@ -50,6 +51,8 @@ pub struct World {
     pub addresses: Addresses,
     /// Plays OpenRouter, OpenAI and Grok.
     pub online: String,
+    /// Holds the addresses of the closed apps.
+    _closed: Vec<TcpSocket>,
 }
 
 async fn serve(routes: Router) -> String {
@@ -59,10 +62,11 @@ async fn serve(routes: Router) -> String {
     url
 }
 
-/// An address where nothing answers.
-async fn nobody() -> String {
-    let on = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    format!("http://{}", on.local_addr().unwrap())
+/// An address where nothing answers. The socket is kept, so no other server is given the same address.
+fn nobody() -> (String, TcpSocket) {
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    (format!("http://{}", socket.local_addr().unwrap()), socket)
 }
 
 impl World {
@@ -70,9 +74,14 @@ impl World {
     pub async fn new(open: &[&str]) -> World {
         let state = Shared::default();
         let s = || state.clone();
-        let or_nobody = |app: &'static str, routes: Router| {
-            let on = open.contains(&app);
-            async move { if on { serve(routes).await } else { nobody().await } }
+        let closed = Mutex::new(vec![]);
+        let or_nobody = async |app: &str, routes: Router| {
+            if open.contains(&app) {
+                return serve(routes).await;
+            }
+            let (url, socket) = nobody();
+            closed.lock().unwrap().push(socket);
+            url
         };
         let addresses = Addresses {
             strata: vec![or_nobody("strata", strata::routes(s())).await],
@@ -81,6 +90,6 @@ impl World {
             llamacpp: or_nobody("llamacpp", llamacpp::routes(s())).await,
         };
         let online = serve(online::routes(s())).await;
-        World { state, addresses, online }
+        World { state, addresses, online, _closed: closed.into_inner().unwrap() }
     }
 }
