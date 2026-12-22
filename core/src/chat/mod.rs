@@ -249,6 +249,7 @@ impl Job {
             effort: self.model.effort(&self.effort),
             memory: route.ask_memory,
             max_tokens: None,
+            temperature: None,
         };
         let mut on = |p| held(draft).add(p);
         let answer = wire::stream(&request, &mut on);

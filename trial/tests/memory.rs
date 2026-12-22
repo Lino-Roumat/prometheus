@@ -74,7 +74,7 @@ async fn an_ordinary_question_saves_nothing_and_says_nothing() {
 async fn a_fact_can_be_changed_and_forgotten_and_each_can_be_undone() {
     let t = Trial::new(&["ollama"]).await;
     let (chat, first) = say(&t, None, "Learn this: you: You live in Paris.").await;
-    let (_, second) = say(&t, Some(&chat), "Learn this: change 1: You live in Lyon.").await;
+    let (_, second) = say(&t, Some(&chat), "Learn this: change: You live in Paris. => You live in Lyon.").await;
     assert_eq!(facts(&t).await, ["You live in Lyon."]);
     // only the newest word about a fact can be undone
     let c = t.chat(&chat).await;
@@ -84,7 +84,7 @@ async fn a_fact_can_be_changed_and_forgotten_and_each_can_be_undone() {
     t.call("unlearn", json!({ "id": second["id"] })).await;
     assert_eq!(facts(&t).await, ["You live in Paris."]);
 
-    let (_, third) = say(&t, Some(&chat), "Learn this: forget 1: they asked").await;
+    let (_, third) = say(&t, Some(&chat), "Learn this: forget: You live in Paris.").await;
     assert!(facts(&t).await.is_empty());
     assert_eq!(third["memory"], json!({ "act": "forgot", "canUndo": true, "undone": false, "facts": ["You live in Paris."] }));
     t.call("unlearn", json!({ "id": third["id"] })).await;
@@ -120,7 +120,7 @@ async fn cloud_models_get_nothing_until_the_switch_is_on_and_never_learn() {
 async fn a_project_fact_stays_in_its_project_and_goes_with_it() {
     let t = Trial::new(&["ollama"]).await;
     let p = t.call("save_project", json!({ "name": "Shader" })).await["id"].as_str().unwrap().to_string();
-    let v = t.call("ask", json!({ "projectId": p, "text": "Learn this: project: The water stays calm.|you: You use Windows.", "model": GEMMA, "effort": "off" })).await;
+    let v = t.call("ask", json!({ "projectId": p, "text": "Learn this: decided: The water stays calm.|you: You use Windows.", "model": GEMMA, "effort": "off" })).await;
     let id = v["chat"]["id"].as_str().unwrap().to_string();
     t.done(&id).await;
     wait("a fact", || told(&t) == 1).await;

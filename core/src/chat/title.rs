@@ -35,6 +35,7 @@ pub async fn suggest(route: &Route, key: Option<String>, effort: Option<String>,
         effort,
         memory: route.ask_memory,
         max_tokens: Some(300),
+        temperature: None,
     };
     let mut out = String::new();
     let mut on = |p| {
