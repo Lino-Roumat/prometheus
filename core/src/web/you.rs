@@ -2,8 +2,8 @@
 //! cost money. It speaks MCP, of which only "use this tool" is needed.
 
 use super::{Hit, Service};
-use crate::problem::{Problem, Result};
 use crate::models::Place;
+use crate::problem::{Problem, Result};
 use crate::wire::http;
 use async_trait::async_trait;
 use serde_json::{json, Value};
