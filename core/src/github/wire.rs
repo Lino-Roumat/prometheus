@@ -100,7 +100,7 @@ impl Talk {
         if let Some(kind) = kind {
             q = q.header("content-type", kind).header("accept", kind.replace("request", "result")).body(std::mem::take(&mut self.sent));
         }
-        let reply = q.send().await.map_err(http::unreachable)?;
+        let reply = q.send().await.map_err(super::silent)?;
         match reply.status().as_u16() {
             200..=299 => Ok(reply),
             401 => Err(Problem::new("github_signed_out")),
@@ -118,8 +118,8 @@ impl Talk {
         let reply = self.reply.as_mut().expect("just asked");
         while self.part.is_empty() {
             match tokio::time::timeout(SILENCE, reply.chunk()).await {
-                Err(_) => return Err(Problem::new("timed_out")),
-                Ok(Err(e)) => return Err(http::unreachable(e)),
+                Err(_) => return Err(Problem::new("timed_out").app("GitHub")),
+                Ok(Err(e)) => return Err(super::silent(e)),
                 Ok(Ok(None)) => break,
                 Ok(Ok(Some(part))) => self.part = part,
             }

@@ -1,0 +1,127 @@
+// Words about GitHub: connecting, a project's repository, and what models do there.
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+const quoted = (words: string | null) => (words ? ` “${words}”` : '')
+/** "boat" of "lino/boat". */
+export const shortName = (repo: string) => repo.split('/').at(-1) ?? repo
+
+const it = (pull: boolean, n: number) => (pull ? `pull request #${n}` : `issue #${n}`)
+
+export const github = {
+  connectors: 'Connectors',
+  connectorsAbout: 'Other apps your models can work with.',
+  name: 'GitHub',
+  offAbout: 'Models can then read your issues, check your code and propose changes, in the repositories you choose.',
+  onAbout: (login: string) => `Connected as ${login}. Models ask you each time before anything is sent.`,
+  connect: 'Connect',
+  repositories: 'Repositories',
+  disconnect: 'Disconnect',
+  disconnectAsk: 'Disconnect GitHub?',
+  disconnectAbout: 'Models can no longer reach your repositories. What is on this PC stays, and so does everything on GitHub.',
+
+  code: {
+    title: 'Connect GitHub',
+    about: 'Type this code on the page of GitHub that opens. It shows that it is really you.',
+    asking: 'Getting a code from GitHub',
+    label: 'Your code',
+    open: 'Copy the code and open GitHub',
+    waiting: 'Waiting for you to finish on GitHub',
+    again: 'Get a new code',
+  },
+  allow: {
+    title: 'Choose your repositories',
+    about: 'You decide on GitHub which repositories Prometheus may use. Everything else stays closed to it.',
+    none: 'None chosen yet. This list fills by itself once you have chosen.',
+    looking: 'Looking for your repositories',
+    choose: 'Choose on GitHub',
+    change: 'Change on GitHub',
+    done: 'Done',
+  },
+
+  project: {
+    title: 'GitHub',
+    off: 'Connect GitHub, and models can work on one of your repositories here.',
+    lost: 'GitHub is not connected any more. Connect it again to go on with this repository.',
+    none: 'Give this project a repository. Its code comes to this PC, and models can read, change and send it back as a proposal.',
+    choose: 'Choose a repository',
+    found: (repo: string) => `The folder of this project is a copy of ${repo}.`,
+    use: 'Use it here',
+    more: 'Options for the repository',
+    open: 'Open on GitHub',
+    change: 'Choose another repository',
+    leave: 'Stop using it here',
+    latest: 'Get the latest',
+    getting: 'Getting the latest',
+    brought: (files: number) => (files ? `${count(files, 'file')} brought up to date` : 'Already the latest'),
+    main: 'On the main version',
+    pull: (n: number, title: string) => `On pull request #${n}, ${title}`,
+    branch: (name: string) => `On the branch ${name}`,
+    old: 'On an older version',
+    unsent: (files: number, saved: number) => (files ? `${count(files, 'changed file')} not on GitHub yet` : saved ? 'Some changes are not on GitHub yet' : 'Nothing waiting to be sent'),
+    downloading: (repo: string, percent: number) => `Downloading ${shortName(repo)}, ${percent}%`,
+    stop: 'Stop',
+  },
+
+  picker: {
+    title: 'Choose a repository',
+    find: 'Find a repository',
+    none: 'No repository has that name.',
+    private: 'Private',
+    public: 'Public',
+    missing: 'Not in the list? Choose more on GitHub',
+    where: (repo: string) => `Next, choose where it goes on this PC. A new folder named “${shortName(repo)}” is made there.`,
+    instead: 'This project then works in the new folder. The one it has now stays as it is.',
+    next: 'Choose where it goes',
+  },
+
+  ask: {
+    open: 'Open a pull request?',
+    add: (n: number) => `Add to pull request #${n}?`,
+    sendWhy: 'It sends these changes to GitHub as a proposal. Nothing is merged until you do it there.',
+    comment: (pull: boolean, n: number) => `Comment on ${it(pull, n)}?`,
+    issue: 'Open an issue?',
+    sayWhy: 'It appears on GitHub in your name.',
+    send: 'Send to GitHub',
+    no: 'Don’t send',
+    facts: { to: 'Goes to', on: 'Under', title: 'Title', about: 'Description', text: 'Text', files: 'Files', kept: 'Left out', passwords: 'Passwords', undo: 'Can be undone' },
+    to: (repo: string, closed: boolean) => (closed ? `${repo}, private` : `${repo}, public, so anyone can read it`),
+    kept: (paths: string[]) => `${paths.join(', ')}. ${paths.length === 1 ? 'It' : 'They'} may hold passwords`,
+    passwords: (paths: string[]) => `Look first: ${paths.join(', ')} may hold passwords`,
+    undoSend: 'You can close it on GitHub, but what was sent can still be found there',
+    undoSay: 'You can delete or close it on GitHub',
+    kinds: { new: 'New', changed: 'Changed', deleted: 'Deleted', moved: 'Moved' },
+    noDiff: 'This file holds no text to show, or too much of it.',
+    noDiffSecret: 'This file may hold passwords, so it is not shown.',
+    all: (n: number) => `Show all ${n}`,
+  },
+
+  sent: {
+    label: 'Sent to GitHub',
+    pull: (n: number) => `Pull request #${n}`,
+    issue: (n: number) => `Issue #${n}`,
+    comment: (pull: boolean, n: number) => `Comment on ${it(pull, n)}`,
+    open: 'Open on GitHub',
+  },
+
+  steps: {
+    listing: { issues: 'Looking at the issues', pull_requests: 'Looking at the pull requests', commits: 'Looking at the last changes' },
+    listed: { issues: 'Looked at the issues', pull_requests: 'Looked at the pull requests', commits: 'Looked at the last changes' },
+    withWords: (words: string | null) => (words ? ` with${quoted(words)}` : ''),
+    found: (n: number) => (n ? `${n} found` : 'None found'),
+    reading: { talk: (n: number) => `Reading #${n} on GitHub`, changes: (n: number) => `Reading what pull request #${n} changes`, checks: (n: number) => `Looking at the tests of pull request #${n}`, main: 'Looking at the tests of the main version' },
+    read: { talk: (n: number, pull: boolean) => `Read ${it(pull, n)}`, changes: (n: number) => `Read what pull request #${n} changes`, checks: (n: number) => `Looked at the tests of pull request #${n}`, main: 'Looked at the tests of the main version' },
+    readAll: (n: number) => `Read ${n} times on GitHub`,
+    tests: (all: number, failed: number, waiting: number) => (all ? [`${count(all, 'test run')}`, failed ? `${failed} failed` : '', waiting ? `${waiting} still running` : '', !failed && !waiting ? 'all well' : ''].filter(Boolean).join(', ') : 'No tests ran there'),
+    getting: 'Getting the latest from GitHub',
+    got: { main: 'Got the latest main version', pull: (n: number) => `Got the latest of pull request #${n}` },
+    files: (n: number) => (n ? `${count(n, 'file')} brought up to date` : 'Nothing was different'),
+    preparing: 'Working out what to send',
+    opened: (n: number) => `Opened pull request #${n}`,
+    added: (n: number) => `Added to pull request #${n}`,
+    commenting: 'Writing on GitHub',
+    commented: (pull: boolean, n: number) => `Commented on ${it(pull, n)}`,
+    issue: (n: number) => `Opened issue #${n}`,
+    failed: { list_github: 'Could not look on GitHub', read_github: 'Could not read it on GitHub', get_latest: 'Could not get the latest from GitHub', open_pull_request: 'Nothing was sent to GitHub', comment_on_github: 'Nothing was written on GitHub' },
+    no: { open_pull_request: 'You said no to sending it to GitHub', comment_on_github: 'You said no to writing on GitHub' },
+  },
+}

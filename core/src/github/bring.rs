@@ -66,7 +66,7 @@ impl GitHub {
         })
         .await?;
         let repo = Repo { pull, ..now };
-        self.store.set_project_repo(&project.id, Some(&repo))?;
+        self.keep(&project.id, &repo)?;
         Ok(Brought { repo, files, over, news })
     }
 }

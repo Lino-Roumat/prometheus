@@ -22,6 +22,7 @@ use crate::problem::{Problem, Result};
 use crate::secrets::Secrets;
 use crate::store::{Project, Repo, Store, PRIVATE};
 use crate::tools::Tools;
+use crate::wire::http;
 use api::Api;
 use bundle::Person;
 use folder::Folder;
@@ -50,7 +51,7 @@ pub struct Site {
 
 impl Default for Site {
     fn default() -> Self {
-        Site { web: "https://github.com".into(), api: "https://api.github.com".into(), client: "".into(), app: "prometheus-desktop".into() }
+        Site { web: "https://github.com".into(), api: "https://api.github.com".into(), client: "Iv23liZfF9ciDVEc5Umm".into(), app: "prometheus-desktop-lino".into() }
     }
 }
 
@@ -70,6 +71,11 @@ fn seen() -> String {
     format!("{PRIVATE}github")
 }
 
+/// Like the rest of the app says it, with the name of who did not answer.
+fn silent(e: reqwest::Error) -> Problem {
+    http::unreachable(e).app("GitHub")
+}
+
 /// For work that git does on its own thread.
 async fn work<T: Send + 'static>(how: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
     tokio::task::spawn_blocking(how).await.unwrap_or_else(|e| Err(Problem::new("git_trouble").detail(e.to_string())))
@@ -84,7 +90,7 @@ impl GitHub {
     /// Who is connected, and where they choose the repositories.
     pub fn status(&self) -> Result<Value> {
         let who = self.store.setting(&seen())?.filter(|_| self.sign_in.has_key());
-        Ok(json!({ "login": who.map(|w| w["login"].clone()), "choose": format!("{}/apps/{}/installations/new", self.site.web, self.site.app) }))
+        Ok(json!({ "web": self.site.web, "login": who.map(|w| w["login"].clone()), "choose": format!("{}/apps/{}/installations/new", self.site.web, self.site.app) }))
     }
 
     pub async fn connect(&self) -> Result<Code> {
@@ -105,6 +111,13 @@ impl GitHub {
     pub fn disconnect(&self) -> Result<()> {
         self.sign_in.forget()?;
         self.store.set_setting(&seen(), &Value::Null)
+    }
+
+    /// Remembers where the folder of a project is now, and shows it.
+    fn keep(&self, project: &str, repo: &Repo) -> Result<()> {
+        let project = self.store.set_project_repo(project, Some(repo))?;
+        (self.tell)(Event::Project { project });
+        Ok(())
     }
 
     fn person(&self) -> Result<Person> {
@@ -197,17 +210,15 @@ impl GitHub {
     /// How a project's folder stands: its branch and what was not sent, or the repository it could be linked to.
     pub async fn here(&self, project: &Project) -> Result<Value> {
         let Some(folder) = project.folder.clone() else { return Ok(json!({})) };
-        let (data, site) = (self.data.clone(), self.site.web.clone());
-        let looked = work(move || {
-            let f = Folder::open(Path::new(&folder), &data)?;
-            Ok((f.here()?, f.origin(&site)))
-        });
-        match (looked.await, &project.repo) {
-            (Ok((_, found)), None) => Ok(json!({ "found": found })),
-            (Err(_), None) => Ok(json!({})),
-            (Err(p), Some(_)) => Err(p),
-            (Ok((here, _)), Some(_)) => Ok(json!(here)),
-        }
+        let (data, site, repo) = (self.data.clone(), self.site.web.clone(), project.repo.clone());
+        work(move || {
+            let copy = Folder::open(Path::new(&folder), &data);
+            match repo {
+                Some(r) => Ok(json!(copy?.here(&r.main)?)),
+                None => Ok(json!({ "found": copy.ok().and_then(|f| f.origin(&site)) })),
+            }
+        })
+        .await
     }
 
     /// The tools for one answer in a project that has a repository.

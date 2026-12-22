@@ -22,6 +22,8 @@ pub struct Here {
     pub branch: Option<String>,
     /// Files that differ from the last thing saved in git.
     pub changed: usize,
+    /// How often something was saved in git that GitHub does not have, as far as is known here.
+    pub unsent: usize,
 }
 
 pub fn broken(e: git2::Error) -> Problem {
@@ -131,13 +133,16 @@ impl Folder {
         door.open(|| from.fetch(&["+refs/heads/*:refs/remotes/origin/*"], Some(&mut how), None))
     }
 
-    pub fn here(&self) -> Result<Here> {
+    pub fn here(&self, main: &str) -> Result<Here> {
         let branch = self.branch();
         let mut what = StatusOptions::new();
         // nothing is written down, or undo would think the person changed something
         what.include_untracked(true).recurse_untracked_dirs(true).exclude_submodules(true).update_index(false);
         let changed = self.git.statuses(Some(&mut what)).map_err(broken)?.len();
-        Ok(Here { branch, changed })
+        let head = self.at("HEAD");
+        let there = branch.as_deref().and_then(|b| self.there(b)).or_else(|| self.there(main));
+        let unsent = head.zip(there).and_then(|(h, t)| self.git.graph_ahead_behind(h, t).ok()).map_or(0, |(ahead, _)| ahead);
+        Ok(Here { branch, changed, unsent })
     }
 
     pub fn branch(&self) -> Option<String> {

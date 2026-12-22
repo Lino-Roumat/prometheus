@@ -1,6 +1,7 @@
 // Every word on the screen. Another language is another file with the same names.
 
 import { agent } from './agent'
+import { github } from './github'
 import { memory } from './memory'
 import { panel } from './panel'
 import { projects } from './projects'
@@ -17,6 +18,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 export const en = {
   agent,
+  github,
   memory,
   panel,
   projects,

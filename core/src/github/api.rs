@@ -40,7 +40,7 @@ impl Api {
             if let Some(b) = body {
                 q = q.json(b);
             }
-            let reply = q.send().await.map_err(http::unreachable)?;
+            let reply = q.send().await.map_err(super::silent)?;
             match reply.status() {
                 // one new key, and if that one is refused as well the person has to sign in
                 StatusCode::UNAUTHORIZED if refused.is_none() => refused = Some(key),
@@ -80,18 +80,18 @@ impl Api {
     pub async fn log(&self, repo: &str, job: u64) -> Result<String> {
         let reply = self.send(Method::GET, &format!("/repos/{repo}/actions/jobs/{job}/logs"), None).await?;
         if !reply.status().is_redirection() {
-            return reply.text().await.map_err(http::unreachable);
+            return reply.text().await.map_err(super::silent);
         }
         let to = reply.headers().get("location").and_then(|l| l.to_str().ok()).unwrap_or("");
         // plain http only between a test and itself
         if !to.starts_with("https://") && http::place_of(to) != http::place_of(&self.site.api) {
             return Err(Problem::new("github_trouble"));
         }
-        let file = http::client(to, Some(LIMIT))?.get(to).header("user-agent", super::AGENT).send().await.map_err(http::unreachable)?;
+        let file = http::client(to, Some(LIMIT))?.get(to).header("user-agent", super::AGENT).send().await.map_err(super::silent)?;
         if !file.status().is_success() {
             return Err(Problem::new("github_missing"));
         }
-        file.text().await.map_err(http::unreachable)
+        file.text().await.map_err(super::silent)
     }
 }
 
@@ -99,7 +99,7 @@ async fn read(r: Response) -> Result<Value> {
     if !r.status().is_success() {
         return Err(Problem::new("github_missing"));
     }
-    let text = r.text().await.map_err(http::unreachable)?;
+    let text = r.text().await.map_err(super::silent)?;
     serde_json::from_str(&text).map_err(|_| Problem::new("github_trouble"))
 }
 

@@ -4,6 +4,7 @@ import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp, webOn } fr
 import { explain, inSettings, text } from '../text'
 import { AskCard } from '../agent/AskCard'
 import { Changed } from '../agent/Changed'
+import { Sent } from '../github/Sent'
 import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
 import { kindOf } from '../steps/kinds'
@@ -158,6 +159,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
           </div>
         </div>
       )}
+      {!live && <Sent m={m} />}
       {!live && m.changes && <Changed m={m} changes={m.changes} busy={busy} />}
       {!live && (
         <div className="under">

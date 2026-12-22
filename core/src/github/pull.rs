@@ -86,7 +86,7 @@ impl GitHub {
             }
         };
         let pull = of(&p).ok_or_else(|| Problem::new("github_trouble"))?;
-        self.store.set_project_repo(project, Some(&Repo { pull: Some(pull.clone()), ..r.repo }))?;
+        self.keep(project, &Repo { pull: Some(pull.clone()), ..r.repo })?;
         Ok(Sent { pull, url: p["html_url"].as_str().unwrap_or("").into() })
     }
 }

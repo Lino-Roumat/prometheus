@@ -66,13 +66,13 @@ impl SignIn {
     async fn post(&self, path: &str, form: &[(&str, &str)]) -> Result<Value> {
         let url = format!("{}{path}", self.site.web);
         let sent = http::client(&url, Some(LIMIT))?.post(&url).header("accept", "application/json").header("user-agent", super::AGENT).form(form).send().await;
-        let reply = sent.map_err(http::unreachable)?;
+        let reply = sent.map_err(super::silent)?;
         let status = reply.status();
-        let text = reply.text().await.map_err(http::unreachable)?;
+        let text = reply.text().await.map_err(super::silent)?;
         // refusals come in the same form, some with status 200
         match serde_json::from_str::<Value>(&text) {
             Ok(v) if status.is_success() || v["error"].is_string() => Ok(v),
-            _ => Err(http::explain(status, &text)),
+            _ => Err(http::explain(status, &text).app("GitHub")),
         }
     }
 

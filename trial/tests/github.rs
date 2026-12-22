@@ -158,7 +158,7 @@ async fn a_repository_comes_to_the_pc() {
     assert_eq!(p["repo"], json!({ "name": "lino/boat", "main": "main", "private": true, "pull": null }));
     assert!(p["folder"].as_str().unwrap().ends_with("boat"));
     assert_eq!(b.read("src/sail.js"), "export const height = 4\nexport const width = 2\n");
-    assert_eq!(b.state().await, json!({ "branch": "main", "changed": 0 }));
+    assert_eq!(b.state().await, json!({ "branch": "main", "changed": 0, "unsent": 0 }));
     let told = b.t.events.lock().unwrap().iter().filter(|e| matches!(e, Event::Download { .. })).count();
     assert!(told > 0);
     // other programs that know git see an ordinary copy
@@ -195,7 +195,7 @@ async fn a_repository_comes_to_the_pc() {
     // choosing the same folder keeps the link, another one doesn't
     assert_eq!(b.t.app.set_folder(&b.project, &b.at).unwrap()["repo"]["name"], "lino/boat");
     assert_eq!(b.t.app.set_folder(&b.project, &b.parent.path().join("pier")).unwrap()["repo"], Value::Null);
-    assert_eq!(b.state().await, json!({}));
+    assert_eq!(b.state().await, json!({ "found": null }));
 }
 
 #[tokio::test]
@@ -258,7 +258,7 @@ async fn sending_asks_first_and_opens_one_pull_request() {
     assert_eq!(harbour.read("lino/boat", branch, "src/old.js").unwrap(), "export const oars = 4\n");
     assert_eq!((harbour.read("lino/boat", branch, ".env"), harbour.read("lino/boat", branch, "test/sail.test.js")), (None, None));
     assert_eq!(harbour.log("lino/boat", branch, "%an <%ae> %s")[0], "lino <42+lino@users.noreply.github.com> More oars");
-    assert_eq!(b.state().await, json!({ "branch": branch, "changed": 1 }), "only the file with passwords");
+    assert_eq!(b.state().await, json!({ "branch": branch, "changed": 1, "unsent": 0 }), "only the file with passwords");
     assert_eq!(b.project().await["repo"]["pull"], json!({ "number": 9, "title": "More oars", "branch": branch }));
 
     // what comes next is added to it
@@ -304,6 +304,9 @@ async fn getting_the_latest_never_loses_the_persons_work() {
     assert_eq!((b.read("src/sail.js").as_str(), b.state().await["branch"].as_str()), ("export const height = 5\n", Some("main")));
 
     git(&b.at, &["checkout", "-q", "src/sail.js"]);
+    git(&b.at, &["commit", "-q", "--allow-empty", "-m", "By hand"]);
+    assert_eq!(b.state().await["unsent"], 1);
+    git(&b.at, &["reset", "-q", "--hard", "HEAD~1"]);
     b.write("notes.md", "Mine\n");
     let m = b.all(&[latest("#7"), latest("8"), latest("main"), ("read_file", json!({ "path": "src/sail.js" })), latest("7")]).await;
     assert_eq!(states(&m), ["done", "failed", "done", "done", "done"], "{m}");
@@ -312,7 +315,7 @@ async fn getting_the_latest_never_loses_the_persons_work() {
     assert!(m["body"].as_str().unwrap().contains("height = 4"));
     assert_eq!((b.read("src/sail.js").contains("height = 9"), b.read("notes.md").as_str()), (true, "Mine\n"));
     b.t.call("undo_changes", json!({ "id": m["id"], "edited": "ask" })).await;
-    assert_eq!((b.read("src/sail.js").contains("height = 4"), b.state().await), (true, json!({ "branch": "main", "changed": 1 })));
+    assert_eq!((b.read("src/sail.js").contains("height = 4"), b.state().await), (true, json!({ "branch": "main", "changed": 1, "unsent": 0 })));
 
     // someone adds to the pull request while the model works on it
     b.all(&[latest("7")]).await;

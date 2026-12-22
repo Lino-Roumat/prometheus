@@ -3,6 +3,7 @@ import { Composer } from '../chat/Composer'
 import { openChat, useApp } from '../store'
 import { text } from '../text'
 import type { FileInfo, Project } from '../types'
+import { Repository } from '../github/Repository'
 import { Icon } from '../ui/Icon'
 import { Ask, IconButton, Popover } from '../ui/parts'
 import { Busy } from '../sidebar/Busy'
@@ -104,6 +105,7 @@ export function ProjectPage() {
         </section>
         <Files project={p} />
         <Folder project={p} />
+        <Repository key={p.id} project={p} />
       </aside>
       {editing && <InstructionsDialog project={p} onClose={() => setEditing(false)} />}
     </div></div>

@@ -55,6 +55,33 @@ const said: Record<string, Say> = {
   web_no_words: () => 'The model did not say what to search for.',
   page_unreadable: () => 'This page can’t be read.',
   page_not_allowed: () => 'The model may only open pages it found by searching, or addresses you wrote.',
+  // GitHub
+  github_not_connected: () => 'GitHub is not connected. Connect it in Settings.',
+  github_signed_out: () => 'GitHub ended the connection. Connect it again in Settings.',
+  github_code_old: () => 'The code is too old. Get a new one.',
+  github_denied: () => 'You said no on GitHub, so nothing was connected.',
+  github_trouble: () => 'GitHub had a problem on its side. Trying again often helps.',
+  github_busy: () => 'GitHub answers no more questions for the moment. Try again in a few minutes.',
+  github_not_allowed: () => 'GitHub does not let Prometheus do this. Check in Settings, under Connectors, that you chose this repository.',
+  github_missing: () => 'This is not on GitHub, or Prometheus may not see it. Check in Settings, under Connectors, that you chose this repository.',
+  github_refused: () => 'GitHub did not accept this.',
+  github_no_copy: () => 'The project’s folder is not a copy of this repository any more. Choose the repository again.',
+  github_empty: () => 'This repository is empty, so there is nothing to work on yet.',
+  github_foreign: () => 'This pull request comes from another person’s copy, so it can be read but not brought to this PC.',
+  github_over: () => 'This pull request is no longer open.',
+  github_merged: () => 'The pull request the folder was on is merged. What comes next needs the latest main version first.',
+  github_closed: () => 'The pull request the folder was on was closed.',
+  github_too_many: () => 'Far too many files changed. Most likely something was built or downloaded into the project.',
+  github_workflow: () => 'Prometheus may not change how GitHub builds and tests a project. Do that part on GitHub.',
+  github_half: () => 'The changes are on GitHub, but the pull request could not be opened. Try again.',
+  github_changed: () => 'The project changed while you were deciding, so nothing was sent.',
+  folder_taken: () => 'There is already something with this name in that place. Choose another place.',
+  folder_locked: () => 'Another program is using git in the project’s folder. Try again in a moment.',
+  folder_unfinished: () => 'Git is in the middle of something in the project’s folder, such as a merge. Finish that first.',
+  folder_apart: () => 'The folder and GitHub each have changes the other does not, and Prometheus does not mix them by itself.',
+  folder_behind: () => 'Something was added to this pull request on GitHub. Get the latest first.',
+  folder_clash: () => 'Files you changed are in the way, so nothing was touched. Send or undo those changes first.',
+  git_trouble: () => 'Something went wrong with the project’s copy of the repository.',
   // files and data
   bad_file: () => 'This file can’t be read.',
   file_too_big: () => 'This file is too big. The limit is 20 MB.',
@@ -76,4 +103,4 @@ export function explain(p: Problem): { text: string; detail: string | null } {
 }
 
 /** Problems that are solved in Settings. */
-export const inSettings = (p: Problem) => ['key_refused', 'service_gone', 'no_credit', 'fence'].includes(p.code)
+export const inSettings = (p: Problem) => ['key_refused', 'service_gone', 'no_credit', 'fence', 'github_not_connected', 'github_signed_out'].includes(p.code)
