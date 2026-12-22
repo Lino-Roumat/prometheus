@@ -27,7 +27,7 @@ const MOST_WORDS: usize = 40;
 const MOST: usize = 6;
 
 /// Said right after the text of the pages, where small models still heed it.
-const CITE: &str = "These pages are newer than what you know: where they differ, the pages are right, and a product or event that is new to you is real. In your answer, end every sentence that uses a page with its number, for example: The bridge opened in 1932 [2]. Do not write links.";
+const CITE: &str = "These pages are newer than what you know: where they differ, the pages are right, and a product or event that is new to you is real. Write its name as the pages do. In your answer, end every sentence that uses a page with its number, for example: The bridge opened in 1932 [2]. Do not write links.";
 
 /// A free search service. Changing it means one other file like `you.rs`.
 #[async_trait]
