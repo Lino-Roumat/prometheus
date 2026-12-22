@@ -45,14 +45,3 @@ jobs:
       - run: mkdir dist
       - run: cargo check --locked -p prometheus --bins
 
-  look:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: swatinem/rust-cache@v2
-        with: { shared-key: fence }
-      - run: cargo build --locked -p prometheus-fence --examples
-      - shell: powershell
-        run: ./fence/trial/look.ps1

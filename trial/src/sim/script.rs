@@ -87,7 +87,7 @@ fn found(b: &Value) -> Vec<String> {
             Some("user") if is_aside(m) => out.extend(m["content"].as_str().unwrap().starts_with("Your call").then(String::new)),
             Some("user") => {
                 // rounds there was no more room for are a line each with the question
-                let noted = m["content"].as_str().and_then(|t| t.split_once("[What you already did for this, in short:"));
+                let noted = m["content"].as_str().and_then(|t| t.split_once("so read again what you need:"));
                 let gone = |lines: &str| lines.strip_prefix("\n- (").and_then(|l| l.split_once(" more")).map_or(0, |(n, _)| n.parse::<usize>().unwrap() - 1);
                 out = noted.map_or(vec![], |(_, lines)| vec![String::new(); lines.matches("\n- ").count() + gone(lines)]);
             }

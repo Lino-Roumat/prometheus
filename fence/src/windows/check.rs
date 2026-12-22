@@ -16,10 +16,10 @@ fn allowed(e: &Error) -> bool {
     e.kind() != ErrorKind::PermissionDenied && e.raw_os_error() != Some(10013)
 }
 
-/// `yard` is a folder the account may write in, and the narrowed token may not.
-pub fn run(yard: &str) -> i32 {
+/// `yard` is a folder the account itself may write in, but not from inside.
+pub fn run(internet: bool, yard: &str) -> i32 {
     let try_it = |to: SocketAddr| TcpStream::connect_timeout(&to, Duration::from_secs(2)).err();
-    if try_it(NOBODY.parse().unwrap()).is_none_or(|e| allowed(&e)) {
+    if !internet && try_it(NOBODY.parse().unwrap()).is_none_or(|e| allowed(&e)) {
         println!("the internet is open");
         return 1;
     }

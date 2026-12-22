@@ -5,7 +5,7 @@ use super::fit::{cut, tokens};
 use crate::wire::{ToolCall, Turn};
 use serde_json::Value;
 
-const BEGIN: &str = "\n\n[What you already did for this, in short:";
+const BEGIN: &str = "\n\n[What you already did for this, in short. What you read is gone, so read again what you need:";
 const END: &str = "\n]";
 /// The input that says most about a call.
 const TELLING: [&str; 5] = ["path", "command", "query", "url", "text"];
@@ -77,7 +77,7 @@ mod tests {
         let mut q = String::from("Mend the sail");
         add(&mut q, &round("I look first.", "sail.js", "sail.js, 2 lines\nlet x"), 1000);
         add(&mut q, &round("", "mast.js", "There is no mast.js."), 1000);
-        assert_eq!(q, "Mend the sail\n\n[What you already did for this, in short:\n- I look first. read_file sail.js: sail.js, 2 lines\n- read_file mast.js: There is no mast.js.\n]");
+        assert_eq!(q, "Mend the sail\n\n[What you already did for this, in short. What you read is gone, so read again what you need:\n- I look first. read_file sail.js: sail.js, 2 lines\n- read_file mast.js: There is no mast.js.\n]");
     }
 
     #[test]
@@ -86,10 +86,10 @@ mod tests {
         for n in 0..50 {
             add(&mut q, &round("", &format!("file{n}.js"), "fine"), 200);
         }
-        assert!(q.starts_with("Go\n\n[What you already did for this, in short:\n- (3"), "{q}");
+        assert!(q.starts_with("Go\n\n[What you already did for this, in short. What you read is gone, so read again what you need:\n- (3"), "{q}");
         assert!(q.contains("file49.js") && !q.contains("file9.js") && tokens(&q) < 230, "{q}");
         assert_eq!(q.matches("more before").count(), 1);
-        let (said, _) = q.split_once("in short:\n- (").unwrap().1.split_once(' ').unwrap();
+        let (said, _) = q.split_once("what you need:\n- (").unwrap().1.split_once(' ').unwrap();
         assert_eq!(said.parse::<usize>().unwrap() + q.matches("\n- read_file").count(), 50);
     }
 

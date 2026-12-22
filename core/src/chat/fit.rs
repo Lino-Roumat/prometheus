@@ -50,7 +50,7 @@ pub fn cut(text: &str, letters: usize) -> String {
     }
     let head: String = text.chars().take(letters * 2 / 3).collect();
     let tail: String = text.chars().skip(all - letters / 3).collect();
-    format!("{head}\n[... {} letters left out to save space ...]\n{tail}", all - letters)
+    format!("{head}\n[... {} letters left out to save space, so read it again if you need it ...]\n{tail}", all - letters)
 }
 
 /// The conversation, and what each part of it costs.

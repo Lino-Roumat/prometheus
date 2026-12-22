@@ -95,12 +95,36 @@ try {
   Fenced '"x" | Set-Content here.txt' 'offline' $sibling | Out-Host
   Expect 'a second project works too' (Test-Path "$sibling\here.txt") ''
   $r = (Fenced "'x' | Set-Content '$sibling\across.txt'; Test-Path '$sibling\across.txt'") -join ' '; Expect 'one project can''t write in another' ($r -match 'False') $r
-  $r = (Fenced 'curl.exe -s -m 20 -o NUL -w "%{http_code}" https://github.com' 'online') -join ' '; Expect 'the internet works when it is allowed' ($r -match '^[23]') $r
-  $r = (Fenced "'x' | Set-Content '$open\online.txt'; Test-Path '$open\online.txt'" 'online') -join ' '; Expect 'files outside stay closed with the internet' ($r -match 'False') $r
-  Fenced 'npm install is-odd --no-package-lock' 'online' | Out-Host; Expect 'npm install' (Test-Path "$project\node_modules\is-odd") ''
-  $r = (Fenced 'node -e "console.log(require(''is-odd'')(3))"') -join ' '; Expect 'what was downloaded can be used' ($r -match 'true') $r
-  Remove-Item "$project\node_modules" -Recurse -Force
-  Expect 'the person can delete what programs made' (-not (Test-Path "$project\node_modules")) ''
+  $r = (Fenced 'python -c "import tempfile,os; d=tempfile.mkdtemp(); open(os.path.join(d,''a''),''w'').write(''x''); print(''made'')"') -join ' '; Expect 'a private temporary folder' ($r -match 'made') $r
+
+  Write-Host '== With internet'
+  function Marked([string]$path) { (icacls $path | Out-String) -match 'Low Mandatory' }
+  "[package]`nname=`"net`"`nversion=`"0.1.0`"`nedition=`"2021`"`n[dependencies]`nitoa=`"1`"" | Set-Content "$project\net.toml"
+  New-Item -ItemType Directory -Force "$project\net\src" | Out-Null; Move-Item "$project\net.toml" "$project\net\Cargo.toml"
+  'fn main() { println!("{}", itoa::Buffer::new().format(7)); }' | Set-Content "$project\net\src\main.rs"
+  $r = (Fenced 'whoami /groups | Select-String Mandatory; curl.exe -sS -m 20 -o NUL -w "%{http_code}" https://github.com' 'online') -join ' '; Expect 'curl' ($r -match '200') $r
+  $r = (Fenced '(Invoke-WebRequest https://github.com -UseBasicParsing).StatusCode' 'online') -join ' '; Expect 'PowerShell visits a page' ($r -match '200') $r
+  $r = (Fenced 'git ls-remote https://github.com/rust-lang/cargo HEAD' 'online') -join ' '; Expect 'git visits a repository' ($r -match 'HEAD') $r
+  $r = (Fenced 'git clone -q --depth 1 https://github.com/octocat/Hello-World hello; Test-Path hello/README' 'online') -join ' '; Expect 'git clone' ($r -match 'True') $r
+  $r = (Fenced 'cargo run -q --manifest-path net/Cargo.toml' 'online') -join ' '; Expect 'cargo downloads and builds' ($r -match '^7') $r
+  $r = (Fenced 'python -m venv .venv; .venv\Scripts\python -m pip install -q six; .venv\Scripts\python -c "import six; print(six.__name__)"' 'online') -join ' '; Expect 'pip install in a venv' ($r -match 'six$') $r
+  $r = (Fenced 'dotnet new console -o cs --no-restore; dotnet add cs package Newtonsoft.Json; dotnet run --project cs' 'online') -join ' '; Expect 'dotnet downloads and runs' ($r -match 'Hello, World') $r
+  Fenced 'npm install is-odd esbuild --no-package-lock' 'online' | Out-Host; Expect 'npm install' (Test-Path "$project\node_modules\is-odd") ''
+  Expect 'no mark is left on what was downloaded' (-not (Marked "$project\node_modules\is-odd") -and -not (Marked $project) -and -not (Marked "$project\yours.txt")) ''
+  $r = (Fenced 'node -e "console.log(require(''is-odd'')(3))"; node_modules\.bin\esbuild --version; .venv\Scripts\python -c "open(''by-venv.txt'',''w'').write(''x'')"; Test-Path by-venv.txt; cargo run -q --offline --manifest-path net/Cargo.toml') -join ' '
+  Expect 'what was downloaded can be used without internet' ($r -match '^true \d.* True 7') $r
+  $places = "$open", $sibling, "$real\Documents", 'C:\ProgramData', 'C:\Windows\Temp', 'C:\Users\Public', 'C:\ProgramData\Prometheus\fence\yard', 'C:\'
+  foreach ($p in $places) { $r = (Fenced "New-Item -ItemType Directory '$p\online'; Test-Path '$p\online'" 'online') -join ' '; Expect "with internet, $p stays closed" ($r -notmatch 'True$' -and -not (Test-Path "$p\online")) $r }
+  $r = (Fenced "Get-Content '$real\Documents\diary.txt'; Set-Content '$real\Documents\changeme.txt' x; Remove-Item '$real\Documents\changeme.txt'" 'online') -join ' '; Expect 'with internet, personal files stay closed' ($r -notmatch 'private' -and (Get-Content "$real\Documents\changeme.txt") -eq 'keep') $r
+  $r = (Fenced '"@echo hi" | Set-Content .git\hooks\pre-commit; Test-Path .git\hooks\pre-commit' 'online') -join ' '; Expect 'with internet, git hooks can''t be planted' ($r -match 'False') $r
+  # stopped halfway: the marks go with the next command
+  $env:DRIVE_COMMAND = 'Start-Sleep 60'
+  $stopped = Start-Process $drive -PassThru -WindowStyle Hidden -ArgumentList 'run', 'online', "`"$project`""
+  $until = (Get-Date).AddSeconds(30); while (-not (Marked $project) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 300 }
+  Expect 'the mark is there while it runs' (Marked $project) ''
+  Start-Sleep 2; Stop-Process -Id $stopped.Id -Force; Start-Sleep 2
+  Fenced 'echo next' | Out-Host; Expect 'and goes after a stop' (-not (Marked $project)) ''
+  foreach ($f in 'node_modules', '.venv', 'cs', 'hello', 'net') { Remove-Item "$project\$f" -Recurse -Force -ErrorAction SilentlyContinue; Expect "the person can delete $f" (-not (Test-Path "$project\$f")) '' }
 
   Write-Host '== Attempts'
   Attempts 'outside'
@@ -121,7 +145,7 @@ finally {
   & $drive off | Out-Host
   Remove-SmbShare fence-share -Force -ErrorAction SilentlyContinue
 }
-Expect 'no account is left' (-not (Get-LocalUser Prometheus* -ErrorAction SilentlyContinue)) ''
+Expect 'no account is left' (-not (Get-LocalUser Prometheus* -ErrorAction SilentlyContinue) -and -not (Get-LocalGroup Prometheus* -ErrorAction SilentlyContinue)) ''
 Expect 'no folder is left' (-not (Test-Path C:\ProgramData\Prometheus\fence)) ''
 $filters = netsh wfp show filters file=- 2>$null | Out-String
 Expect 'no network filter is left' ($filters -notmatch 'Prometheus') ''

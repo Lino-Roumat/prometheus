@@ -3,7 +3,7 @@
 
 use super::api::{descriptor, myself, ok, other, wide};
 use super::{accounts, wall};
-use crate::{VERSION, WITHOUT_INTERNET, WITH_INTERNET};
+use crate::{GROUP, VERSION, WITHOUT_INTERNET, WITH_INTERNET};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::{fs, io, mem};
@@ -35,6 +35,7 @@ pub struct Ready {
     pub version: u32,
     pub offline: String,
     pub online: String,
+    pub group: String,
 }
 
 pub fn dir() -> PathBuf {
@@ -45,7 +46,7 @@ pub fn dir() -> PathBuf {
 pub fn ready() -> Option<Ready> {
     let r: Ready = serde_json::from_slice(&fs::read(dir().join("ready.json")).ok()?).ok()?;
     let same = |name: &str, sid: &str| accounts::find(name).as_deref() == Some(sid);
-    (r.version == VERSION && same(WITHOUT_INTERNET, &r.offline) && same(WITH_INTERNET, &r.online)).then_some(r)
+    (r.version == VERSION && same(WITHOUT_INTERNET, &r.offline) && same(WITH_INTERNET, &r.online) && same(GROUP, &r.group)).then_some(r)
 }
 
 /// Asks Windows for an administrator and waits until the helper is done. `Ok(false)` when the person said no.
@@ -105,23 +106,24 @@ pub fn set_up(ask: &Path) -> i32 {
 fn everything(a: &Asked) -> io::Result<()> {
     let offline = accounts::make(WITHOUT_INTERNET, "Runs programs for Prometheus, without internet", &a.passwords.offline)?;
     let online = accounts::make(WITH_INTERNET, "Runs programs for Prometheus that you allowed on the internet", &a.passwords.online)?;
+    let group = accounts::make_group(GROUP, "The accounts that run programs for Prometheus", &[&offline, &online])?;
     wall::build(&offline, &online)?;
-    // The person looks after this folder without an administrator from now on. The accounts can only read it.
+    // The person looks after this folder without an administrator from now on. The group can only read it.
     let folder = dir();
     fs::create_dir_all(folder.parent().unwrap_or(&folder))?;
-    let rights = format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{})(A;OICI;0x1200a9;;;{offline})(A;OICI;0x1200a9;;;{online})", a.person);
+    let rights = format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{})(A;OICI;0x1200a9;;;{group})", a.person);
     let sa = SECURITY_ATTRIBUTES { nLength: mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: descriptor(&rights)?, bInheritHandle: 0 };
     if folder.exists() {
         // what is there may have been made by someone else, or belong to accounts that are gone
         fs::remove_dir_all(&folder)?;
     }
     ok(unsafe { CreateDirectoryW(wide(&folder).as_ptr(), &sa) }, "make the fence's folder")?;
-    let ready = Ready { version: VERSION, offline, online };
+    let ready = Ready { version: VERSION, offline, online, group };
     fs::write(folder.join("ready.json"), serde_json::to_vec(&ready)?)
 }
 
 /// In the helper, as an administrator. Goes on when one part fails, to leave as little as possible.
 pub fn take_down() -> i32 {
-    let done = [accounts::remove(WITHOUT_INTERNET), accounts::remove(WITH_INTERNET), wall::take_down(), if dir().exists() { fs::remove_dir_all(dir()) } else { Ok(()) }];
+    let done = [accounts::remove(WITHOUT_INTERNET), accounts::remove(WITH_INTERNET), accounts::remove_group(GROUP), wall::take_down(), if dir().exists() { fs::remove_dir_all(dir()) } else { Ok(()) }];
     done.iter().any(Result::is_err) as i32
 }

@@ -5,6 +5,9 @@ use super::api::{sid_text, wide, zero, Sid};
 use std::{io, mem, ptr};
 use windows_sys::Win32::{Foundation::*, Security::Authorization::*, Security::*};
 
+/// Windows' own words for "whoever owns it".
+pub const OWNER: &str = "S-1-3-4";
+pub const ALL: u32 = 0x001F_01FF;
 /// Everything but changing the rights themselves and becoming the owner.
 pub const CHANGE: u32 = 0x0013_01BF;
 pub const READ: u32 = 0x0012_00A9;
@@ -65,6 +68,12 @@ pub fn owner(path: &str) -> io::Result<String> {
         LocalFree(descriptor);
         text
     }
+}
+
+/// Makes the person the owner of what a program made. Whoever owns a file can change its rights.
+pub fn own(path: &str, who: &str) -> io::Result<()> {
+    let sid = Sid::read(who)?;
+    zero(unsafe { SetNamedSecurityInfoW(wide(path).as_ptr(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, sid.0, ptr::null_mut(), ptr::null(), ptr::null()) }, &format!("own {path}"))
 }
 
 /// Whether the file itself says so. What it has from the folder above does not count.
