@@ -5,7 +5,7 @@ use std::{env, ffi::c_void, io::Read, mem, os::windows::io::FromRawHandle, ptr};
 use windows_sys::Win32::{
     Foundation::*,
     Security::{Authorization::*, *},
-    System::{Console::*, JobObjects::*, Pipes::CreatePipe, StationsAndDesktops::*, Threading::*},
+    System::{Console::*, Diagnostics::Debug::*, JobObjects::*, Pipes::CreatePipe, StationsAndDesktops::*, Threading::*},
 };
 
 pub fn wide(s: &str) -> Vec<u16> {
@@ -50,14 +50,12 @@ fn token_info(token: HANDLE, class: TOKEN_INFORMATION_CLASS) -> Vec<u64> {
     }
 }
 
-/// Lets the low-rights account start programs on this window station, without the clipboard or the screen.
-unsafe fn open_station(station: HWINSTA, sids: &[PSID]) {
+/// Lets the low-rights account start programs on this window station.
+unsafe fn open_station(station: HWINSTA, sids: &[PSID], rights: u32) {
     let mut acl: *mut ACL = ptr::null_mut();
     let mut sd: PSECURITY_DESCRIPTOR = ptr::null_mut();
     let read = GetSecurityInfo(station, SE_WINDOW_OBJECT, DACL_SECURITY_INFORMATION, ptr::null_mut(), ptr::null_mut(), &mut acl, ptr::null_mut(), &mut sd);
     assert_eq!(read, 0, "read station rights");
-    // List desktops, read settings, shared names, list windows, read these rights.
-    let rights = 0x1 | 0x2 | 0x20 | 0x100 | 0x20000;
     let entries: Vec<EXPLICIT_ACCESS_W> = sids
         .iter()
         .map(|sid| EXPLICIT_ACCESS_W {
@@ -80,6 +78,7 @@ pub fn outer(a: &[String]) -> i32 {
     let var = |n: &str| env::var(n).unwrap_or_else(|_| panic!("{n} is missing"));
     let (user, user_sid, password) = (var("FENCE_USER"), var("FENCE_USER_SID"), var("FENCE_PASSWORD"));
     let command = &var("FENCE_COMMAND");
+    let number = |n: &str, usual: u32| env::var(n).ok().and_then(|v| v.parse().ok()).unwrap_or(usual);
     unsafe {
         let mut place = Vec::new();
         if desktop == "own" {
@@ -100,7 +99,7 @@ pub fn outer(a: &[String]) -> i32 {
             // The handle stays open as long as this process, and the desktop with it.
             let made = CreateDesktopW(wide("prometheus-fence").as_ptr(), ptr::null(), ptr::null(), 0, GENERIC_ALL, &sa);
             ok(!made.is_null() as i32, "make desktop");
-            open_station(station, &[sid(&user_sid), sid(fence_sid)]);
+            open_station(station, &[sid(&user_sid), sid(fence_sid)], number("FENCE_STATION", 0x20123));
             place = wide(&format!("{station_name}\\prometheus-fence"));
         }
 
@@ -118,7 +117,7 @@ pub fn outer(a: &[String]) -> i32 {
             start.lpDesktop = place.as_mut_ptr();
         }
         let exe = env::current_exe().unwrap();
-        let mut line = wide(&format!("\"{}\" inner \"{folder}\" \"{temp}\" {fence_sid} {}", exe.display(), hex(command)));
+        let mut line = wide(&format!("\"{}\" inner \"{folder}\" \"{temp}\" {fence_sid} {} {}", exe.display(), number("FENCE_NARROW", 1), hex(command)));
         let mut child: PROCESS_INFORMATION = mem::zeroed();
         ok(
             CreateProcessWithLogonW(
@@ -149,8 +148,8 @@ pub fn outer(a: &[String]) -> i32 {
                 }
             }
         });
-        if WaitForSingleObject(child.hProcess, 300_000) != WAIT_OBJECT_0 {
-            println!("fence: stopped after 5 minutes");
+        if WaitForSingleObject(child.hProcess, number("FENCE_SECONDS", 120) * 1000) != WAIT_OBJECT_0 {
+            println!("fence: stopped, out of time");
         }
         let mut code = 0;
         GetExitCodeProcess(child.hProcess, &mut code);
@@ -160,10 +159,12 @@ pub fn outer(a: &[String]) -> i32 {
     }
 }
 
-/// inner <folder> <temp folder> <fence SID> <command line, in hex>
+/// inner <folder> <temp folder> <fence SID> <1 to narrow the token> <command line, in hex>
 pub fn inner(a: &[String]) -> i32 {
-    let [folder, temp, fence_sid, command] = a else { panic!("four arguments") };
+    let [folder, temp, fence_sid, narrowed, command] = a else { panic!("five arguments") };
     unsafe {
+        // A program that can't start must say so, not wait behind an invisible message box.
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
         let mut own: HANDLE = ptr::null_mut();
         let rights = TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT;
         ok(OpenProcessToken(GetCurrentProcess(), rights, &mut own), "own token");
@@ -213,7 +214,7 @@ pub fn inner(a: &[String]) -> i32 {
         let mut child: PROCESS_INFORMATION = mem::zeroed();
         let mut line = wide(&unhex(command));
         ok(
-            CreateProcessAsUserW(narrow, ptr::null(), line.as_mut_ptr(), ptr::null(), ptr::null(), 1, CREATE_NO_WINDOW, ptr::null(), wide(folder).as_ptr(), &start, &mut child),
+            CreateProcessAsUserW(if narrowed == "1" { narrow } else { own }, ptr::null(), line.as_mut_ptr(), ptr::null(), ptr::null(), 1, CREATE_NO_WINDOW, ptr::null(), wide(folder).as_ptr(), &start, &mut child),
             "start the program",
         );
         WaitForSingleObject(child.hProcess, INFINITE);

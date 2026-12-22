@@ -10,7 +10,7 @@ permissions:
 jobs:
   fence:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 12
     defaults:
       run: { working-directory: fence-trial, shell: powershell }
     steps:

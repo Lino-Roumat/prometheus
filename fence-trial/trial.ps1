@@ -89,14 +89,29 @@ try {
   Write-Host "== Outside the fence, session $((Get-Process -Id $PID).SessionId)"
   Attempts 'outside' ''
   Window-Test 'outside' ''
-  Write-Host '== Inside: who am I'
-  Fenced own 'whoami /all'
+  Write-Host '== Inside: which rights a program needs to start'
+  $env:FENCE_SECONDS = 8
+  $ErrorActionPreference = 'Continue'   # or Windows PowerShell stops at the first line on the error stream
+  $best = ''
+  # Clipboard is 4, screen is 512. Strictest first.
+  foreach ($try in @('own', 0x20123, 1), @('own', 0x2017B, 1), @('own', 0x2037B, 1), @('own', 0x2017F, 1), @('own', 0xF037F, 1), @('own', 0x20123, 0), @('own', 0xF037F, 0), @('shared', 0, 1), @('shared', 0, 0)) {
+    $env:FENCE_STATION = [string]$try[1]; $env:FENCE_NARROW = [string]$try[2]
+    $env:FENCE_COMMAND = 'cmd /c echo STARTED'
+    $said = (& $fence run $try[0] $project $temp $fenceSid 2>&1 | Out-String).Trim() -replace '\s+', ' '
+    Write-Host ('{0,-7} station={1:x5} narrow={2} exit={3} {4}' -f $try[0], $try[1], $try[2], $LASTEXITCODE, $said)
+    if (-not $best -and $try[2] -eq 1 -and $said -match 'STARTED') { $best = $try[0]; $rights = [string]$try[1] }
+  }
+  $ErrorActionPreference = 'Stop'
+  if (-not $best) { throw 'nothing starts in the narrowed fence' }
+  Write-Host "going on with: $best, $rights"
+  $env:FENCE_STATION = $rights; $env:FENCE_NARROW = '1'; $env:FENCE_SECONDS = '120'
+  Fenced $best 'whoami /all'
   Write-Host '== Inside: attempts'
-  Attempts 'inside' 'own'
+  Attempts 'inside' $best
   Window-Test 'inside-own-desktop' 'own'
   Window-Test 'inside-shared-desktop' 'shared'
   Write-Host '== Inside: everyday work'
-  Fenced own "cmd /c $tools\with-path.cmd powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt"
+  Fenced $best "cmd /c $tools\with-path.cmd powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt"
   Copy-Item "$project\work-inside.txt" $out -ErrorAction SilentlyContinue
 }
 finally {
