@@ -1,4 +1,4 @@
-use super::{files, memory, new_id, now, search, FileInfo, MemoryStep, Store};
+use super::{files, memory, new_id, now, search, steps, FileInfo, MemoryStep, Step, Store};
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -69,6 +69,8 @@ pub struct Message {
     pub facts_left: i64,
     /// What was remembered after this answer.
     pub memory: Option<MemoryStep>,
+    /// The tools that were used, first to last.
+    pub steps: Vec<Step>,
     pub created_at: i64,
     pub files: Vec<FileInfo>,
     /// Every version of this message, oldest first, its own id included.
@@ -113,6 +115,7 @@ fn read(r: &Row) -> rusqlite::Result<Message> {
         files_left: r.get::<_, Option<String>>(15)?.and_then(|t| serde_json::from_str(&t).ok()),
         facts_left: r.get(16)?,
         memory: None,
+        steps: vec![],
         files: vec![],
         versions: vec![],
     })
@@ -123,6 +126,7 @@ fn load(db: &Connection, id: &str) -> Result<Message> {
     m.files = files::of_message(db, id)?;
     if m.role == "assistant" {
         m.memory = memory::step_of(db, id)?;
+        m.steps = steps::of_message(db, id)?;
     }
     m.versions = db
         .prepare_cached("SELECT id FROM messages WHERE chat_id = ?1 AND parent_id IS ?2 ORDER BY created_at, rowid")?
@@ -284,6 +288,7 @@ impl Store {
             params![id, f.state.text(), f.problem.map(serde_json::to_string).transpose()?, f.body, f.thinking, f.thinking_ms, f.total_ms],
         )?;
         tx.execute("UPDATE chats SET updated_at = ?2 WHERE id = (SELECT chat_id FROM messages WHERE id = ?1)", params![id, now()])?;
+        steps::stop(&tx, id)?;
         search::index_message(&tx, id)?;
         tx.commit()?;
         Ok(())

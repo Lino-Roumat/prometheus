@@ -40,6 +40,9 @@ pub struct Model {
     pub place: Place,
     /// It can look at pictures.
     pub vision: bool,
+    /// It can use tools. Yes when the app does not say: a refusal is noticed when it answers.
+    #[serde(default = "yes")]
+    pub tools: bool,
     /// The reasoning efforts it offers, lowest first. Empty when there is nothing to choose.
     pub efforts: Vec<String>,
     /// How much text it can hold at once, in tokens. None when the app does not say.
@@ -125,6 +128,10 @@ const LOADING: Duration = Duration::from_secs(900);
 /// very small. This is a middle way that holds about 40 pages.
 const LOCAL_MEMORY: u64 = 16_384;
 
+fn yes() -> bool {
+    true
+}
+
 fn efforts(levels: &[&str]) -> Vec<String> {
     levels.iter().map(|s| s.to_string()).collect()
 }
@@ -150,6 +157,7 @@ impl Model {
             source_name: app.name().into(),
             place: Place::Local,
             vision: false,
+            tools: true,
             efforts: vec![],
             memory: None,
             loaded: false,

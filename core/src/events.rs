@@ -1,7 +1,7 @@
 //! What the app tells the screen without being asked.
 
 use crate::problem::Problem;
-use crate::store::Chat;
+use crate::store::{Chat, Step};
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -25,6 +25,8 @@ pub enum Event {
     Phase { chat_id: String, message_id: String, phase: Phase, behind: Option<String> },
     /// New words, and where they go. A screen that missed some sees a gap and reads the chat again.
     Words { chat_id: String, message_id: String, body_at: usize, body: String, thinking_at: usize, thinking: String, thinking_ms: Option<i64> },
+    /// A step that began, went on or ended.
+    Step { chat_id: String, message_id: String, step: Step },
     Finished { chat_id: String, message_id: String },
     Chat { chat: Chat },
     /// Something was remembered after this answer.

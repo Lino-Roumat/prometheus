@@ -9,6 +9,7 @@ mod projects;
 mod search;
 mod services;
 mod settings;
+mod steps;
 
 pub use chats::{Chat, ChatChange};
 pub use files::{FileInfo, NewFile};
@@ -16,6 +17,7 @@ pub use memory::{Fact, Kind, Lesson, Memory, MemoryStep};
 pub use messages::{FilesLeft, Finish, Message, NewAnswer, State};
 pub use projects::{Project, ProjectChange};
 pub use services::Service;
+pub use steps::{NewStep, Step, StepState, Used};
 
 use crate::problem::{Problem, Result};
 use rusqlite::{Connection, OpenFlags};
@@ -24,7 +26,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Each entry upgrades the data by one version. Only ever add to the end.
-const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql")];
+const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql"), include_str!("steps.sql")];
 
 /// Settings the app keeps for itself, such as the models last seen in a closed app.
 pub const PRIVATE: &str = "seen:";
@@ -74,6 +76,7 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?;
         for id in cut {
             tx.execute("UPDATE messages SET state = 'interrupted' WHERE id = ?1", [&id])?;
+            steps::stop(&tx, &id)?;
             search::index_message(&tx, &id)?;
         }
         files::drop_all_unused(&tx)?;

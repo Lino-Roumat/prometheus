@@ -2,6 +2,7 @@
 
 use prometheus_core::events::Event;
 use prometheus_core::secrets::InMemory;
+use prometheus_core::tools::Tools;
 use prometheus_core::{problem::Problem, App, Config};
 use prometheus_trial::sim::{World, KEY};
 use serde_json::{json, Value};
@@ -18,17 +19,25 @@ pub struct Trial {
 }
 
 pub fn open(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>) -> App {
+    open_with(folder, world, events, vec![])
+}
+
+pub fn open_with(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>, tools: Tools) -> App {
     let events = events.clone();
     let tell = Arc::new(move |e| events.lock().unwrap().push(e));
-    App::open(Config { folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell }).unwrap()
+    App::open(Config { folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell, tools }).unwrap()
 }
 
 impl Trial {
     /// Starts with these apps open, already looked at.
     pub async fn new(apps: &[&str]) -> Trial {
+        Trial::with(apps, vec![]).await
+    }
+
+    pub async fn with(apps: &[&str], tools: Tools) -> Trial {
         let world = World::new(apps).await;
         let (folder, events) = (tempfile::tempdir().unwrap(), Arc::default());
-        let t = Trial { app: open(folder.path(), &world, &events), world, events, folder };
+        let t = Trial { app: open_with(folder.path(), &world, &events, tools), world, events, folder };
         t.call("sources", json!({})).await;
         t
     }

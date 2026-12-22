@@ -4,6 +4,9 @@ pub mod http;
 mod ollama;
 mod openai;
 mod think;
+mod tools;
+
+pub use tools::{call_id, ToolCall, ToolSpec};
 
 use crate::problem::{Problem, Result};
 use futures_util::StreamExt;
@@ -14,6 +17,10 @@ use serde_json::Value;
 pub enum Piece {
     Thinking(String),
     Text(String),
+    /// The model wants a tool to be used. Comes after everything else it wrote.
+    Call(ToolCall),
+    /// Its thinking in the service's own form. Some models need it back, unchanged, with the tool's result.
+    Sealed(Vec<Value>),
 }
 
 /// How the other program expects to be spoken to.
@@ -29,11 +36,25 @@ pub enum Dialect {
     Ollama,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Turn {
+    /// "system", "user", "assistant" or "tool".
     pub role: &'static str,
     pub text: String,
     pub pictures: Vec<Picture>,
+    /// The tools an "assistant" turn asked for. Each is followed by a "tool" turn with the result.
+    pub calls: Vec<ToolCall>,
+    /// The call a "tool" turn is the result of.
+    pub of: Option<ToolCall>,
+    /// What the model thought before its calls. Only given back while the same answer goes on.
+    pub thinking: String,
+    pub sealed: Vec<Value>,
+}
+
+impl Turn {
+    pub fn new(role: &'static str, text: impl Into<String>) -> Turn {
+        Turn { role, text: text.into(), ..Turn::default() }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -55,6 +76,9 @@ pub struct Request {
     pub max_tokens: Option<u32>,
     /// 0 for the same careful reply each time. None leaves the choice to the model app.
     pub temperature: Option<f32>,
+    pub tools: Vec<ToolSpec>,
+    /// Keeps the tools in view, because the conversation used them, but asks for an answer now.
+    pub no_more_tools: bool,
 }
 
 /// The model stopped because it hit a length limit, not because it was finished.
@@ -67,7 +91,7 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<C
         Dialect::Ollama => ollama::stream(r, on).await,
         _ => openai::stream(r, on).await,
     };
-    done.map_err(|p| p.hide(r.key.as_deref()))
+    done.map_err(|p| tools::explain(p, !r.tools.is_empty()).hide(r.key.as_deref()))
 }
 
 /// Reads a reply line by line as it arrives. `line` returns true when the answer is complete.

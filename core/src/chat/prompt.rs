@@ -1,11 +1,13 @@
 //! Turning a saved chat into what the model reads.
 
+use super::draft::from_js;
 use super::project::{self, file_block};
 use super::recall;
 use crate::models::Model;
 use crate::problem::{Problem, Result};
-use crate::store::{FilesLeft, Message, Store};
-use crate::wire::{Picture, Turn};
+use crate::store::{FilesLeft, Message, Store, Used};
+use crate::tools::Tools;
+use crate::wire::{call_id, Picture, ToolCall, Turn};
 use base64::{engine::general_purpose::STANDARD, Engine};
 
 /// Kept short on purpose: small local models pay for every extra word in speed and attention.
@@ -28,7 +30,31 @@ fn turn(store: &Store, m: &Message, model: &Model, is_question: bool) -> Result<
         }
     }
     text.push_str(&m.body);
-    Ok(Turn { role: if m.role == "user" { "user" } else { "assistant" }, text, pictures })
+    Ok(Turn { pictures, ..Turn::new(if m.role == "user" { "user" } else { "assistant" }, text) })
+}
+
+/// An answer that used tools, as the model wrote it: what it asked for, what came back, and its last words.
+fn with_calls(m: &Message, used: &[Used]) -> Vec<Turn> {
+    let mut out = vec![];
+    let mut from = 0;
+    for round in used.chunk_by(|a, b| a.round == b.round) {
+        let to = from_js(&m.body, round[0].body_at).max(from);
+        // the ids are our own, because some models refuse those of another
+        let calls: Vec<ToolCall> = round.iter().map(|u| ToolCall { id: call_id(&u.id), name: u.tool.clone(), inputs: u.inputs.clone() }).collect();
+        out.push(Turn { calls: calls.clone(), ..Turn::new("assistant", m.body[from..to].trim()) });
+        out.extend(calls.into_iter().zip(round).map(|(c, u)| Turn { of: Some(c), ..Turn::new("tool", u.result.clone()) }));
+        from = to;
+    }
+    let rest = m.body[from..].trim();
+    // some models refuse a question right after a result
+    out.push(Turn::new("assistant", if rest.is_empty() { "I stopped here." } else { rest }));
+    out
+}
+
+/// The same for a model that gets no tools now, to be told with the next question.
+fn in_words(used: &[Used]) -> String {
+    let lines: String = used.iter().map(|u| format!("\n- {} {}: {}", u.tool, u.inputs, u.result)).collect();
+    format!("[For the answer above, these tools were used:{lines}]\n\n")
 }
 
 /// What there was no room for, besides older messages.
@@ -39,16 +65,31 @@ pub struct Left {
 }
 
 /// Everything up to the question this answer belongs to, and what had to be left out.
-pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>) -> Result<(Vec<Turn>, Left)> {
-    let mut out = vec![Turn { role: "system", text: instructions(), pictures: vec![] }];
+pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>, tools: &Tools) -> Result<(Vec<Turn>, Left)> {
+    let mut out = vec![Turn::new("system", instructions())];
+    for hint in tools.iter().map(|t| t.hint()).filter(|h| !h.is_empty()) {
+        out[0].text.push_str(&format!("\n\n{hint}"));
+    }
     let history = store.messages_before(&answer.id)?;
     let question = history.len().saturating_sub(1);
+    let mut told = String::new();
     for (n, m) in history.iter().enumerate() {
+        let used = if m.steps.is_empty() { vec![] } else { store.used(&m.id)? };
+        if !used.is_empty() && !tools.is_empty() {
+            out.extend(with_calls(m, &used));
+            continue;
+        }
+        if !used.is_empty() {
+            told.push_str(&in_words(&used));
+        }
         if m.role == "assistant" && m.body.trim().is_empty() {
             // an answer that failed before its first word; its question goes with the next one
             continue;
         }
-        let t = turn(store, m, model, n == question)?;
+        let mut t = turn(store, m, model, n == question)?;
+        if m.role == "user" {
+            t.text.insert_str(0, &std::mem::take(&mut told));
+        }
         match out.last_mut().filter(|last| last.role == t.role) {
             // many models refuse two questions in a row
             Some(last) => {
@@ -60,6 +101,8 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
         }
     }
     let project_id = store.chat(&answer.chat_id)?.project_id;
+    // what tools find needs room too
+    let memory = if tools.is_empty() { memory } else { memory.map(|m| m / 4 * 3) };
     // before the project, which measures how much room is left
     let facts = recall::add(&mut out[0].text, store, project_id.as_deref(), model, memory)?;
     let mut left = Left { facts, ..Left::default() };
