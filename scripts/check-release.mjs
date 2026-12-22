@@ -14,7 +14,7 @@ const found = {
 const problems = Object.entries(found)
   .filter(([, v]) => v !== version)
   .map(([path, v]) => `${path} says ${v}, the tag says ${tag}`)
-if (!/^v\d+\.\d+\.\d+$/.test(tag)) problems.push(`"${tag}" is not a tag like v1.2.0`)
+if (!/^v\d+\.\d+\.\d+$/.test(tag)) problems.push(`"${tag}" is not a tag like v1.1.0`)
 if (!existsSync(`releases/${tag}.md`)) problems.push(`releases/${tag}.md is missing`)
 
 for (const problem of problems) console.error(problem)
