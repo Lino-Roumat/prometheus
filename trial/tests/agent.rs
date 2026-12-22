@@ -253,3 +253,15 @@ async fn a_folder_that_is_too_wide_or_gone_is_refused() {
     assert_eq!(w.t.done(&id).await["problem"]["code"], "folder_missing");
     assert_eq!(w.t.call("forget_folder", json!({ "id": w.project })).await["folder"], Value::Null);
 }
+
+#[tokio::test]
+async fn it_looks_something_up_and_works_in_the_same_answer() {
+    let w = Work::new(&[("knots.txt", "bowline\n")]).await;
+    let words = r#"Use: web_search {"query":"reef knot"} then edit_file {"path":"knots.txt","old_text":"bowline","new_text":"reef knot"}"#;
+    let v = w.t.call("ask", json!({ "projectId": w.project, "text": words, "model": QWEN, "effort": "off", "web": true })).await;
+    let m = w.t.done(v["chat"]["id"].as_str().unwrap()).await;
+    assert_eq!(states(&m), ["done", "done"], "{m}");
+    assert_eq!((w.read("knots.txt").unwrap().as_str(), changes(&m)), ("reef knot\n", vec![("changed", "knots.txt")]));
+    let told = w.t.world.state.questions("strata")[0]["messages"][0]["content"].to_string();
+    assert!(told.contains("You can search the web") && told.contains("in the folder of the person's project"), "{told}");
+}

@@ -7,7 +7,9 @@ export interface Kind {
   /** Nano while it runs, and the words beside it. */
   mood: Mood
   now: (s: Step) => string
-  /** The line under Nano, once it runs or has ended. */
+  /** The line under Nano while it runs, when it can say more than `now`. */
+  doing?: (s: Step) => string
+  /** The line once it has ended. */
   line: (s: Step) => string
   /** One line for several of them in a row, such as "Read 6 files". Without it each keeps its own. */
   together?: (steps: Step[]) => string

@@ -32,7 +32,8 @@ function Group({ steps }: { steps: Step[] }) {
   const s = steps.at(-1)!
   const kind = kindOf(s)
   const icon = !ended(s) ? null : s.state === 'done' ? 'check' : 'close'
-  const words = s.state === 'running' ? kind.now(s) : s.state === 'stopped' ? `${kind.now(s)}, ${t.stopped}` : steps.length > 1 ? kind.together!(steps) : kind.line(s)
+  const doing = (kind.doing ?? kind.now)(s)
+  const words = s.state === 'running' ? doing : s.state === 'stopped' ? `${doing}, ${t.stopped}` : steps.length > 1 ? kind.together!(steps) : kind.line(s)
   const more = steps.length > 1 ? steps.map((one) => <Group key={one.id} steps={[one]} />) : kind.more?.(s)
   return <Row icon={icon} words={words} more={more} />
 }
