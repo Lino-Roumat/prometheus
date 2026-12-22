@@ -27,6 +27,7 @@ test('something remembered is told under the answer, shown, and undone', async (
   const step = answer(page).getByRole('button', { name: 'Saved to memory' })
   await expect(step).toBeVisible()
   await expect(answer(page).locator('.nano[data-mood=save]')).toBeVisible()
+  await expect(answer(page).getByText('Saving to memory')).toBeVisible()
   await step.click()
   await expect(answer(page).getByRole('listitem')).toHaveText('You live in Lyon.')
   await openMemory(page)

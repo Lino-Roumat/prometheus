@@ -15,6 +15,8 @@ export const memory = {
     if (s.act === 'forgot') return s.undone ? 'Put back in memory' : 'Removed from memory'
     return s.undone ? 'Removed from memory' : 'Saved to memory'
   },
+  /** Beside Nano, for a moment. */
+  now: (s: MemoryStep) => (s.act === 'forgot' ? 'Removing from memory' : 'Saving to memory'),
   undo: 'Undo',
   left: (n: number) => `There is more in memory than this model can read at once, so the ${n === 1 ? 'oldest fact was' : `${n} oldest facts were`} left out of this answer.`,
 

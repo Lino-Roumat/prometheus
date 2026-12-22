@@ -14,6 +14,7 @@
 .facts .icon-button + .icon-button { margin-left: -14px; }
 .fact-edit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
 .fact-edit textarea { width: 100%; padding: 12px 14px; border: 1px solid var(--tx); border-radius: 8px; background: var(--card); font-size: 1rem; line-height: 1.45; resize: vertical; }
+.fact-edit textarea::placeholder { color: var(--mu); }
 .fact-edit > div { display: flex; gap: 8px; }
 .menu.where-menu { width: 16rem; max-height: 20rem; overflow-y: auto; }
 .where-menu .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -100,7 +100,7 @@ function useStatus(m: Message, running: Progress | null): { mood: Mood; words: s
     if (phase === 'waiting') return { mood: 'idle', words: behind ? t.behind(behind) : t.phases.waiting }
     return { mood: phase === 'reading' ? 'think' : 'run', words: t.phases[phase] }
   }
-  if (saved && m.memory) return { mood: 'save', words: text.memory.step(m.memory) }
+  if (saved && m.memory) return { mood: 'save', words: text.memory.now(m.memory) }
   if (m.state === 'failed') return { mood: 'error', words: t.failed }
   if (m.state === 'stopped') return { mood: 'idle', words: t.stopped }
   if (m.state === 'interrupted') return { mood: 'idle', words: t.interrupted }
