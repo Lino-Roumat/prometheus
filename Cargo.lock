@@ -2698,6 +2698,7 @@ version = "1.2.0"
 dependencies = [
  "keyring",
  "prometheus-core",
+ "prometheus-fence",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -2731,6 +2732,16 @@ dependencies = [
  "uuid",
  "winreg 0.55.0",
  "zip",
+]
+
+[[package]]
+name = "prometheus-fence"
+version = "1.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

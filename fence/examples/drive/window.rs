@@ -1,11 +1,14 @@
 //! A window outside the fence, and a program that tries to write into it.
-use crate::fence::wide;
 use std::{mem, ptr, time::{Duration, Instant}};
 use windows_sys::Win32::{
     Foundation::*,
     System::{LibraryLoader::GetModuleHandleW, StationsAndDesktops::*},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
 
 const TITLE: &str = "fence canary";
 

@@ -7,6 +7,7 @@ use super::programs::Now;
 use super::runner::Program;
 use super::secrets::Secrets;
 use super::session::Session;
+use crate::problem::Problem;
 use crate::tools::{At, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use regex::Regex;
@@ -166,7 +167,8 @@ impl Tool for Run {
             shown["copied"] = json!(true);
         }
         self.secrets.learn(&self.session.folder.root);
-        let started = runner.command(&program).and_then(|c| self.session.programs.start(c));
+        let ready = tokio::task::spawn_blocking(move || runner.command(&program)).await;
+        let started = ready.unwrap_or_else(|e| Err(Problem::new("cannot_run").detail(e.to_string()))).and_then(|c| self.session.programs.start(c));
         match started {
             Ok(id) => {
                 let seconds = number(&inputs, "seconds").unwrap_or(USUAL).clamp(1, LONGEST);

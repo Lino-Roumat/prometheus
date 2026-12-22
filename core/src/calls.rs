@@ -175,8 +175,14 @@ impl App {
                     None => store.new_project(&c.change)?,
                 })
             }
-            "delete_project" => answer(store.delete_project(&given::<Id>(args)?.id)?),
-            "forget_folder" => answer(store.set_project_folder(&given::<Id>(args)?.id, None)?),
+            "delete_project" => {
+                let id = given::<Id>(args)?.id;
+                let folder = self.folder_of(&id)?;
+                store.delete_project(&id)?;
+                self.left(folder)?;
+                Ok(Value::Null)
+            }
+            "forget_folder" => self.move_to(&given::<Id>(args)?.id, None),
             "undo_changes" => {
                 let u: UndoChanges = given(args)?;
                 self.answers.check_free(&store.message(&u.id)?.chat_id)?;
@@ -283,7 +289,24 @@ impl App {
     /// The folder the coding agent works in. Not part of `call`: only the person chooses it, in a window of the app.
     pub fn set_folder(&self, project: &str, folder: &Path) -> Result<Value> {
         let folder = self.agent.check_folder(folder)?;
-        answer(self.store.set_project_folder(project, Some(&folder))?)
+        self.move_to(project, Some(&folder))
+    }
+
+    fn move_to(&self, project: &str, folder: Option<&str>) -> Result<Value> {
+        let before = self.folder_of(project)?;
+        let now = self.store.set_project_folder(project, folder)?;
+        self.left(before)?;
+        answer(now)
+    }
+
+    /// Two projects can share a folder, so it is only left when none has it.
+    fn left(&self, folder: Option<String>) -> Result<()> {
+        if let Some(f) = folder {
+            if !self.store.projects()?.iter().any(|p| p.folder.as_ref() == Some(&f)) {
+                self.agent.leave(&f);
+            }
+        }
+        Ok(())
     }
 
     pub fn folder_of(&self, project: &str) -> Result<Option<String>> {

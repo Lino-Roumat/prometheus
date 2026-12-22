@@ -112,7 +112,10 @@ fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
     }
     match () {
         _ if !found(b).is_empty() && q.contains("silent") => {}
-        _ if !found(b).is_empty() => out.extend(words(&format!("I found: {}", found(b).concat()))),
+        _ if !found(b).is_empty() => {
+            let all = format!("I found: {}", found(b).concat());
+            if all.len() > 2000 { out.push(Line::Text(all)) } else { out.extend(words(&all)) }
+        }
         _ if q.contains("Write this:") => out.extend(words(q.split_once("Write this:").unwrap().1.trim_start())),
         _ if q.contains("nothing") => {}
         _ if q.contains("code") => out.extend(words(CODE)),

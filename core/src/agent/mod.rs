@@ -47,11 +47,13 @@ impl Agent {
     pub fn tools(&self, project: &Project) -> Result<Tools> {
         let Some(folder) = &project.folder else { return Ok(vec![]) };
         let root = PathBuf::from(folder).canonicalize().map_err(|_| Problem::new("folder_missing").detail(folder))?;
+        let runner = self.runner.clone().filter(|r| r.ready());
+        let can_run = runner.is_some();
         let session = Arc::new(Session {
             folder: Folder { root, never: self.never.clone() },
             store: self.store.clone(),
             undo: self.undo.clone(),
-            runner: self.runner.clone(),
+            runner,
             programs: Default::default(),
             tell: self.tell.clone(),
             state: Default::default(),
@@ -64,7 +66,7 @@ impl Agent {
             Arc::new(change::WriteFile(session.clone())),
             Arc::new(change::Delete(session.clone())),
         ];
-        if self.runner.is_some() {
+        if can_run {
             let run = Arc::new(run::Run { session, secrets: Default::default() });
             tools.push(run.clone());
             tools.push(Arc::new(run::CheckProgram(run.clone())));
@@ -76,6 +78,18 @@ impl Agent {
     /// Checks a folder the person chose, and returns how it is written.
     pub fn check_folder(&self, folder: &Path) -> Result<String> {
         self.undo.check(folder).map(|p| place::plain(&p))
+    }
+
+    /// The project got another folder, or none.
+    pub fn leave(&self, folder: &str) {
+        let Some(runner) = self.runner.clone() else { return };
+        let (folder, tell) = (PathBuf::from(folder), self.tell.clone());
+        // a big folder takes a while, and nothing waits for it
+        tokio::task::spawn_blocking(move || {
+            if let Err(problem) = runner.forget(&folder) {
+                tell(Event::Problem { problem });
+            }
+        });
     }
 
     /// Undoes what an answer changed, or brings it back. Answers with what it asks, or how it went.

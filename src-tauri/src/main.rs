@@ -2,8 +2,11 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod fence;
 mod keys;
 
+use fence::Fenced;
+use prometheus_core::agent::runner::Runner;
 use prometheus_core::models::Addresses;
 use prometheus_core::preview::{Previews, HEADERS, NO_CALLS};
 use prometheus_core::problem::{Problem, Result};
@@ -66,6 +69,17 @@ async fn choose_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Re
 fn open_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Result<()> {
     let folder = core(&core_)?.folder_of(&id)?.ok_or_else(|| Problem::new("folder_missing"))?;
     app.opener().open_path(folder, None::<&str>).map_err(|e| Problem::new("folder_missing").detail(e.to_string()))
+}
+
+/// Whether the agent can run programs: the fence around them is on. `turn` asks for that, or for taking it down.
+#[tauri::command]
+async fn programs(fenced: State<'_, Arc<Fenced>>, turn: Option<bool>) -> Result<bool> {
+    let fenced = fenced.inner().clone();
+    let work = tokio::task::spawn_blocking(move || match turn {
+        Some(on) => fenced.turn(on),
+        None => Ok(fenced.ready()),
+    });
+    work.await.unwrap_or_else(|e| Err(Problem::new("fence").detail(e.to_string())))
 }
 
 /// Makes the taskbar button blink when something waits for the person and they look elsewhere.
@@ -156,19 +170,22 @@ fn main() {
         .register_uri_scheme_protocol("preview", |context, request| sealed_page(context.app_handle(), request.uri()))
         .setup(|app| {
             let handle = app.handle().clone();
+            let folder = app.path().app_data_dir()?;
+            let fenced = Arc::new(Fenced::new(Arc::new(keys::WindowsKeys), folder.clone()));
+            app.manage(fenced.clone());
             let config = Config {
-                folder: app.path().app_data_dir()?,
+                folder,
                 secrets: Arc::new(keys::WindowsKeys),
                 addresses: Addresses::default(),
                 tell: Arc::new(move |e| drop(handle.emit_to("main", "core", e))),
                 tools: vec![],
-                runner: None,
+                runner: Some(fenced),
             };
             let core: Core = tauri::async_runtime::block_on(async { App::open(config) });
             app.manage(core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, export, save_text, choose_folder, open_folder, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
+        .invoke_handler(tauri::generate_handler![call, export, save_text, choose_folder, open_folder, programs, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {
