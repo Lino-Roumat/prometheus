@@ -163,7 +163,7 @@ mod tests {
             assert_eq!((p.name.as_str(), p.inside), (name, true), "{asked}");
         }
         let whole = f.root.join("src/a.txt");
-        assert!(f.find(&whole.to_string_lossy()).unwrap().inside);
+        assert!(f.find(&plain(&whole)).unwrap().inside);
         for asked in ["../other/x", "src/../../other", "../project2/a"] {
             assert!(!f.find(asked).unwrap().inside, "{asked}");
         }
