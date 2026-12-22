@@ -16,6 +16,8 @@
 - **All words on screen are in `src/text/`.**
 - **A chat is a tree.** Editing a question or trying again adds a branch, so nothing is overwritten. `chats.head` is the last message of the version on screen.
 - **Data upgrades only add.** Never change `core/src/store/schema.sql` once released; add a new file to `UPGRADES` in `store/mod.rs`.
+- **Nothing about files, documents and pages is saved apart.** `src/panel/` finds them in the answers each time; the same name again is a new version.
+- **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.
 - **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.
 - **No file over 400 lines.** The checks fail beyond that: split it.

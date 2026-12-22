@@ -1,4 +1,5 @@
 //! What the pretend models say. A word in the last question chooses:
+//! "Write this:" gives back exactly what follows it.
 //! "slowly" writes for a few seconds, "code" writes a file, "break" loses the connection halfway,
 //! "busy" is refused, "nothing" gives an empty answer, "toolong" stops at the length limit.
 //! Anything else is repeated back.
@@ -64,6 +65,7 @@ fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
     }
     let slow = q.contains("slowly");
     match () {
+        _ if q.contains("Write this:") => out.extend(words(q.split_once("Write this:").unwrap().1.trim_start())),
         _ if q.contains("nothing") => {}
         _ if q.contains("code") => out.extend(words(CODE)),
         _ if q.contains("break") => {

@@ -9,7 +9,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 /// Kept short on purpose: small local models pay for every extra word in speed and attention.
 fn instructions() -> String {
     let today = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc()).date();
-    format!("Today is {today}. Answer in the language of the question, in Markdown. When a code block is a whole file, put its name after the language, like ```python main.py")
+    format!("Today is {today}. Answer in the language of the question, in Markdown. When a code block is a whole file, put its name after the language, like ```python main.py. Write a web page as one ```html file that loads nothing from the internet, and a document worth keeping as ```markdown Its title. To change an earlier file, write all of it again under the same name.")
 }
 
 fn turn(store: &Store, m: &Message, model: &Model, is_question: bool) -> Result<Turn> {

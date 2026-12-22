@@ -6,6 +6,7 @@ mod chat;
 pub mod events;
 mod export;
 pub mod models;
+pub mod preview;
 pub mod problem;
 pub mod secrets;
 mod store;

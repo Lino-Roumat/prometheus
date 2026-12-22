@@ -2,12 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
 import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp } from '../store'
 import { explain, inSettings, text } from '../text'
+import { AnswerBody } from '../panel/Card'
 import type { Message, OpenChat, Progress } from '../types'
 import { Icon } from '../ui/Icon'
 import { Nano, type Mood } from '../ui/Nano'
 import { Button, CopyButton, IconButton } from '../ui/parts'
 import { FileChip } from './FileChip'
-import { Markdown } from './Markdown'
 
 const t = text.chat
 
@@ -137,7 +137,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
       </div>
       {steps && (live || open) && <Steps m={m} live={live} />}
       {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}
-      {m.body && <Markdown text={m.body} />}
+      {m.body && <AnswerBody m={m} />}
       {problem && (
         <div className="problem" role="alert">
           <p>{problem.text}</p>

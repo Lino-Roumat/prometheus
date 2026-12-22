@@ -126,9 +126,12 @@ export function show(open: OpenChat) {
 
 async function reload(id: string) {
   const turn = ++reading
+  const before = changes
   const open = await attempt(call<OpenChat>('chat', { id }))
   // a newer answer from the core, or another chat, has been shown meanwhile
-  if (open && turn === reading && state.open?.chat.id === id) set({ open: withNews(open) })
+  if (!open || turn !== reading || state.open?.chat.id !== id) return
+  // so may have a change to the chat itself, such as its name
+  set({ open: withNews(before === changes ? open : { ...open, chat: state.open.chat }) })
 }
 
 export async function openChat(id: string) {

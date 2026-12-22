@@ -5,10 +5,12 @@
 mod keys;
 
 use prometheus_core::models::Addresses;
+use prometheus_core::preview::{Previews, HEADERS};
 use prometheus_core::problem::{Problem, Result};
 use prometheus_core::{App, Config};
 use serde_json::Value;
 use std::sync::Arc;
+use tauri::http;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -33,6 +35,30 @@ async fn export(app: AppHandle, core_: State<'_, Core>) -> Result<Option<usize>>
     app.dialog().file().set_file_name("Prometheus chats.zip").add_filter("Zip", &["zip"]).save_file(move |p| drop(send.send(p)));
     let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(None) };
     core(&core_)?.export(&path).await.map(Some)
+}
+
+/// Asks where to save a file from the side panel. False when the person changed their mind.
+/// The place always comes from this window, never from the screen.
+#[tauri::command]
+async fn save_text(app: AppHandle, name: String, text: String) -> Result<bool> {
+    let (send, chosen) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_file_name(name).save_file(move |p| drop(send.send(p)));
+    let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(false) };
+    std::fs::write(path, text)?;
+    Ok(true)
+}
+
+/// Keeps a web page for the sealed preview and returns its address.
+#[tauri::command]
+fn preview(pages: State<'_, Previews>, page: String) -> String {
+    let id = pages.add(&page);
+    if cfg!(windows) { format!("http://preview.localhost/{id}") } else { format!("preview://localhost/{id}") }
+}
+
+fn sealed_page(app: &AppHandle, address: &http::Uri) -> http::Response<Vec<u8>> {
+    let page = app.state::<Previews>().get(address.path().trim_start_matches('/'));
+    let answer = HEADERS.iter().fold(http::Response::builder(), |r, (name, value)| r.header(*name, *value));
+    answer.status(if page.is_some() { 200 } else { 404 }).body(page.unwrap_or_default().into_bytes()).expect("fixed headers")
 }
 
 #[tauri::command]
@@ -88,6 +114,8 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(Previews::default())
+        .register_uri_scheme_protocol("preview", |context, request| sealed_page(context.app_handle(), request.uri()))
         .setup(|app| {
             let handle = app.handle().clone();
             let config = Config {
@@ -100,7 +128,7 @@ fn main() {
             app.manage(core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, export, open_copies, open_link, ready, minimize, maximize, close])
+        .invoke_handler(tauri::generate_handler![call, export, save_text, preview, open_copies, open_link, ready, minimize, maximize, close])
         .build(tauri::generate_context!())
         .expect("the window could not be made")
         .run(|app, event| {

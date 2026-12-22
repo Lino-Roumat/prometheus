@@ -9,6 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::StreamExt;
 use prometheus_core::events::Event;
+use prometheus_core::preview::{self, Previews};
 use prometheus_core::{problem::Problem, secrets::InMemory, App, Config};
 use prometheus_trial::sim::World;
 use serde_json::{json, Value};
@@ -23,6 +24,9 @@ struct Bridge {
     events: broadcast::Sender<Event>,
     /// What the screen asked the computer to do, for the tests to look at.
     shell: Mutex<Vec<Value>>,
+    previews: Previews,
+    /// Pages run under an address of their own, as in the installed app.
+    preview_address: String,
 }
 
 #[tokio::main]
@@ -40,7 +44,17 @@ async fn main() {
         addresses: world.addresses.clone(),
         tell: Arc::new(move |e| drop(send.send(e))),
     };
-    let bridge = Arc::new(Bridge { app: App::open(config).unwrap(), world, events, shell: Mutex::default() });
+    let pages = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let bridge = Arc::new(Bridge {
+        app: App::open(config).unwrap(),
+        world,
+        events,
+        shell: Mutex::default(),
+        previews: Previews::default(),
+        preview_address: format!("http://preview.localhost:{}", pages.local_addr().unwrap().port()),
+    });
+    let page_routes = Router::new().route("/{id}", get(page)).with_state(bridge.clone());
+    tokio::spawn(async move { axum::serve(pages, page_routes).await.unwrap() });
     let routes = Router::new()
         .route("/api/call/{name}", post(call))
         .route("/api/shell/{name}", post(shell).get(shell_log))
@@ -76,7 +90,18 @@ async fn shell(State((b, _)): Shared, Path(name): Path<String>, Json(args): Json
         let to = tempfile::tempdir().unwrap();
         return reply(b.app.export(&to.path().join("all.zip")).await.map(|n| json!(n)));
     }
-    reply(Ok(Value::Null))
+    match name.as_str() {
+        "preview" => reply(Ok(json!(format!("{}/{}", b.preview_address, b.previews.add(args["page"].as_str().unwrap()))))),
+        "save_text" => reply(Ok(json!(true))),
+        _ => reply(Ok(Value::Null)),
+    }
+}
+
+async fn page(State(b): State<Arc<Bridge>>, Path(id): Path<String>) -> Response {
+    match b.previews.get(&id) {
+        Some(p) => (preview::HEADERS, p).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn shell_log(State((b, _)): Shared) -> Json<Value> {
@@ -88,7 +113,15 @@ async fn listen(State((b, _)): Shared) -> Stream<impl futures_util::Stream<Item 
     Stream::new(events).keep_alive(KeepAlive::default())
 }
 
-async fn file(State((_, dist)): Shared, Path(path): Path<String>) -> Response {
+/// What the installed app allows its own page, so the tests run under the same rules.
+fn app_rules(b: &Bridge) -> String {
+    let conf: Value = serde_json::from_str(include_str!("../../../src-tauri/tauri.conf.json")).unwrap();
+    let rules = conf["app"]["security"]["csp"].as_str().unwrap();
+    assert!(rules.contains("http://preview.localhost"));
+    rules.replace("http://preview.localhost", &b.preview_address)
+}
+
+async fn file(State((b, dist)): Shared, Path(path): Path<String>) -> Response {
     let kind = match path.rsplit('.').next() {
         Some("html") => "text/html",
         Some("js" | "mjs") => "text/javascript",
@@ -97,7 +130,7 @@ async fn file(State((_, dist)): Shared, Path(path): Path<String>) -> Response {
         _ => "application/octet-stream",
     };
     match std::fs::read(format!("{dist}/{path}")) {
-        Ok(data) if !path.contains("..") => ([("content-type", kind)], data).into_response(),
+        Ok(data) if !path.contains("..") => ([("content-type", kind.to_string()), ("content-security-policy", app_rules(&b))], data).into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
