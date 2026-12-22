@@ -15,6 +15,7 @@ const PATHS = {
   file: <path d="M6 3.5h8l4.5 4.5v12.5h-12.5zM14 3.5v4.5h4.5" />,
   panel: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M14 4.5v15" /></>,
   web: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 9h17" /></>,
+  globe: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17" /></>,
   code: <path d="M9 7l-5 5 5 5M15 7l5 5-5 5" />,
   save: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 19.5h15" />,
   minimize: <path d="M6 12h12" />,

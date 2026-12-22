@@ -24,7 +24,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Each entry upgrades the data by one version. Only ever add to the end.
-const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql")];
+const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql"), include_str!("web.sql")];
 
 /// Settings the app keeps for itself, such as the models last seen in a closed app.
 pub const PRIVATE: &str = "seen:";
@@ -121,7 +121,7 @@ mod tests {
         drop(old);
         let store = Store::open(&file).unwrap();
         let chat = store.chat("c").unwrap();
-        assert_eq!((chat.title.as_str(), chat.project_id), ("Old chat", None));
+        assert_eq!((chat.title.as_str(), chat.project_id, chat.web), ("Old chat", None, true));
         assert!(store.projects().unwrap().is_empty());
         assert!(store.unlearned("m").unwrap().is_empty(), "old questions are not searched for facts");
         drop(store);

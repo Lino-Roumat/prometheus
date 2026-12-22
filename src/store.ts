@@ -27,13 +27,14 @@ export interface State {
   /** Chosen for the chat that is about to start. */
   newModel: string | null
   newEffort: Effort | null
+  newWeb: boolean | null
   /** The answer after which something was just remembered. */
   justSaved: string | null
 }
 
 let state: State = {
   ready: false, view: 'home', chats: [], projects: [], projectId: null, busy: [], open: null, sources: null, settings: {}, favourites: [],
-  presets: [], version: '', notice: null, newModel: null, newEffort: null, justSaved: null,
+  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null,
 }
 const watchers = new Set<() => void>()
 
@@ -161,7 +162,7 @@ export async function openChat(id: string) {
 
 export function goTo(view: Exclude<View, 'chat' | 'project'>) {
   reading++
-  set({ view, open: null, projectId: null, newModel: null, newEffort: null })
+  set({ view, open: null, projectId: null, newModel: null, newEffort: null, newWeb: null })
   if (view === 'settings') void lookForModels()
 }
 
@@ -202,6 +203,9 @@ export function usualModel(s: State): Model | null {
 
 export const chosenEffort = (s: State): Effort => s.open?.chat.effort ?? s.newEffort ?? s.settings.effort ?? 'medium'
 
+/** Whether the model may search the web in the open chat, or in the one about to start. */
+export const webOn = (s: State): boolean => s.open?.chat.web ?? s.newWeb ?? s.settings.web ?? true
+
 /** The closest effort a model offers, the same way the core decides it. */
 export function nearestEffort(m: Model, wanted: Effort): Effort | null {
   const e = m.efforts
@@ -211,7 +215,7 @@ export function nearestEffort(m: Model, wanted: Effort): Effort | null {
   return e.includes('on') ? 'on' : e.includes('medium') ? 'medium' : e[e.length - 1]!
 }
 
-export async function choose(change: { model?: string; effort?: Effort }) {
+export async function choose(change: { model?: string; effort?: Effort; web?: boolean }) {
   if (state.open) {
     const chat = await attempt(call<Chat>('change_chat', { id: state.open.chat.id, ...change }))
     if (chat) putChat(chat)
@@ -219,6 +223,7 @@ export async function choose(change: { model?: string; effort?: Effort }) {
   }
   if (change.model) set({ newModel: change.model })
   if (change.effort) set({ newEffort: change.effort })
+  if (change.web !== undefined) set({ newWeb: change.web })
   // the first choice ever becomes the usual one
   if (change.model && !state.settings.model) await saveSetting({ model: change.model })
 }

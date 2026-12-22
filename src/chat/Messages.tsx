@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
-import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp } from '../store'
+import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp, webOn } from '../store'
 import { explain, inSettings, text } from '../text'
 import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
@@ -15,7 +15,7 @@ const t = text.chat
 async function again(messageId: string, words?: string) {
   const model = chosenModel(get())
   if (!model) return
-  const open = await attempt(call<OpenChat>('again', { messageId, text: words ?? null, model: model.key, effort: chosenEffort(get()) }))
+  const open = await attempt(call<OpenChat>('again', { messageId, text: words ?? null, model: model.key, effort: chosenEffort(get()), web: webOn(get()) }))
   if (open) show(open)
   return open
 }

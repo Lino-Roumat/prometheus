@@ -22,6 +22,9 @@ struct Ask {
     files: Vec<String>,
     model: String,
     effort: String,
+    /// The model may search the web. Never unless it is said.
+    #[serde(default)]
+    web: bool,
 }
 
 /// Another try: an edited question when there is text, a new answer when there is none.
@@ -32,6 +35,8 @@ struct Again {
     text: Option<String>,
     model: String,
     effort: String,
+    #[serde(default)]
+    web: bool,
 }
 
 #[derive(Deserialize)]
@@ -227,6 +232,7 @@ impl App {
                 }
                 answer(store.set_setting(&s.key, &s.value)?)
             }
+            "web" => answer(self.web.status()?),
             "copies" => {
                 let days: Vec<String> = backup::copies(&self.copies_dir).iter().filter_map(|p| Some(p.file_stem()?.to_str()?.trim_start_matches("prometheus-").to_string())).collect();
                 answer(days)
@@ -267,7 +273,7 @@ impl App {
         }
         let model = self.hub.model(&a.model)?;
         self.check_pictures(&model, &a.files)?;
-        let new = NewAnswer { model: &model, effort: &a.effort };
+        let new = NewAnswer { model: &model, effort: &a.effort, web: a.web };
         let (chat, id) = match a.chat_id {
             Some(chat) => {
                 self.answers.check_free(&chat)?;
@@ -289,7 +295,7 @@ impl App {
         let old = self.store.message(&a.message_id)?;
         self.answers.check_free(&old.chat_id)?;
         let model = self.hub.model(&a.model)?;
-        let new = NewAnswer { model: &model, effort: &a.effort };
+        let new = NewAnswer { model: &model, effort: &a.effort, web: a.web };
         let id = match a.text.as_deref().map(str::trim) {
             Some("") if old.files.is_empty() => return Err(Problem::new("bad_request")),
             Some(text) => {

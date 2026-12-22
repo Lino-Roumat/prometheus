@@ -1,4 +1,4 @@
-use super::{files, now, search, Store};
+use super::{files, now, search, NewAnswer, Store};
 use crate::problem::Result;
 use rusqlite::{params, Row};
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,8 @@ pub struct Chat {
     pub created_at: i64,
     pub updated_at: i64,
     pub project_id: Option<String>,
+    /// The model may search the web.
+    pub web: bool,
 }
 
 /// Only what is given is changed.
@@ -24,12 +26,13 @@ pub struct ChatChange {
     pub pinned: Option<bool>,
     pub model: Option<String>,
     pub effort: Option<String>,
+    pub web: Option<bool>,
     /// Empty takes the chat out of its project.
     #[serde(rename = "projectId")]
     pub project_id: Option<String>,
 }
 
-const COLUMNS: &str = "id, title, named, pinned, model, effort, created_at, updated_at, project_id";
+const COLUMNS: &str = "id, title, named, pinned, model, effort, created_at, updated_at, project_id, web";
 
 fn read(r: &Row) -> rusqlite::Result<Chat> {
     Ok(Chat {
@@ -42,6 +45,7 @@ fn read(r: &Row) -> rusqlite::Result<Chat> {
         created_at: r.get(6)?,
         updated_at: r.get(7)?,
         project_id: r.get(8)?,
+        web: r.get(9)?,
     })
 }
 
@@ -66,8 +70,8 @@ impl Store {
         }
         tx.execute(
             "UPDATE chats SET pinned = coalesce(?2, pinned), model = coalesce(?3, model), effort = coalesce(?4, effort),
-             project_id = nullif(coalesce(?5, project_id), '') WHERE id = ?1",
-            params![id, change.pinned, change.model, change.effort, change.project_id],
+             project_id = nullif(coalesce(?5, project_id), ''), web = coalesce(?6, web) WHERE id = ?1",
+            params![id, change.pinned, change.model, change.effort, change.project_id, change.web],
         )?;
         let chat = tx.query_row(&format!("SELECT {COLUMNS} FROM chats WHERE id = ?1"), [id], read)?;
         tx.commit()?;
@@ -97,11 +101,11 @@ impl Store {
         Ok(())
     }
 
-    pub(super) fn insert_chat(tx: &rusqlite::Transaction, id: &str, title: &str, project: Option<&str>, model: &str, effort: &str) -> Result<()> {
+    pub(super) fn insert_chat(tx: &rusqlite::Transaction, id: &str, title: &str, project: Option<&str>, a: &NewAnswer) -> Result<()> {
         let t = now();
         tx.execute(
-            "INSERT INTO chats (id, title, model, effort, created_at, updated_at, project_id) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)",
-            params![id, title, model, effort, t, project],
+            "INSERT INTO chats (id, title, model, effort, created_at, updated_at, project_id, web) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7)",
+            params![id, title, a.model.key, a.effort, t, project, a.web],
         )?;
         search::index_title(tx, id, title)
     }
