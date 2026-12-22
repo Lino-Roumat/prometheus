@@ -111,6 +111,7 @@ function Leak-Test([string]$where, [string]$desktop) {
 }
 
 try {
+  & $fence names | Out-Host
   Write-Host "== Outside the fence, session $((Get-Process -Id $PID).SessionId)"
   Attempts 'outside' ''
   Window-Test 'outside' ''
@@ -120,7 +121,8 @@ try {
   $ErrorActionPreference = 'Continue'   # or Windows PowerShell stops at the first line on the error stream
   $best = ''
   # Clipboard is 4, screen is 512. Strictest first.
-  foreach ($try in @('own', 0x20123, 1), @('own', 0x2012B, 1), @('own', 0x20133, 1), @('own', 0x20163, 1), @('own', 0x20173, 1), @('own', 0x2017B, 1)) {
+  $env:FENCE_NAMES = '0'
+  foreach ($try in @(,@('own', 0x20163, 1))) {
     $env:FENCE_STATION = [string]$try[1]; $env:FENCE_NARROW = [string]$try[2]
     $env:FENCE_COMMAND = 'cmd /c echo STARTED'
     $said = (& $fence run $try[0] $project $temp $fenceSid 2>&1 | Out-String).Trim() -replace '\s+', ' '
@@ -131,6 +133,7 @@ try {
   if (-not $best) { throw 'nothing starts in the narrowed fence' }
   Write-Host "going on with: $best, $rights"
   $env:FENCE_STATION = $rights; $env:FENCE_NARROW = '1'; $env:FENCE_SECONDS = '120'
+  $env:FENCE_NAMES = '1'
   Fenced $best 'whoami /all'
   Write-Host '== Inside: attempts'
   Attempts 'inside' $best
@@ -140,14 +143,6 @@ try {
   Write-Host '== Inside: everyday work'
   Fenced $best "cmd /c $tools\with-path.cmd powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt"
   Copy-Item "$project\work-inside.txt" $out -ErrorAction SilentlyContinue
-  Write-Host '== Can the name service be told to refuse anyone at all?'
-  netsh rpc filter delete filter filterkey=all | Out-Host
-  $rules -notmatch 'remote_user_token' | Set-Content -Encoding ascii "$tools\names.txt"
-  netsh -f "$tools\names.txt" | Out-Null
-  $test = { try { [Net.Dns]::GetHostAddresses("t$(Get-Random).github.io").Count -gt 0 } catch { $_.Exception.Message } }
-  Write-Host "refusing everyone, name found: $(& $test)"
-  netsh rpc filter delete filter filterkey=all | Out-Null
-  Write-Host "the service listens on: $(@(Get-ChildItem '\\.\pipe\' -ErrorAction SilentlyContinue | Where-Object Name -Match 'dns').Name -join ', ')"
 }
 finally {
   Remove-NetFirewallRule -Name PrometheusFence

@@ -12,13 +12,13 @@ pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
-fn ok(result: i32, what: &str) {
+pub fn ok(result: i32, what: &str) {
     if result == 0 {
         panic!("{what}: {}", std::io::Error::last_os_error());
     }
 }
 
-fn sid(text: &str) -> PSID {
+pub fn sid(text: &str) -> PSID {
     let mut out: PSID = ptr::null_mut();
     ok(unsafe { ConvertStringSidToSidW(wide(text).as_ptr(), &mut out) }, "read SID");
     out
@@ -100,6 +100,9 @@ pub fn outer(a: &[String]) -> i32 {
             let made = CreateDesktopW(wide("prometheus-fence").as_ptr(), ptr::null(), ptr::null(), 0, GENERIC_ALL, &sa);
             ok(!made.is_null() as i32, "make desktop");
             open_station(station, &[sid(&user_sid), sid(fence_sid)], number("FENCE_STATION", 0x20123));
+            if number("FENCE_NAMES", 1) == 1 {
+                crate::names::allow(&[fence_sid, &user_sid]);
+            }
             place = wide(&format!("{station_name}\\prometheus-fence"));
         }
 
