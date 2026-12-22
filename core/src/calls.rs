@@ -1,9 +1,11 @@
 //! Everything the screen can ask for, by name. The app and the test bridge both come through here.
 
+use crate::agent::undo::Edited;
 use crate::chat::first_title;
 use crate::models::{Model, PRESETS};
 use crate::problem::{Problem, Result};
 use crate::store::{ChatChange, Fact, NewAnswer, NewFile, ProjectChange, Service, PRIVATE};
+use crate::tools::Reply;
 use crate::{backup, export, App};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -60,6 +62,22 @@ struct ChangeProject {
 }
 
 #[derive(Deserialize)]
+struct SetFolder {
+    id: String,
+    /// None takes the link away.
+    folder: Option<String>,
+}
+
+/// Undoes what an answer changed in the project's folder, or brings it back.
+#[derive(Deserialize)]
+struct UndoChanges {
+    id: String,
+    #[serde(default)]
+    back: bool,
+    edited: Edited,
+}
+
+#[derive(Deserialize)]
 struct ProjectFile {
     id: String,
     file: String,
@@ -89,6 +107,14 @@ struct Choose {
 #[derive(Deserialize)]
 struct Id {
     id: String,
+}
+
+/// The answer to a step that asks.
+#[derive(Deserialize)]
+struct Replied {
+    id: String,
+    #[serde(flatten)]
+    reply: Reply,
 }
 
 #[derive(Deserialize)]
@@ -151,6 +177,16 @@ impl App {
                 })
             }
             "delete_project" => answer(store.delete_project(&given::<Id>(args)?.id)?),
+            "set_folder" => {
+                let f: SetFolder = given(args)?;
+                let folder = f.folder.map(|f| self.agent.check_folder(&f)).transpose()?;
+                answer(store.set_project_folder(&f.id, folder.as_deref())?)
+            }
+            "undo_changes" => {
+                let u: UndoChanges = given(args)?;
+                self.answers.check_free(&store.message(&u.id)?.chat_id)?;
+                answer(self.agent.undo(&u.id, u.back, u.edited).await?)
+            }
             "add_project_file" => {
                 let f: ProjectFile = given(args)?;
                 answer(store.add_project_file(&f.id, &f.file)?)
@@ -180,6 +216,10 @@ impl App {
             "stop" => {
                 self.answers.stop(&given::<Id>(args)?.id);
                 Ok(Value::Null)
+            }
+            "reply" => {
+                let r: Replied = given(args)?;
+                answer(self.answers.reply(&r.id, r.reply)?)
             }
             "show_version" => {
                 let id = given::<Id>(args)?.id;

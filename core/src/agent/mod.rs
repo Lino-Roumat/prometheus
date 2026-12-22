@@ -1,3 +1,105 @@
-//! The coding agent. Being built: nothing in the app uses it yet.
+//! The coding agent: what a model can do in the folder of a project. The rules were agreed with the person
+//! this app is made for; ARCHITECTURE.md lists them.
 
+mod change;
+mod look;
+mod place;
+mod programs;
+mod run;
+pub mod runner;
+mod secrets;
+mod session;
+mod text;
 pub mod undo;
+
+use crate::events::{Event, Tell};
+use crate::problem::{Problem, Result};
+use crate::store::{Project, Store};
+use crate::tools::Tools;
+use place::Folder;
+use runner::Runner;
+use serde_json::json;
+use session::Session;
+use std::path::PathBuf;
+use std::sync::Arc;
+use undo::{Edited, Outcome, Undo};
+
+pub struct Agent {
+    store: Arc<Store>,
+    undo: Arc<Undo>,
+    runner: Option<Arc<dyn Runner>>,
+    /// Prometheus's own data, and what belongs to Windows.
+    never: Vec<PathBuf>,
+    tell: Tell,
+}
+
+impl Agent {
+    pub fn new(store: Arc<Store>, data: PathBuf, runner: Option<Arc<dyn Runner>>, tell: Tell) -> Agent {
+        let mut never = vec![data.clone()];
+        for name in ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"] {
+            never.extend(std::env::var_os(name).map(PathBuf::from));
+        }
+        let never = never.into_iter().filter_map(|p| p.canonicalize().ok()).collect();
+        Agent { store, undo: Arc::new(Undo::new(data.join("undo"))), runner, never, tell }
+    }
+
+    /// The tools for one answer in a project with a folder.
+    pub fn tools(&self, project: &Project) -> Result<Tools> {
+        let Some(folder) = &project.folder else { return Ok(vec![]) };
+        let root = PathBuf::from(folder).canonicalize().map_err(|_| Problem::new("folder_missing").detail(folder))?;
+        let session = Arc::new(Session {
+            folder: Folder { root, never: self.never.clone() },
+            store: self.store.clone(),
+            undo: self.undo.clone(),
+            runner: self.runner.clone(),
+            programs: Default::default(),
+            tell: self.tell.clone(),
+            state: Default::default(),
+        });
+        let mut tools: Tools = vec![
+            Arc::new(look::ListFiles(session.clone())),
+            Arc::new(look::ReadFile(session.clone())),
+            Arc::new(look::FindText(session.clone())),
+            Arc::new(change::EditFile(session.clone())),
+            Arc::new(change::WriteFile(session.clone())),
+            Arc::new(change::Delete(session.clone())),
+        ];
+        if self.runner.is_some() {
+            let run = Arc::new(run::Run { session, secrets: Default::default() });
+            tools.push(run.clone());
+            tools.push(Arc::new(run::CheckProgram(run.clone())));
+            tools.push(Arc::new(run::StopProgram(run)));
+        }
+        Ok(tools)
+    }
+
+    /// Checks a folder the person chose, and returns how it is written.
+    pub fn check_folder(&self, folder: &str) -> Result<String> {
+        self.undo.check(&PathBuf::from(folder)).map(|p| place::plain(&p))
+    }
+
+    /// Undoes what an answer changed, or brings it back. Answers with what it asks, or how it went.
+    pub async fn undo(&self, message: &str, back: bool, edited: Edited) -> Result<Outcome> {
+        let copy = self.store.copy_of(message)?;
+        let (undo, store) = (self.undo.clone(), self.store.clone());
+        let work = tokio::task::spawn_blocking(move || {
+            let done = if back { undo.bring_back(&copy.task, edited) } else { undo.undo(&copy.task, edited) }?;
+            if matches!(done, Outcome::Done(_)) {
+                store.save_changes(&copy.message_id, Some(&json!(undo.summary(&copy.task)?)))?;
+            }
+            Ok(done)
+        });
+        work.await.unwrap_or_else(|e| Err(Problem::new("files").detail(e.to_string())))
+    }
+
+    /// After a crash or a power cut: works out what answers changed that never came to their end.
+    pub fn pick_up(&self) {
+        let (store, undo, tell) = (self.store.clone(), self.undo.clone(), self.tell.clone());
+        tokio::task::spawn_blocking(move || {
+            let done = store.unfinished_changes().and_then(|all| all.into_iter().try_for_each(|c| session::finish(&undo, &store, &c.message_id, &c.task)));
+            if let Err(problem) = done {
+                tell(Event::Problem { problem });
+            }
+        });
+    }
+}

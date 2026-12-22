@@ -4,10 +4,12 @@ mod llamacpp;
 mod lmstudio;
 mod ollama;
 mod online;
+mod runner;
 mod script;
 mod strata;
 mod tool;
 
+pub use runner::Unfenced;
 pub use tool::LookUp;
 
 use axum::Router;

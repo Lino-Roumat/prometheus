@@ -2,6 +2,7 @@
 //! and what has arrived is saved as it comes.
 
 mod after;
+mod asking;
 mod draft;
 mod fit;
 mod gate;
@@ -20,7 +21,7 @@ use crate::events::{Phase, Tell};
 use crate::models::{Hub, Model};
 use crate::problem::{Problem, Result};
 use crate::store::{Message, Store};
-use crate::tools::Toolbox;
+use crate::tools::{Reply, Toolbox};
 use draft::{held, Draft};
 use gate::Gate;
 use job::Job;
@@ -37,6 +38,8 @@ pub struct Answers {
     tell: Tell,
     gate: Gate,
     toolbox: Arc<Toolbox>,
+    /// Steps that wait for the person.
+    asking: Arc<asking::Asking>,
     /// Models that turned out not to accept tools, by key.
     no_tools: Arc<Mutex<HashSet<String>>>,
     running: Arc<Mutex<HashMap<String, Running>>>,
@@ -65,7 +68,7 @@ pub struct Progress {
 
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell, toolbox: Toolbox) -> Answers {
-        Answers { store, hub, tell, gate: Gate::default(), toolbox: Arc::new(toolbox), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
+        Answers { store, hub, tell, gate: Gate::default(), toolbox: Arc::new(toolbox), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
     }
 
     pub fn busy(&self, chat: &str) -> bool {
@@ -89,6 +92,11 @@ impl Answers {
         while self.busy(chat) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+    }
+
+    /// The person allowed a step, or not.
+    pub fn reply(&self, step: &str, reply: Reply) -> Result<()> {
+        self.asking.reply(step, reply)
     }
 
     pub async fn stop_all(&self) {

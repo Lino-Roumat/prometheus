@@ -12,7 +12,7 @@ use futures_util::StreamExt;
 use prometheus_core::events::Event;
 use prometheus_core::preview::{self, Previews};
 use prometheus_core::{problem::Problem, secrets::InMemory, App, Config};
-use prometheus_trial::sim::{LookUp, World};
+use prometheus_trial::sim::{LookUp, Unfenced, World};
 use serde_json::{json, Value};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
@@ -45,6 +45,7 @@ async fn main() {
         addresses: world.addresses.clone(),
         tell: Arc::new(move |e| drop(send.send(e))),
         tools: if apps.contains("tool") { vec![Arc::new(LookUp::default())] } else { vec![] },
+        runner: Some(Arc::new(Unfenced)),
     };
     let pages = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let bridge = Arc::new(Bridge {

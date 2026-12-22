@@ -76,6 +76,14 @@ pub struct Summary {
     pub left_out: BTreeMap<String, Why>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Had {
+    Nothing,
+    Copied,
+    /// It was there, or something in it, but it can't be brought back.
+    NotCopied,
+}
+
 #[derive(Serialize, Debug, PartialEq, Eq)]
 #[serde(tag = "is", rename_all = "lowercase")]
 pub enum Outcome {
@@ -137,9 +145,28 @@ impl Undo {
         if found.state != State::Running {
             return home.summary(&found);
         }
-        let done = home.finish(found, false)?;
+        let done = home.finish(found, !running.contains(task))?;
         running.remove(task);
         home.summary(&done)
+    }
+
+    /// Whether something was there before the task began, and is safe in the copy.
+    pub fn had(&self, task: &str, path: &str) -> Result<Had> {
+        let (home, task) = self.find(task)?;
+        let before = home.snapshot(&task.before)?;
+        let inside = format!("{path}/");
+        if !before.covers(path) || before.left_out.keys().any(|p| p.starts_with(&inside)) {
+            return Ok(Had::NotCopied);
+        }
+        Ok(if before.entries.contains_key(path) { Had::Copied } else { Had::Nothing })
+    }
+
+    /// For a task that changed nothing after all.
+    pub fn forget(&self, task: &str) -> Result<()> {
+        let mut running = self.lock();
+        let (home, found) = self.find(task)?;
+        running.remove(task);
+        Ok(fs::remove_file(home.dir.join("tasks").join(format!("{}.json", found.id)))?)
     }
 
     pub fn summary(&self, task: &str) -> Result<Summary> {
@@ -148,8 +175,11 @@ impl Undo {
     }
 
     pub fn undo(&self, task: &str, changed: Edited) -> Result<Outcome> {
-        let _one_at_a_time = self.lock();
+        let running = self.lock();
         let (home, mut task) = self.find(task)?;
+        if home.tasks().iter().any(|t| running.contains(&t.id)) {
+            return Err(Problem::new("project_busy"));
+        }
         if !matches!(task.state, State::Done | State::Undoing) {
             return Err(Problem::new("cannot_undo"));
         }
@@ -177,8 +207,11 @@ impl Undo {
 
     /// Undoes the undo, including what the person had changed before it.
     pub fn bring_back(&self, task: &str, changed: Edited) -> Result<Outcome> {
-        let _one_at_a_time = self.lock();
+        let running = self.lock();
         let (home, mut task) = self.find(task)?;
+        if home.tasks().iter().any(|t| running.contains(&t.id)) {
+            return Err(Problem::new("project_busy"));
+        }
         let (Some(from), Some(to), State::Undone | State::BringingBack) = (&task.undo_to, &task.undo_from, task.state) else {
             return Err(Problem::new("cannot_undo"));
         };
@@ -200,7 +233,7 @@ impl Undo {
     }
 
     /// The real place of the project, unless copying it would mean copying half the PC.
-    fn check(&self, project: &Path) -> Result<PathBuf> {
+    pub fn check(&self, project: &Path) -> Result<PathBuf> {
         let project = fs::canonicalize(project).map_err(|_| Problem::new("folder_missing"))?;
         fs::create_dir_all(&self.dir)?;
         let ours = fs::canonicalize(&self.dir)?;

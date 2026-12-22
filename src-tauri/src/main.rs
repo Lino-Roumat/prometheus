@@ -136,6 +136,7 @@ fn main() {
                 addresses: Addresses::default(),
                 tell: Arc::new(move |e| drop(handle.emit_to("main", "core", e))),
                 tools: vec![],
+                runner: None,
             };
             let core: Core = tauri::async_runtime::block_on(async { App::open(config) });
             app.manage(core);

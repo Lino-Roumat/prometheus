@@ -55,11 +55,21 @@ impl Job {
 
     pub async fn run(self, stop: CancellationToken, draft: &Mutex<Draft>) {
         let started = Instant::now();
-        let end = tokio::select! {
-            biased;
-            _ = stop.cancelled() => None,
-            r = self.write(draft) => Some(r),
+        let mut tools = vec![];
+        let end = match self.offered() {
+            Err(p) => Some(Err(p)),
+            Ok(offered) => {
+                tools = offered;
+                tokio::select! {
+                    biased;
+                    _ = stop.cancelled() => None,
+                    r = self.write(draft, tools.clone()) => Some(r),
+                }
+            }
         };
+        for t in &tools {
+            t.ended(&self.answer).await;
+        }
         let (body, thinking, thinking_ms) = {
             let mut d = held(draft);
             d.stop_thinking();
@@ -105,10 +115,14 @@ impl Job {
         Ok(Desk { route, key, turn: Some(turn) })
     }
 
-    async fn write(&self, draft: &Mutex<Draft>) -> Result<Written> {
-        let store = &self.all.store;
-        let refuses = |key: &str| self.all.no_tools.lock().unwrap().contains(key);
-        let mut tools: Tools = if refuses(&self.model.key) { vec![] } else { self.all.toolbox.offered(&store.chat(&self.chat)?, &self.model)? };
+    fn offered(&self) -> Result<Tools> {
+        if self.all.no_tools.lock().unwrap().contains(&self.model.key) {
+            return Ok(vec![]);
+        }
+        self.all.toolbox.offered(&self.all.store.chat(&self.chat)?, &self.model)
+    }
+
+    async fn write(&self, draft: &Mutex<Draft>, mut tools: Tools) -> Result<Written> {
         let mut desk = self.sit_down().await?;
         let mut turns = self.read(&desk, &tools)?;
         let (mut round, mut reminded) = (0, false);

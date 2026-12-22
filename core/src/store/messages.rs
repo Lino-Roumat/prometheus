@@ -1,8 +1,9 @@
-use super::{files, memory, new_id, now, search, steps, FileInfo, MemoryStep, Step, Store};
+use super::{changes, files, memory, new_id, now, search, steps, FileInfo, MemoryStep, Step, Store};
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -71,6 +72,8 @@ pub struct Message {
     pub memory: Option<MemoryStep>,
     /// The tools that were used, first to last.
     pub steps: Vec<Step>,
+    /// What was changed in the project's folder, and whether that was undone.
+    pub changes: Option<Value>,
     pub created_at: i64,
     pub files: Vec<FileInfo>,
     /// Every version of this message, oldest first, its own id included.
@@ -116,6 +119,7 @@ fn read(r: &Row) -> rusqlite::Result<Message> {
         facts_left: r.get(16)?,
         memory: None,
         steps: vec![],
+        changes: None,
         files: vec![],
         versions: vec![],
     })
@@ -127,6 +131,7 @@ fn load(db: &Connection, id: &str) -> Result<Message> {
     if m.role == "assistant" {
         m.memory = memory::step_of(db, id)?;
         m.steps = steps::of_message(db, id)?;
+        m.changes = changes::of_message(db, id)?;
     }
     m.versions = db
         .prepare_cached("SELECT id FROM messages WHERE chat_id = ?1 AND parent_id IS ?2 ORDER BY created_at, rowid")?

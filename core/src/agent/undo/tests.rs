@@ -178,11 +178,15 @@ fn prometheus_closing_during_a_task_does_not_lose_the_undo() {
     assert_eq!(t.undo.begin(&t.project).unwrap_err().code, "project_busy");
     t.write("a", "2");
     let again = Undo::new(t.undo.dir.clone());
-    again.begin(&t.project).unwrap();
+    let next = again.begin(&t.project).unwrap().task;
     let s = again.summary(&task).unwrap();
     assert!(s.cut_short && s.state == State::Done);
+    assert_eq!(again.undo(&task, Edited::Ask).unwrap_err().code, "project_busy");
+    again.forget(&next).unwrap();
     again.undo(&task, Edited::Ask).unwrap();
     assert_eq!(t.read("a").unwrap(), "1");
+    let task = again.begin(&t.project).unwrap().task;
+    assert!(Undo::new(t.undo.dir.clone()).finish(&task).unwrap().cut_short);
 }
 
 #[test]
@@ -229,7 +233,8 @@ fn only_the_last_tasks_are_kept_and_they_still_work() {
         tasks.push(task);
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
-    t.begin();
+    let last = t.begin();
+    t.undo.finish(&last).unwrap();
     assert_eq!(t.undo.summary(&tasks[0]).unwrap_err().code, "not_found");
     let home = t.undo.home(&fs::canonicalize(&t.project).unwrap());
     assert_eq!(home.tasks().len(), KEEP);

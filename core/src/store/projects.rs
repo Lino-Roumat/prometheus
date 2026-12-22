@@ -15,6 +15,8 @@ pub struct Project {
     pub pinned: bool,
     pub created_at: i64,
     pub updated_at: i64,
+    /// Where its own files are on this PC, if the person chose a folder.
+    pub folder: Option<String>,
     pub files: Vec<FileInfo>,
 }
 
@@ -29,7 +31,7 @@ pub struct ProjectChange {
     pub pinned: Option<bool>,
 }
 
-const COLUMNS: &str = "id, name, about, instructions, icon, colour, pinned, created_at, updated_at";
+const COLUMNS: &str = "id, name, about, instructions, icon, colour, pinned, created_at, updated_at, folder";
 
 fn read(r: &Row) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -42,6 +44,7 @@ fn read(r: &Row) -> rusqlite::Result<Project> {
         pinned: r.get(6)?,
         created_at: r.get(7)?,
         updated_at: r.get(8)?,
+        folder: r.get(9)?,
         files: vec![],
     })
 }
@@ -106,6 +109,13 @@ impl Store {
         files::drop_unused(&tx, &had)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// `None` takes the link away. The folder itself is never touched.
+    pub fn set_project_folder(&self, id: &str, folder: Option<&str>) -> Result<Project> {
+        let db = self.db();
+        db.execute("UPDATE projects SET folder = ?2, updated_at = ?3 WHERE id = ?1", params![id, folder, now()])?;
+        load(&db, id)
     }
 
     pub fn add_project_file(&self, id: &str, file: &str) -> Result<Project> {

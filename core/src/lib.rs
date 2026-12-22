@@ -31,12 +31,15 @@ pub struct Config {
     pub tell: Tell,
     /// Tools for every model that can use them, besides the ones built in.
     pub tools: tools::Tools,
+    /// Runs programs for the coding agent. Without it, the agent only works with files.
+    pub runner: Option<Arc<dyn agent::runner::Runner>>,
 }
 
 pub struct App {
     store: Arc<Store>,
     hub: Arc<Hub>,
     answers: chat::Answers,
+    agent: Arc<agent::Agent>,
     copies_dir: PathBuf,
     /// Something to tell the person at start, such as data brought back from a copy.
     notice: Option<Problem>,
@@ -53,9 +56,11 @@ impl App {
         let (store, notice) = backup::open_or_restore(&c.folder.join("prometheus.db"), &copies_dir)?;
         let store = Arc::new(store);
         let hub = Arc::new(Hub::new(store.clone(), c.secrets, c.addresses));
-        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone(), tools::Toolbox { always: c.tools });
+        let agent = Arc::new(agent::Agent::new(store.clone(), c.folder.clone(), c.runner, c.tell.clone()));
+        agent.pick_up();
+        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone(), tools::Toolbox { always: c.tools, store: store.clone(), agent: agent.clone() });
         keep_copies(store.clone(), copies_dir.clone(), c.tell);
-        Ok(App { store, hub, answers, copies_dir, notice, asking: Mutex::default(), deleted_facts: Mutex::default() })
+        Ok(App { store, hub, answers, agent, copies_dir, notice, asking: Mutex::default(), deleted_facts: Mutex::default() })
     }
 
     pub fn copies_dir(&self) -> &Path {
