@@ -124,20 +124,24 @@ export function show(open: OpenChat) {
   set({ open: withNews(open) })
 }
 
-async function reload(id: string) {
+/** Reads a chat, unless the person moved on or a newer reading began. */
+async function read(id: string): Promise<OpenChat | null> {
   const turn = ++reading
   const before = changes
   const open = await attempt(call<OpenChat>('chat', { id }))
-  // a newer answer from the core, or another chat, has been shown meanwhile
-  if (!open || turn !== reading || state.open?.chat.id !== id) return
-  // so may have a change to the chat itself, such as its name
-  set({ open: withNews(before === changes ? open : { ...open, chat: state.open.chat }) })
+  if (turn !== reading) return null
+  // its name or model may have changed while the reply was on its way
+  return open && before !== changes ? read(id) : open
+}
+
+async function reload(id: string) {
+  const open = await read(id)
+  if (open && state.open?.chat.id === id) set({ open: withNews(open) })
 }
 
 export async function openChat(id: string) {
-  const turn = ++reading
-  const open = await attempt(call<OpenChat>('chat', { id }))
-  if (open && turn === reading) show(open)
+  const open = await read(id)
+  if (open) show(open)
 }
 
 export function goTo(view: 'home' | 'settings') {

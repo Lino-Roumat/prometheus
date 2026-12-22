@@ -75,6 +75,24 @@ test('opening a chat halfway shows every word once', async ({ page, open }) => {
   await expect(answer(page).locator('.markdown')).toHaveText(words)
 })
 
+test('a name that arrives while the chat is being read again is kept', async ({ page, open }) => {
+  await open('ollama')
+  // read by the core just before the name came, received by the screen just after
+  let first = true
+  await page.route('**/api/call/chat', async (route) => {
+    const response = await route.fetch()
+    if (!first) return route.fulfill({ response })
+    first = false
+    const old = await response.json()
+    await new Promise((ok) => setTimeout(ok, 800))
+    await route.fulfill({ json: { ...old, chat: { ...old.chat, title: 'About mountains' } } })
+  })
+  await ask(page, 'About mountains')
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Softer water waves', exact: true })).toBeVisible()
+  await expect(answer(page).getByText('Worked for')).toBeVisible()
+  await expect(page.locator('.topbar-title')).toHaveText('Softer water waves')
+})
+
 test('problems are explained and can be tried again', async ({ page, open }) => {
   await open('ollama')
   await ask(page, 'too busy')
@@ -137,17 +155,3 @@ function pdf(words: string): Buffer {
   out += `xref\n0 6\n0000000000 65535 f \n${at.map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`
   return Buffer.from(out, 'latin1')
 }
-
-test('a name that arrives while the chat is being read again is kept', async ({ page, open }) => {
-  await open('strata')
-  // read by the core just before the name came, received by the screen just after
-  await page.route('**/api/call/chat', async (route) => {
-    const open = await (await route.fetch()).json()
-    await new Promise((ok) => setTimeout(ok, 1500))
-    await route.fulfill({ json: { ...open, chat: { ...open.chat, title: 'Write the code for softer waves' } } })
-  })
-  await ask(page, 'Write the code for softer waves')
-  await expect(page.getByRole('navigation').getByRole('button', { name: 'Softer water waves', exact: true })).toBeVisible()
-  await expect(answer(page).getByText('Worked for')).toBeVisible()
-  await expect(page.locator('.topbar-title')).toHaveText('Softer water waves')
-})
