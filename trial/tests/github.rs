@@ -4,7 +4,7 @@ mod common;
 use common::boat::*;
 use common::*;
 use prometheus_core::events::Event;
-use prometheus_trial::sim::{git, Said};
+use prometheus_trial::sim::Said;
 use serde_json::{json, Value};
 use std::fs;
 
@@ -75,8 +75,8 @@ async fn a_repository_comes_to_the_pc() {
     let told = b.t.events.lock().unwrap().iter().filter(|e| matches!(e, Event::Download { .. })).count();
     assert!(told > 0);
     // other programs that know git see an ordinary copy
-    assert!(git(&b.at, &["remote", "-v"]).contains("/lino/boat.git (fetch)"));
-    assert_eq!(git(&b.at, &["status", "--porcelain"]), "");
+    assert!(b.git(&["remote", "-v"]).contains("/lino/boat.git (fetch)"));
+    assert_eq!(b.git(&["status", "--porcelain"]), "");
 
     b.write("notes.md", "Mine\n");
     b.write("src/old.js", "changed\n");
@@ -128,11 +128,11 @@ async fn a_model_reads_issues_pull_requests_and_test_results() {
     let m = b.all(&[read(7, "talk"), read(7, "changes"), read(7, "checks"), ("read_github", json!({})), read(99, "talk")]).await;
     assert_eq!(states(&m), ["done", "done", "done", "done", "failed"], "{m}");
     let said = m["body"].as_str().unwrap();
-    for part in ["mara (works on it) asked for changes:\nToo high for the bridge.", "+export const height = 9", "tests: failure", "Error: the mast is 9 high", "No tests ran on GitHub"] {
+    for part in ["mara (works on it) asked for changes:\nToo high for the bridge.", "+export const height = 9", "build: success\ntests: failure\nSome ran more than once.", "Error: the mast is 9 high", "No tests ran on GitHub"] {
         assert!(said.contains(part), "{part}: {said}");
     }
     assert!(!said.contains("Cleaning up"));
-    assert_eq!(m["steps"][2]["shown"]["failed"], 1);
+    assert_eq!((&m["steps"][2]["shown"]["failed"], &m["steps"][2]["shown"]["count"]), (&json!(1), &json!(2)));
     assert_eq!(m["steps"][4]["shown"]["problem"]["code"], "github_missing");
     assert_eq!(b.written(), 0);
 

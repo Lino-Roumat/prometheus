@@ -67,6 +67,19 @@ impl Boat {
         fs::write(self.at.join(path), text).unwrap();
     }
 
+    /// Git as the person has it on their computer, with their own settings. On Windows these often say that
+    /// lines end in another way, and Prometheus follows them.
+    pub fn git(&self, args: &[&str]) -> String {
+        let mut c = std::process::Command::new("git");
+        c.current_dir(&self.at).args(["-c", "commit.gpgsign=false"]).args(args);
+        for who in ["AUTHOR", "COMMITTER"] {
+            c.env(format!("GIT_{who}_NAME"), "Lino").env(format!("GIT_{who}_EMAIL"), "lino@example.com");
+        }
+        let out = c.output().expect("git is needed for these tests");
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
     pub async fn project(&self) -> Value {
         self.t.call("projects", json!({})).await[0].clone()
     }

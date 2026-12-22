@@ -265,10 +265,12 @@ async fn look(State(s): State<Shared>, h: HeaderMap, Path(what): Path<String>, Q
         ["commits", branch] => give(json!({ "sha": harbour.tip("lino/boat", branch), "html_url": "https://github.com/lino/boat/commit/main" })),
         ["commits", sha, "check-runs"] => {
             let failed = harbour.tip("lino/boat", "taller-mast").as_deref() == Some(sha);
-            let run = |id: u64, name: &str, end: &str| json!({ "id": id, "name": name, "conclusion": end, "app": { "slug": "github-actions" }, "output": {} });
-            give(json!({ "check_runs": if failed { vec![run(1, "build", "success"), run(2, "tests", "failure")] } else { vec![] } }))
+            let run = |id: u64, name: &str, end: &str, suite: u64| json!({ "id": id, "name": name, "conclusion": end, "app": { "slug": "github-actions" }, "output": {}, "check_suite": { "id": suite }, "started_at": format!("2026-12-20T08:00:0{suite}Z") });
+            // the tests ran twice, and went well the first time
+            give(json!({ "check_runs": if failed { vec![run(3, "tests", "success", 1), run(1, "build", "success", 2), run(2, "tests", "failure", 2)] } else { vec![] } }))
         }
         ["commits", _, "status"] => give(json!({ "statuses": [] })),
+        ["actions", "runs"] => give(json!({ "workflow_runs": [{ "check_suite_id": 2, "workflow_id": 5 }, { "check_suite_id": 1, "workflow_id": 5 }] })),
         ["actions", "jobs", "2", "logs"] => Ok((StatusCode::FOUND, [("location", format!("{}/log.txt", s.files))]).into_response()),
         _ => Err(missing()),
     }

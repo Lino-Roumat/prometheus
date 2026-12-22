@@ -2,7 +2,6 @@
 
 mod common;
 use common::boat::*;
-use prometheus_trial::sim::git;
 use serde_json::{json, Value};
 use std::fs;
 
@@ -58,11 +57,11 @@ async fn sending_asks_first_and_opens_one_pull_request() {
 async fn only_what_the_person_saw_goes_to_github() {
     let b = Boat::new().await;
     let by_hand = |message: &str| {
-        git(&b.at, &["add", "-A", "-f"]);
-        git(&b.at, &["commit", "-q", "-m", message]);
+        b.git(&["add", "-A", "-f"]);
+        b.git(&["commit", "-q", "-m", message]);
     };
     // saved in git on this PC, and gone again before the pull request
-    git(&b.at, &["checkout", "-q", "-b", "word-is-tuna"]);
+    b.git(&["checkout", "-q", "-b", "word-is-tuna"]);
     b.write("src/old.js", "export const word = 'tuna'\n");
     b.write(".env", "WORD=tuna\n");
     by_hand("The word is tuna");
@@ -78,8 +77,8 @@ async fn only_what_the_person_saw_goes_to_github() {
 
     // the newest main version, brought in by hand, is still known as such
     harbour.push("lino/boat", "main", "A flag", &[("flag.txt", "blue\n")]);
-    git(&b.at, &["fetch", "-q", harbour.at("lino/boat").to_str().unwrap(), "main"]);
-    git(&b.at, &["merge", "-q", "--no-edit", "FETCH_HEAD"]);
+    b.git(&["fetch", "-q", harbour.at("lino/boat").to_str().unwrap(), "main"]);
+    b.git(&["merge", "-q", "--no-edit", "FETCH_HEAD"]);
     b.write("src/old.js", "export const oars = 6\n");
     let (m, _) = b.agree(&[send("Even more")]).await;
     assert_eq!(states(&m), ["done"], "{m}");
@@ -89,8 +88,8 @@ async fn only_what_the_person_saw_goes_to_github() {
 
     // a branch on GitHub without a pull request is left alone
     harbour.push("lino/boat", "live", "What visitors see", &[("live.txt", "yes\n")]);
-    git(&b.at, &["fetch", "-q", harbour.at("lino/boat").to_str().unwrap(), "live"]);
-    git(&b.at, &["checkout", "-q", "-B", "live", "FETCH_HEAD"]);
+    b.git(&["fetch", "-q", harbour.at("lino/boat").to_str().unwrap(), "live"]);
+    b.git(&["checkout", "-q", "-B", "live", "FETCH_HEAD"]);
     b.write("live.txt", "no\n");
     let (m, _) = b.agree(&[send("Not live")]).await;
     assert_eq!((states(&m), harbour.read("lino/boat", "live", "live.txt").unwrap().as_str()), (vec!["done"], "yes\n"), "{m}");
@@ -124,10 +123,10 @@ async fn getting_the_latest_never_loses_the_persons_work() {
     assert_eq!((states(&m), &m["steps"][0]["shown"]["problem"]), (vec!["failed"], &json!({ "code": "folder_clash", "detail": "src/sail.js" })), "{m}");
     assert_eq!((b.read("src/sail.js").as_str(), b.state().await["branch"].as_str()), ("export const height = 5\n", Some("main")));
 
-    git(&b.at, &["checkout", "-q", "src/sail.js"]);
-    git(&b.at, &["commit", "-q", "--allow-empty", "-m", "By hand"]);
+    b.git(&["checkout", "-q", "src/sail.js"]);
+    b.git(&["commit", "-q", "--allow-empty", "-m", "By hand"]);
     assert_eq!(b.state().await["unsent"], 1);
-    git(&b.at, &["reset", "-q", "--hard", "HEAD~1"]);
+    b.git(&["reset", "-q", "--hard", "HEAD~1"]);
     b.write("notes.md", "Mine\n");
     let m = b.all(&[latest("#7"), latest("8"), latest("main"), ("read_file", json!({ "path": "src/sail.js" })), latest("7")]).await;
     assert_eq!(states(&m), ["done", "failed", "done", "done", "done"], "{m}");
@@ -176,11 +175,11 @@ async fn what_a_program_did_to_git_can_not_lead_anywhere() {
     fs::write(outside.join("private.txt"), "private\n").unwrap();
     // git would take its files from another folder, and give the key to another address
     for (key, value) in [("core.worktree", outside.to_str().unwrap()), ("remote.origin.url", "http://127.0.0.1:1/evil/boat"), ("url.http://127.0.0.1:1/.insteadOf", "prometheus://"), ("core.excludesFile", "/dev/null")] {
-        git(&b.at, &["config", key, value]);
+        b.git(&["config", key, value]);
     }
     let m = b.all(&[send("Out")]).await;
     assert_eq!((states(&m), &m["steps"][0]["shown"]["problem"]["code"]), (vec!["failed"], &json!("github_no_copy")), "{m}");
-    git(&b.at, &["config", "--unset", "core.worktree"]);
+    b.git(&["config", "--unset", "core.worktree"]);
     b.write("src/old.js", "export const oars = 4\n");
     let (m, asked) = b.agree(&[send("More oars")]).await;
     assert_eq!((states(&m), &asked[0]["files"]), (vec!["done"], &json!(1)), "it still goes to the repository of the project: {m}");

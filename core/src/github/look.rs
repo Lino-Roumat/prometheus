@@ -204,7 +204,8 @@ impl GitHub {
             };
             runs.push(json!({ "name": s["context"], "conclusion": end, "output": { "summary": s["description"] } }));
         }
-        let bad = |r: &&Value| matches!(text(r, "conclusion"), "failure" | "timed_out" | "startup_failure" | "action_required" | "cancelled");
+        let repeated = self.sort_out(&base, &sha, &mut runs).await;
+        let bad = |r: &&Value| matches!(text(r, "conclusion"), "failure" | "timed_out" | "startup_failure" | "action_required");
         let failed: Vec<&Value> = runs.iter().filter(bad).collect();
         let waiting = runs.iter().filter(|r| r["conclusion"].is_null()).count();
         (shown["failed"], shown["waiting"], shown["count"]) = (json!(failed.len()), json!(waiting), json!(runs.len()));
@@ -212,6 +213,9 @@ impl GitHub {
             return Ok(("No tests ran on GitHub for this version. They may not have started yet, or the project has none there.".into(), shown));
         }
         let mut out: Vec<String> = runs.iter().map(|r| format!("{}: {}", text(r, "name"), r["conclusion"].as_str().unwrap_or("still running"))).collect();
+        if repeated {
+            out.push("Some ran more than once. This is how the last time went.".into());
+        }
         if waiting > 0 {
             out.push(format!("{waiting} are still running. Tell the person instead of looking again at once."));
         }
@@ -226,22 +230,44 @@ impl GitHub {
         }
         Ok((out.join("\n"), shown))
     }
+
+    /// Tests can run more than once on the same version, and only the last time counts. Two that have the same
+    /// name may belong to different workflows, and then both count. Answers with whether any were taken out.
+    async fn sort_out(&self, base: &str, sha: &str, runs: &mut Vec<Value>) -> bool {
+        let flows = self.api.list(&format!("{base}/actions/runs?head_sha={sha}"), Some("workflow_runs"), 100).await.unwrap_or_default();
+        let suite = |r: &Value| r["check_suite"]["id"].as_u64();
+        let flow = |r: &Value| flows.iter().find(|f| f["check_suite_id"].as_u64() == suite(r))?["workflow_id"].as_u64();
+        let all = runs.len();
+        // the newest first
+        runs.sort_by_key(|r| std::cmp::Reverse(text(r, "started_at").to_string()));
+        let mut seen = std::collections::HashMap::new();
+        runs.retain(|r| flow(r).is_none_or(|f| *seen.entry((f, text(r, "name").to_string())).or_insert(suite(r)) == suite(r)));
+        all > runs.len()
+    }
 }
 
-/// The part of a log around its last error. Cleaning up comes after it and says nothing.
+/// What the step that failed wrote. Cleaning up comes after it and says nothing.
 fn ending(log: &str, letters: usize) -> String {
-    let lines: Vec<&str> = log.lines().map(|l| {
+    let lines: Vec<String> = log.lines().map(|l| {
         // each line begins with a time, such as 2026-12-22T20:24:47.1234567Z
-        l.split_once("Z ").filter(|(t, _)| t.len() > 18 && t.contains('T') && !t.contains(' ')).map_or(l, |(_, rest)| rest)
+        without_colours(l.split_once("Z ").filter(|(t, _)| t.len() > 18 && t.contains('T') && !t.contains(' ')).map_or(l, |(_, rest)| rest))
     }).collect();
     let end = lines.iter().rposition(|l| l.starts_with("##[error]")).map_or(lines.len(), |n| n + 1);
+    let begin = lines[..end].iter().rposition(|l| l.starts_with("##[group]Run ")).unwrap_or(0);
     let mut size = 0;
     let mut from = end;
-    while from > 0 && size + lines[from - 1].len() < letters {
+    while from > begin && size + lines[from - 1].len() < letters {
         from -= 1;
         size += lines[from].len() + 1;
     }
     lines[from..end].join("\n")
+}
+
+/// Programs colour their words with signs such as ESC[31m.
+fn without_colours(line: &str) -> String {
+    let mut parts = line.split("\u{1b}[");
+    let first = parts.next().unwrap_or("").to_string();
+    parts.fold(first, |all, p| all + p.split_once(|c: char| c.is_ascii_alphabetic()).map_or("", |(_, rest)| rest))
 }
 
 #[cfg(test)]
@@ -254,5 +280,8 @@ mod tests {
         assert_eq!(ending(log, 1000), "building\n1 test failed\n##[error]Process completed with exit code 1.");
         assert_eq!(ending(log, 50), "##[error]Process completed with exit code 1.");
         assert_eq!(ending("Size Z here\nlast", 100), "Size Z here\nlast");
+        // only the step that failed, without its colours
+        let steps = "##[group]Run npm ci\nadded 9 packages\n##[group]Run npm test\n\u{1b}[36;1mnpm test\u{1b}[0m\n\u{1b}[31mbroken\u{1b}[0m sail\n##[error]1";
+        assert_eq!(ending(steps, 1000), "##[group]Run npm test\nnpm test\nbroken sail\n##[error]1");
     }
 }
