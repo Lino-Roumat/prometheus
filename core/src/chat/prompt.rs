@@ -11,9 +11,13 @@ use crate::wire::{call_id, Picture, ToolCall, Turn};
 use base64::{engine::general_purpose::STANDARD, Engine};
 
 /// Kept short on purpose: small local models pay for every extra word in speed and attention.
-fn instructions() -> String {
+fn instructions(files: bool) -> String {
     let today = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc()).date();
-    format!("Today is {today}. Answer in the language of the question, in Markdown. When a code block is a whole file, put its name after the language, like ```python main.py. Write a web page as one ```html file that loads nothing from the internet, and a document worth keeping as ```markdown Its title. To change an earlier file, write all of it again under the same name.")
+    let first = format!("Today is {today}. Answer in the language of the question, in Markdown.");
+    if files {
+        return first;
+    }
+    format!("{first} When a code block is a whole file, put its name after the language, like ```python main.py. Write a web page as one ```html file that loads nothing from the internet, and a document worth keeping as ```markdown Its title. To change an earlier file, write all of it again under the same name.")
 }
 
 fn turn(store: &Store, m: &Message, model: &Model, is_question: bool) -> Result<Turn> {
@@ -57,6 +61,14 @@ fn in_words(used: &[Used]) -> String {
     format!("[For the answer above, these tools were used:{lines}]\n\n")
 }
 
+/// The project is not as the model left it when the person took its changes back.
+fn undone(m: &Message) -> &'static str {
+    match m.changes.as_ref().and_then(|c| c["state"].as_str()) {
+        Some("undone" | "undoing") => "[I undid every change you made to the files in the answer above, so they are as they were before it.]\n\n",
+        _ => "",
+    }
+}
+
 /// What there was no room for, besides older messages.
 #[derive(Default)]
 pub struct Left {
@@ -66,7 +78,7 @@ pub struct Left {
 
 /// Everything up to the question this answer belongs to, and what had to be left out.
 pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>, tools: &Tools) -> Result<(Vec<Turn>, Left)> {
-    let mut out = vec![Turn::new("system", instructions())];
+    let mut out = vec![Turn::new("system", instructions(tools.iter().any(|t| t.writes_files())))];
     for hint in tools.iter().map(|t| t.hint()).filter(|h| !h.is_empty()) {
         out[0].text.push_str(&format!("\n\n{hint}"));
     }
@@ -77,10 +89,12 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
         let used = if m.steps.is_empty() { vec![] } else { store.used(&m.id)? };
         if !used.is_empty() && !tools.is_empty() {
             out.extend(with_calls(m, &used));
+            told.push_str(undone(m));
             continue;
         }
         if !used.is_empty() {
             told.push_str(&in_words(&used));
+            told.push_str(undone(m));
         }
         if m.role == "assistant" && m.body.trim().is_empty() {
             // an answer that failed before its first word; its question goes with the next one

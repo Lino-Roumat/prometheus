@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
 import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp, webOn } from '../store'
 import { explain, inSettings, text } from '../text'
+import { AskCard } from '../agent/AskCard'
+import { Changed } from '../agent/Changed'
 import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
 import { kindOf } from '../steps/kinds'
@@ -100,6 +102,7 @@ function useStatus(m: Message, running: Progress | null): { mood: Mood; words: s
   const saved = useJustSaved(m.id)
   const behind = useApp((s) => s.chats.find((c) => c.id === running?.behind)?.title)
   if (running) {
+    if (m.steps.some((s) => s.state === 'asking')) return { mood: 'ask', words: text.agent.ask.label }
     const step = m.steps.find((s) => s.state === 'running')
     const phase = running.phase ?? 'reading'
     // after a slow tool it may have to wait for its turn again
@@ -137,6 +140,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
           : <span data-live={live}>{status.words}</span>}
       </div>
       {steps && (live || open) && <Steps m={m} live={live} thinking={live && status.words === t.thinking} />}
+      {live && m.steps.filter((s) => s.state === 'asking').map((s) => <AskCard key={s.id} step={s} m={m} />)}
       {m.memory && <MemoryNote m={m} step={m.memory} />}
       {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}
       {m.filesLeft && <p className="note">{text.projects.left(m.filesLeft)}</p>}
@@ -154,6 +158,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
           </div>
         </div>
       )}
+      {!live && m.changes && <Changed m={m} changes={m.changes} busy={busy} />}
       {!live && (
         <div className="under">
           {answer.trim() && <CopyButton value={withSources(answer, sources)} label={t.copyAnswer} />}

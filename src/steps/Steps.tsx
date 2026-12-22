@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { text } from '../text'
 import type { Message, Step } from '../types'
 import { Icon, type IconName } from '../ui/Icon'
+import { value } from './field'
 import { kindOf } from './kinds'
 import { told } from './say'
 import './steps.css'
@@ -10,7 +11,7 @@ const t = text.steps
 /** While it works, only the latest are shown, so the words beside Nano stay in view. */
 const LATEST = 8
 
-const ended = (s: Step) => s.state !== 'waiting' && s.state !== 'running'
+const ended = (s: Step) => s.state !== 'running'
 
 function Row({ icon, words, more }: { icon: IconName | null; words: ReactNode; more: ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -31,18 +32,18 @@ function Group({ steps }: { steps: Step[] }) {
   const s = steps.at(-1)!
   const kind = kindOf(s)
   const icon = !ended(s) ? null : s.state === 'done' ? 'check' : 'close'
-  const words = steps.length > 1 ? kind.together!(steps) : kind.line(s)
-  const more = steps.length > 1
-    ? steps.map((one) => <div key={one.id}>{kind.line(one)}</div>)
-    : kind.more?.(s)
-  return <Row icon={icon} words={s.state === 'stopped' ? `${words}, ${t.stopped}` : words} more={more} />
+  const doing = (kind.doing ?? kind.now)(s)
+  const words = s.state === 'running' ? doing : s.state === 'stopped' ? `${doing}, ${t.stopped}` : steps.length > 1 ? kind.together!(steps) : kind.line(s)
+  const more = steps.length > 1 ? steps.map((one) => <Group key={one.id} steps={[one]} />) : kind.more?.(s)
+  return <Row icon={icon} words={words} more={more} />
 }
 
 /** Puts steps of the same kind that follow each other together, as long as nothing was said between them. */
 function group(steps: Step[], said: Map<number, string>): { at: number; steps: Step[] }[] {
   const out: { at: number; steps: Step[] }[] = []
   steps.forEach((s, at) => {
-    if (s.state === 'waiting') return
+    // one that asks has a card of its own
+    if (s.state === 'waiting' || s.state === 'asking') return
     const last = out.at(-1)
     const joins = last && !said.has(at) && last.steps[0]!.tool === s.tool && kindOf(s).together && s.state === 'done' && last.steps[0]!.state === 'done'
     if (joins) last.steps.push(s)
@@ -69,6 +70,7 @@ export function Steps({ m, live, thinking }: { m: Message; live: boolean; thinki
       {rows.slice(hidden).map((r) => (
         <div key={m.steps[r.at]!.id}>
           {said.has(r.at) && <p className="said">{said.get(r.at)}</p>}
+          {r.steps.some((s) => value(s, 'copied')) && <Row icon="check" words={text.agent.steps.copied} more={null} />}
           <Group steps={r.steps} />
         </div>
       ))}

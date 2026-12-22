@@ -5,7 +5,9 @@ import { text } from '../text'
 import type { FileInfo, Project } from '../types'
 import { Icon } from '../ui/Icon'
 import { Ask, IconButton, Popover } from '../ui/parts'
+import { Busy } from '../sidebar/Busy'
 import { InstructionsDialog, ProjectDialog } from './Dialogs'
+import { Folder } from './Folder'
 import { LookButton } from './Picture'
 import { addProjectFiles, deleteProject, projectOf, removeProjectFile, saveProject } from './state'
 
@@ -69,7 +71,6 @@ function Files({ project: p }: { project: Project }) {
 export function ProjectPage() {
   const p = useApp((s) => projectOf(s, s.projectId))
   const all = useApp((s) => s.chats)
-  const busy = useApp((s) => s.busy)
   const [editing, setEditing] = useState(false)
   if (!p) return null
   const chats = all.filter((c) => c.projectId === p.id)
@@ -89,7 +90,7 @@ export function ProjectPage() {
           {chats.map((c) => (
             <button key={c.id} type="button" onClick={() => void openChat(c.id)}>
               <span>{c.title}</span>
-              {busy.includes(c.id) && <i className="busy" role="img" aria-label={text.side.busy} />}
+              <Busy chat={c.id} />
               <small>{t.when(c.updatedAt)}</small>
             </button>
           ))}
@@ -102,6 +103,7 @@ export function ProjectPage() {
           <p className="muted words">{p.instructions || t.noInstructions}</p>
         </section>
         <Files project={p} />
+        <Folder project={p} />
       </aside>
       {editing && <InstructionsDialog project={p} onClose={() => setEditing(false)} />}
     </div></div>

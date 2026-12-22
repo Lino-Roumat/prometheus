@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
-import { chosenEffort, chosenModel, get, notify, refreshChats, show, useApp, webOn } from '../store'
+import { attempt, chosenEffort, chosenModel, get, notify, refreshChats, show, useApp, webOn } from '../store'
 import { text } from '../text'
+import { projectOf } from '../projects/state'
 import type { FileInfo, OpenChat } from '../types'
 import { IconButton } from '../ui/parts'
 import { EffortMenu } from './EffortMenu'
@@ -27,6 +28,8 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
   const [over, setOver] = useState(false)
   const model = useApp(chosenModel)
   const busy = useApp((s) => !!chatId && s.busy.includes(chatId))
+  const folder = useApp((s) => projectOf(s, projectId ?? s.open?.chat.projectId)?.folder)
+  const cannotWork = folder && model && !model.tools
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
 
@@ -51,8 +54,19 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
     }
   }
 
+  const question = useApp((s) => s.asking.find((q) => q.chat === chatId))
+  /** While a step waits for a yes, what is typed is the answer to it. */
+  const instead = async (step: string) => {
+    if (sending || !draft.words.trim()) return
+    setSending(true)
+    const said = await attempt(call('reply', { id: step, yes: false, words: draft.words }).then(() => true))
+    if (said) change((d) => ({ ...d, words: '' }))
+    setSending(false)
+  }
+
   const ready = !!model && !busy && !sending && !reading && (!!draft.words.trim() || draft.files.length > 0)
   const send = async () => {
+    if (question) return instead(question.step)
     if (!ready) return
     setSending(true)
     try {
@@ -83,8 +97,9 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
           {reading > 0 && <span className="muted">{text.box.reading}</span>}
         </div>
       )}
+      {cannotWork && <p className="cannot">{text.agent.folder.noTools(model.name)}</p>}
       <textarea
-        ref={area} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : placeholder} value={draft.words}
+        ref={area} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : question ? text.agent.ask.instead : placeholder} value={draft.words}
         onChange={(e) => { const words = e.target.value; change((d) => ({ ...d, words })) }}
         onKeyDown={(e) => {
           // while composing accents or Chinese characters, Enter belongs to the keyboard
@@ -105,9 +120,9 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
         <span className="space" />
         <EffortMenu />
         <ModelMenu />
-        {busy
+        {busy && !(question && draft.words.trim())
           ? <IconButton className="send" icon="stop" label={text.box.stop} onClick={() => void call('stop', { id: chatId }).catch(notify)} />
-          : <IconButton className="send" icon="up" label={text.box.send} disabled={!ready} onClick={() => void send()} />}
+          : <IconButton className="send" icon="up" label={text.box.send} disabled={question ? sending : !ready} onClick={() => void send()} />}
       </div>
     </div>
   )

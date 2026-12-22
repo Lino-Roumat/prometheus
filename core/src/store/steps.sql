@@ -8,7 +8,7 @@ CREATE TABLE steps (
   tool        TEXT NOT NULL,
   -- what the model wrote, as JSON
   inputs      TEXT NOT NULL,
-  -- waiting, running, done, failed, refused, stopped
+  -- waiting, running, asking, done, failed, refused, stopped
   state       TEXT NOT NULL,
   -- what the screen shows of it, as JSON. Each tool has its own form
   shown       TEXT NOT NULL DEFAULT 'null',

@@ -5,6 +5,7 @@ import { attempt, saveSetting, useApp, usualModel } from '../store'
 import { text } from '../text'
 import type { Effort } from '../types'
 import { Icon } from '../ui/Icon'
+import { ProgramSettings } from '../agent/Programs'
 import { Button, Pick, Popover, Switch } from '../ui/parts'
 import { MemorySettings } from '../memory/MemorySettings'
 import { WebSettings } from '../web/WebSettings'
@@ -81,6 +82,7 @@ export function SettingsPage() {
       <Section name={t.models} about={t.modelsAbout}><Sources /><NewChats /></Section>
       <Section name={text.web.title} about={text.web.about}><WebSettings /></Section>
       <Section name={text.memory.title} about={text.memory.about}><MemorySettings /></Section>
+      <Section name={text.agent.programs.title} about={text.agent.programs.about}><ProgramSettings /></Section>
       <Section name={t.data} about={t.dataAbout}><Data /></Section>
       <Section name={t.about}><Row name={t.version(version)} about={t.versionAbout} /></Section>
     </div>

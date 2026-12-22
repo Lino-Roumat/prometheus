@@ -4,11 +4,14 @@
 pub use crate::store::StepState;
 pub use crate::wire::ToolSpec;
 
+use crate::agent::Agent;
 use crate::models::Model;
 use crate::problem::Result;
 use crate::store::{Chat, Store};
 use crate::web::{self, Web};
 use async_trait::async_trait;
+use futures_util::future::BoxFuture;
+use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -32,6 +35,16 @@ pub trait Tool: Send + Sync {
         false
     }
 
+    /// Asking for exactly the same again makes sense, such as looking whether something has ended.
+    fn repeats(&self) -> bool {
+        false
+    }
+
+    /// The person's files are its place to write, so whole files don't belong in the answer.
+    fn writes_files(&self) -> bool {
+        false
+    }
+
     /// What the screen shows before the tool has done anything.
     fn starting(&self, _inputs: &Value) -> Value {
         Value::Null
@@ -40,19 +53,39 @@ pub trait Tool: Send + Sync {
     /// Does the work. `inputs` is always an object, but what is in it is the model's and must be checked.
     /// The work is dropped at any point when the person presses Stop.
     async fn run(&self, inputs: Value, at: &At<'_>) -> Outcome;
+
+    /// Called once when the answer is over, however it ended and whether the tool was used or not.
+    async fn ended(&self, _message_id: &str) {}
 }
 
 /// Where a tool is being used.
 pub struct At<'a> {
     pub chat_id: &'a str,
     pub message_id: &'a str,
+    /// About how many letters of a result the model can take in without losing the rest of its work.
+    pub room: usize,
     pub(crate) show: &'a (dyn Fn(Value) + Send + Sync),
+    pub(crate) ask: &'a (dyn Fn(Value) -> BoxFuture<'a, Reply> + Send + Sync),
+}
+
+/// What the person answered to a question about a step.
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct Reply {
+    pub yes: bool,
+    /// What to do instead, in their words.
+    #[serde(default)]
+    pub words: String,
 }
 
 impl At<'_> {
     /// Replaces what the screen shows of this step. It is saved each time, so not for every small change.
     pub fn show(&self, shown: Value) {
         (self.show)(shown);
+    }
+
+    /// Shows the question and waits until the person answers, however long that takes.
+    pub async fn ask(&self, shown: Value) -> Reply {
+        (self.ask)(shown).await
     }
 }
 
@@ -76,6 +109,19 @@ impl Outcome {
     pub fn failed(said: impl Into<String>, shown: Value) -> Outcome {
         Outcome { state: StepState::Failed, ..Outcome::done(said, shown) }
     }
+    /// What the person said instead is kept in the step as `words`.
+    pub fn refused(reply: &Reply, mut shown: Value) -> Outcome {
+        let words = match reply.words.trim() {
+            "" => "The person said no, so nothing was done. Do not try the same in another way. Go on without it, or say what you need and why.".into(),
+            w => {
+                if let Some(s) = shown.as_object_mut() {
+                    s.insert("words".into(), w.into());
+                }
+                format!("The person said no, so nothing was done. They said: {w}")
+            }
+        };
+        Outcome { state: StepState::Refused, ..Outcome::done(words, shown) }
+    }
     pub fn later(mut self, said: impl Into<String>) -> Outcome {
         self.later = Some(said.into());
         self
@@ -90,6 +136,7 @@ pub struct Toolbox {
     pub always: Tools,
     pub web: Arc<Web>,
     pub store: Arc<Store>,
+    pub agent: Arc<Agent>,
 }
 
 impl Toolbox {
@@ -100,6 +147,9 @@ impl Toolbox {
         let mut tools = self.always.clone();
         if chat.web {
             tools.extend(web::offered(&self.web, &self.store, model));
+        }
+        if let Some(project) = &chat.project_id {
+            tools.extend(self.agent.tools(&self.store.project(project)?)?);
         }
         Ok(tools)
     }

@@ -35,6 +35,8 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .chat-row:hover .chat-link, .chat-row:focus-within .chat-link { padding-right: 40px; }
 .menu.chat-menu { width: 12rem; right: 0; top: calc(100% + 2px); bottom: auto; }
 .busy { width: 7px; height: 7px; flex: none; background: var(--local); animation: blink 1.2s step-end infinite; }
+/* the same yellow as the sign beside Nano when it asks */
+.busy[data-asks='true'] { background: #f2b705; }
 @keyframes blink { 50% { opacity: .25 } }
 .rename { width: calc(100% - 16px); height: 2.25rem; margin: 0 8px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 6px; background: var(--card); }
 

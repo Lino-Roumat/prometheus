@@ -6,5 +6,8 @@ button.step:hover { color: var(--tx); }
 .step > :last-child { flex: none; }
 .step > span { min-width: 0; overflow-wrap: anywhere; }
 .step-more { margin: 4px 0 8px 54px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+/* the steps inside one line need no room for Nano */
+.step-more .step > :first-child { margin-right: 6px; }
+.step-more .step-more { margin-left: 24px; }
 .thoughts { max-height: 22rem; overflow-y: auto; white-space: pre-wrap; }
 .said { margin: 8px 0 4px 54px; color: var(--tx); line-height: 1.6; user-select: text; }

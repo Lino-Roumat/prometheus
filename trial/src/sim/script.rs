@@ -4,7 +4,7 @@
 //! "busy" is refused, "nothing" gives an empty answer, "toolong" stops at the length limit.
 //! "Use:" asks for tools, as in "Use: look_up {"word":"tides"} + look_up {"word":"moon"} then look_up {}",
 //! where "+" is at the same time and "then" is after reading what was found. It ends by saying what it found,
-//! or nothing at all if the question holds "silent".
+//! or nothing at all if the question holds "silent". A tool after "cut" is asked for with too many words.
 //! Anything else is repeated back.
 //! Asked what to remember, it answers with what follows "Learn this:", with a new line for each "|".
 
@@ -48,8 +48,21 @@ impl Drop for Writing {
     }
 }
 
+/// What Prometheus says itself to keep a model going, see core/src/chat/rounds.rs.
+fn is_aside(m: &Value) -> bool {
+    let said = m["content"].as_str().unwrap_or("");
+    ["Now answer my question", "Your call of ", "You were cut off", "That was the last step"].iter().any(|a| said.starts_with(a))
+}
+
+/// More than a model with this memory can hold, counted less kindly than Prometheus does.
+pub fn too_long(b: &Value, memory: usize) -> Option<Response> {
+    let letters = b["messages"].to_string().chars().count() + b["tools"].to_string().chars().count();
+    let said = format!("the request exceeds the available context size ({} tokens)", letters / 3);
+    (letters / 3 > memory).then(|| (StatusCode::BAD_REQUEST, Json(json!({ "error": { "message": said } }))).into_response())
+}
+
 fn last_question(b: &Value) -> String {
-    let content = b["messages"].as_array().and_then(|m| m.iter().rfind(|m| m["role"] == "user")).map(|m| m["content"].clone()).unwrap_or_default();
+    let content = b["messages"].as_array().and_then(|m| m.iter().rfind(|m| m["role"] == "user" && !is_aside(m))).map(|m| m["content"].clone()).unwrap_or_default();
     match content {
         Value::Array(parts) => format!("[{} picture] {}", parts.len() - 1, parts[0]["text"].as_str().unwrap_or("")),
         v => v.as_str().unwrap_or("").to_string(),
@@ -70,7 +83,14 @@ fn found(b: &Value) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for m in b["messages"].as_array().into_iter().flatten() {
         match m["role"].as_str() {
-            Some("user") if last_question(b) != "Now answer my question, using what you found." => out.clear(),
+            // a call that was cut off is not tried again
+            Some("user") if is_aside(m) => out.extend(m["content"].as_str().unwrap().starts_with("Your call").then(String::new)),
+            Some("user") => {
+                // rounds there was no more room for are a line each with the question
+                let noted = m["content"].as_str().and_then(|t| t.split_once("so read again what you need:"));
+                let gone = |lines: &str| lines.strip_prefix("\n- (").and_then(|l| l.split_once(" more")).map_or(0, |(n, _)| n.parse::<usize>().unwrap() - 1);
+                out = noted.map_or(vec![], |(_, lines)| vec![String::new(); lines.matches("\n- ").count() + gone(lines)]);
+            }
             Some("assistant") if m["tool_calls"].is_array() => out.push(String::new()),
             Some("tool") => out.last_mut().unwrap().push_str(&format!("{} ", m["content"].as_str().unwrap())),
             _ => {}
@@ -82,13 +102,14 @@ fn found(b: &Value) -> Vec<String> {
 /// The tools to ask for next, or None when there is nothing more to ask.
 fn uses(b: &Value, q: &str) -> Option<Vec<Line>> {
     let may = b["tools"].is_array() && b["tool_choice"] != "none";
+    let q = q.split("\n\n[What you already did").next()?;
     let next = q.split_once("Use:")?.1.split(" then ").nth(found(b).len()).filter(|_| may)?;
     let mut out: Vec<Line> = words("Let me look. ").collect();
     out.extend(next.split(" + ").enumerate().map(|(n, c)| {
-        let (name, inputs) = c.trim().split_once(' ').unwrap_or((c.trim(), ""));
+        let (name, inputs) = c.trim().trim_start_matches("cut ").split_once(' ').unwrap_or((c.trim(), ""));
         Line::Call(n, name.into(), inputs.into())
     }));
-    out.push(Line::End("tool_calls"));
+    out.push(Line::End(if next.contains("cut ") { "length" } else { "tool_calls" }));
     Some(out)
 }
 
@@ -111,7 +132,7 @@ fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
         return (out, 5);
     }
     match () {
-        _ if !found(b).is_empty() && q.contains("silent") => {}
+        _ if !found(b).is_empty() && q.contains("silent") && !b["messages"].as_array().unwrap().iter().any(is_aside) => {}
         _ if !found(b).is_empty() => {
             let all = format!("I found: {}", found(b).concat());
             if all.len() > 2000 { out.push(Line::Text(all)) } else { out.extend(words(&all)) }

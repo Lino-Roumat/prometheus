@@ -7,7 +7,7 @@ use super::lessons::lessons;
 use super::recall::newest_that_fit;
 use crate::models::Route;
 use crate::store::{Lesson, Memory};
-use crate::wire::{self, CutShort, Piece, Request, Turn};
+use crate::wire::{self, Piece, Request, Turn};
 use std::time::Duration;
 
 /// What was remembered, what someone wrote, and the right reply. Small models follow examples far better than
@@ -140,9 +140,9 @@ impl Lookout<'_> {
                 out.push_str(&t);
             }
         };
-        let CutShort(cut) = tokio::time::timeout(Duration::from_secs(90), wire::stream(&request, &mut on)).await.ok()?.ok()?;
+        let ended = tokio::time::timeout(Duration::from_secs(90), wire::stream(&request, &mut on)).await.ok()?.ok()?;
         // half a line could be half a fact
-        Some(if cut { vec![] } else { lessons(&out, &wrote, &known, self.project.is_some()) })
+        Some(if ended.cut_short { vec![] } else { lessons(&out, &wrote, &known, self.project.is_some()) })
     }
 }
 

@@ -67,6 +67,10 @@ node screens/installed-seal.ts
 if ($LASTEXITCODE -eq 1) { throw 'A web page got out of the sealed preview' }
 if ($LASTEXITCODE -ne 0) { throw 'The sealed preview could not be checked' }
 
+node screens/installed-fence.ts
+if ($LASTEXITCODE -ne 0) { throw 'Running programs could not be turned on' }
+if (@(Get-LocalUser Prometheus*).Count -ne 2) { throw 'The accounts of the fence are missing' }
+
 if (-not (Test-Path "$env:APPDATA\app.prometheus.desktop\prometheus.db")) { throw 'No data was saved' }
 if (-not (Get-ChildItem "$env:APPDATA\app.prometheus.desktop\copies\*.db")) { throw 'No daily copy was made' }
 
@@ -75,5 +79,8 @@ Close-App $run
 Start-Process "$env:LOCALAPPDATA\Prometheus\uninstall.exe" '/S' -Wait
 Start-Sleep 5
 if (Test-Path $app) { throw 'It was not removed' }
+if (Get-LocalUser Prometheus* -ErrorAction SilentlyContinue) { throw 'The accounts of the fence were left behind' }
+if (Get-LocalGroup Prometheus* -ErrorAction SilentlyContinue) { throw 'The group of the fence was left behind' }
+if (Test-Path "$env:ProgramData\Prometheus\fence") { throw 'The folder of the fence was left behind' }
 if (-not (Test-Path "$env:APPDATA\app.prometheus.desktop\prometheus.db")) { throw 'Removing the app must not remove the chats' }
 Write-Host 'Installed, opened, closed and removed.'

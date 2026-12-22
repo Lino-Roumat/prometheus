@@ -10,6 +10,8 @@ pub enum StepState {
     /// Another step comes first.
     Waiting,
     Running,
+    /// Waits for the person to allow something.
+    Asking,
     Done,
     Failed,
     /// The person said no.
@@ -22,6 +24,7 @@ impl StepState {
         match self {
             StepState::Waiting => "waiting",
             StepState::Running => "running",
+            StepState::Asking => "asking",
             StepState::Done => "done",
             StepState::Failed => "failed",
             StepState::Refused => "refused",
@@ -32,6 +35,7 @@ impl StepState {
         match s {
             "waiting" => StepState::Waiting,
             "running" => StepState::Running,
+            "asking" => StepState::Asking,
             "done" => StepState::Done,
             "refused" => StepState::Refused,
             "stopped" => StepState::Stopped,
@@ -93,7 +97,7 @@ pub fn of_message(db: &Connection, message_id: &str) -> Result<Vec<Step>> {
 
 /// Steps that had not ended when their answer did.
 pub fn stop(db: &Connection, message_id: &str) -> Result<()> {
-    db.execute("UPDATE steps SET state = 'stopped' WHERE message_id = ?1 AND state IN ('waiting', 'running')", [message_id])?;
+    db.execute("UPDATE steps SET state = 'stopped' WHERE message_id = ?1 AND state IN ('waiting', 'running', 'asking')", [message_id])?;
     Ok(())
 }
 

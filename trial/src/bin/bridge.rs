@@ -1,6 +1,6 @@
 //! Serves the built interface with the real core behind it and pretend model apps behind that.
 //! Usage: bridge <folder with the interface> <apps to open, separated by commas>. Prints its address.
-//! "tool" among the apps gives the models a pretend tool.
+//! "tool" among the apps gives the models a pretend tool, "closed" begins with running programs turned off.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -12,9 +12,11 @@ use futures_util::StreamExt;
 use prometheus_core::events::Event;
 use prometheus_core::preview::{self, Previews};
 use prometheus_core::{problem::Problem, secrets::InMemory, App, Config};
-use prometheus_trial::sim::{LookUp, World};
+use prometheus_trial::sim::{LookUp, Unfenced, World};
 use serde_json::{json, Value};
 use std::convert::Infallible;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
@@ -25,7 +27,10 @@ struct Bridge {
     events: broadcast::Sender<Event>,
     /// What the screen asked the computer to do, for the tests to look at.
     shell: Mutex<Vec<Value>>,
+    fence: Arc<Unfenced>,
     previews: Previews,
+    /// The folder the person always chooses.
+    boat: PathBuf,
     /// Pages run under an address of their own, as in the installed app.
     preview_address: String,
 }
@@ -39,20 +44,26 @@ async fn main() {
     let (events, _) = broadcast::channel(4096);
     let folder = tempfile::tempdir().unwrap();
     let send = events.clone();
+    let fence = Arc::new(Unfenced { on: (!apps.contains("closed")).into() });
     let config = Config {
         folder: folder.path().into(),
         secrets: Arc::new(InMemory::default()),
         addresses: world.addresses.clone(),
         tell: Arc::new(move |e| drop(send.send(e))),
         tools: if apps.contains("tool") { vec![Arc::new(LookUp::default())] } else { vec![] },
+        runner: Some(fence.clone()),
     };
+    let boat = tempfile::tempdir().unwrap().keep().join("Boat");
+    make_boat(&boat);
     let pages = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let bridge = Arc::new(Bridge {
         app: App::open(config).unwrap(),
         world,
         events,
         shell: Mutex::default(),
+        fence,
         previews: Previews::default(),
+        boat,
         preview_address: format!("http://preview.localhost:{}", pages.local_addr().unwrap().port()),
     });
     let page_routes = Router::new().route("/{id}", get(page)).with_state(bridge.clone());
@@ -67,6 +78,20 @@ async fn main() {
     let on = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     println!("http://{}", on.local_addr().unwrap());
     axum::serve(on, routes).await.unwrap();
+}
+
+/// A small project for the coding agent.
+fn make_boat(at: &std::path::Path) {
+    std::fs::create_dir_all(at.join("src")).unwrap();
+    for (name, text) in [
+        ("README.md", "# Boat\n\nA small boat.\n"),
+        ("src/sail.js", "export const height = 4\nexport const width = 2\n\nexport function area() {\n  return height * width\n}\n"),
+        ("src/old.js", "export const oars = 2\n"),
+        ("src/older.js", "export const paddle = 1\n"),
+        (".env", "KEY=abcdefgh12345\n"),
+    ] {
+        std::fs::write(at.join(name), text).unwrap();
+    }
 }
 
 type Shared = State<(Arc<Bridge>, Arc<String>)>;
@@ -93,6 +118,14 @@ async fn shell(State((b, _)): Shared, Path(name): Path<String>, Json(args): Json
         return reply(b.app.export(&to.path().join("all.zip")).await.map(|n| json!(n)));
     }
     match name.as_str() {
+        "choose_folder" => reply(b.app.set_folder(args["id"].as_str().unwrap(), &b.boat)),
+        "open_file" => reply(b.app.file_of(args["id"].as_str().unwrap(), args["path"].as_str().unwrap()).map(|_| Value::Null)),
+        "programs" => {
+            if let Some(on) = args["turn"].as_bool() {
+                b.fence.on.store(on, Relaxed);
+            }
+            reply(Ok(json!(b.fence.on.load(Relaxed))))
+        }
         "preview" => reply(Ok(json!(format!("{}/{}", b.preview_address, b.previews.add(args["page"].as_str().unwrap()))))),
         "save_text" => reply(Ok(json!(true))),
         _ => reply(Ok(Value::Null)),

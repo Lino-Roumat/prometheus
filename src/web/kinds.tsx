@@ -1,6 +1,6 @@
 // How a search and a page read look among the steps.
 
-import type { Kind } from '../steps/kinds'
+import type { Kind } from '../steps/field'
 import { explain, text } from '../text'
 import type { Step } from '../types'
 import { SourceLine } from './SourceList'
@@ -17,7 +17,8 @@ const more = (s: Step) => {
 export const webSearch: Kind = {
   mood: 'search',
   now: () => t.searching,
-  line: (s) => (s.state === 'failed' ? t.failed(of(s).what) : s.state === 'done' ? t.searched(of(s).what, of(s).sources.length) : t.searchingFor(of(s).what)),
+  doing: (s) => t.searchingFor(of(s).what),
+  line: (s) => (s.state === 'failed' ? t.failed(of(s).what) : t.searched(of(s).what, of(s).sources.length)),
   more,
 }
 
@@ -27,6 +28,6 @@ const site = (s: Step) => (/\./.test(of(s).what) ? siteOf(of(s).what) : '')
 export const readPage: Kind = {
   mood: 'search',
   now: () => t.reading,
-  line: (s) => (s.state === 'failed' ? t.notRead(site(s)) : s.state === 'done' ? t.read(site(s)) : t.reading),
+  line: (s) => (s.state === 'failed' ? t.notRead(site(s)) : t.read(site(s))),
   more,
 }

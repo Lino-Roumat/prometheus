@@ -7,7 +7,8 @@ import type { Chat, Project } from '../types'
 
 export type ProjectChange = Partial<Pick<Project, 'name' | 'about' | 'instructions' | 'icon' | 'colour' | 'pinned'>>
 
-function put(p: Project) {
+/** Shows a project as the core gave it back. */
+export function put(p: Project) {
   set({ projects: [p, ...get().projects.filter((x) => x.id !== p.id)] })
 }
 

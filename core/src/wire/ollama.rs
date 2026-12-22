@@ -1,8 +1,8 @@
-use super::{http, lines, text, think::Splitter, tools::Calls, CutShort, Piece, Request};
+use super::{http, lines, text, think::Splitter, tools::Calls, Ended, Piece, Request};
 use crate::problem::{Problem, Result};
 use serde_json::{json, Value};
 
-pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<CutShort> {
+pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<Ended> {
     let turns: Vec<Value> = r
         .turns
         .iter()
@@ -50,6 +50,7 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<C
     let mut split = Splitter::default();
     let mut calls = Calls::default();
     let mut cut = false;
+    let mut read = None;
     let result = lines(reply, |line| {
         let Ok(v) = serde_json::from_str::<Value>(line) else { return Ok(false) };
         if let Some(e) = v.get("error").and_then(Value::as_str) {
@@ -61,14 +62,12 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<C
         }
         split.push(text(&v, "/message/content"), on);
         calls.add(&v["message"]);
+        read = v.get("prompt_eval_count").and_then(Value::as_u64);
         cut = text(&v, "/done_reason") == "length";
         Ok(v.get("done").and_then(Value::as_bool).unwrap_or(false))
     })
     .await;
     split.end(on);
     result?;
-    if !cut {
-        calls.end(on);
-    }
-    Ok(CutShort(cut))
+    Ok(Ended { cut_short: cut, during: calls.end(cut, on), read })
 }

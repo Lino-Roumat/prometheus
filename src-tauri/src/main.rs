@@ -2,8 +2,11 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod fence;
 mod keys;
 
+use fence::Fenced;
+use prometheus_core::agent::runner::Runner;
 use prometheus_core::models::Addresses;
 use prometheus_core::preview::{Previews, HEADERS, NO_CALLS};
 use prometheus_core::problem::{Problem, Result};
@@ -46,6 +49,50 @@ async fn save_text(app: AppHandle, name: String, text: String) -> Result<bool> {
     let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(false) };
     std::fs::write(path, text)?;
     Ok(true)
+}
+
+/// Asks for the folder the coding agent may work in. None when the person changed their mind.
+#[tauri::command]
+async fn choose_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Result<Option<Value>> {
+    let (send, chosen) = tokio::sync::oneshot::channel();
+    let mut window = app.dialog().file();
+    if let Some(now) = core(&core_)?.folder_of(&id)? {
+        window = window.set_directory(now);
+    }
+    window.pick_folder(move |p| drop(send.send(p)));
+    let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    core(&core_)?.set_folder(&id, &path).map(Some)
+}
+
+/// Shows the project's folder in the file explorer.
+#[tauri::command]
+fn open_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Result<()> {
+    let folder = core(&core_)?.folder_of(&id)?.ok_or_else(|| Problem::new("folder_missing"))?;
+    app.opener().open_path(folder, None::<&str>).map_err(|e| Problem::new("folder_missing").detail(e.to_string()))
+}
+
+/// Opens a page, a picture or a text the agent made.
+#[tauri::command]
+fn open_file(app: AppHandle, core_: State<'_, Core>, id: String, path: String) -> Result<()> {
+    let file = core(&core_)?.file_of(&id, &path)?;
+    app.opener().open_path(file.to_string_lossy(), None::<&str>).map_err(|e| Problem::new("not_found").detail(e.to_string()))
+}
+
+/// Whether the agent can run programs: the fence around them is on. `turn` asks for that, or for taking it down.
+#[tauri::command]
+async fn programs(fenced: State<'_, Arc<Fenced>>, turn: Option<bool>) -> Result<bool> {
+    let fenced = fenced.inner().clone();
+    let work = tokio::task::spawn_blocking(move || match turn {
+        Some(on) => fenced.turn(on),
+        None => Ok(fenced.ready()),
+    });
+    work.await.unwrap_or_else(|e| Err(Problem::new("fence").detail(e.to_string())))
+}
+
+/// Makes the taskbar button blink when something waits for the person and they look elsewhere.
+#[tauri::command]
+fn call_back(window: WebviewWindow) {
+    let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
 }
 
 /// Keeps a web page for the sealed preview and returns its address.
@@ -130,18 +177,22 @@ fn main() {
         .register_uri_scheme_protocol("preview", |context, request| sealed_page(context.app_handle(), request.uri()))
         .setup(|app| {
             let handle = app.handle().clone();
+            let folder = app.path().app_data_dir()?;
+            let fenced = Arc::new(Fenced::new(Arc::new(keys::WindowsKeys), folder.clone()));
+            app.manage(fenced.clone());
             let config = Config {
-                folder: app.path().app_data_dir()?,
+                folder,
                 secrets: Arc::new(keys::WindowsKeys),
                 addresses: Addresses::default(),
                 tell: Arc::new(move |e| drop(handle.emit_to("main", "core", e))),
                 tools: vec![],
+                runner: Some(fenced),
             };
             let core: Core = tauri::async_runtime::block_on(async { App::open(config) });
             app.manage(core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, export, save_text, preview, open_copies, open_link, ready, minimize, maximize, close])
+        .invoke_handler(tauri::generate_handler![call, export, save_text, choose_folder, open_folder, open_file, programs, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {

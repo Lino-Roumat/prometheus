@@ -1,9 +1,11 @@
 //! Everything the screen can ask for, by name. The app and the test bridge both come through here.
 
+use crate::agent::undo::Edited;
 use crate::chat::first_title;
 use crate::models::{Model, PRESETS};
 use crate::problem::{Problem, Result};
 use crate::store::{ChatChange, Fact, NewAnswer, NewFile, ProjectChange, Service, PRIVATE};
+use crate::tools::Reply;
 use crate::{backup, export, App};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -64,6 +66,21 @@ struct ChangeProject {
     change: ProjectChange,
 }
 
+/// Undoes what an answer changed in the project's folder, or brings it back.
+#[derive(Deserialize)]
+struct UndoChanges {
+    id: String,
+    #[serde(default)]
+    back: bool,
+    edited: Edited,
+}
+
+#[derive(Deserialize)]
+struct SeeChange {
+    id: String,
+    path: String,
+}
+
 #[derive(Deserialize)]
 struct ProjectFile {
     id: String,
@@ -94,6 +111,14 @@ struct Choose {
 #[derive(Deserialize)]
 struct Id {
     id: String,
+}
+
+/// The answer to a step that asks.
+#[derive(Deserialize)]
+struct Replied {
+    id: String,
+    #[serde(flatten)]
+    reply: Reply,
 }
 
 #[derive(Deserialize)]
@@ -132,7 +157,7 @@ impl App {
         let (store, hub) = (&self.store, &self.hub);
         match name {
             "start" => answer(json!({
-                "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "settings": store.settings()?,
+                "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "asking": self.answers.open_questions(), "settings": store.settings()?,
                 "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"),
             })),
             "chats" => answer(store.chats()?),
@@ -155,7 +180,23 @@ impl App {
                     None => store.new_project(&c.change)?,
                 })
             }
-            "delete_project" => answer(store.delete_project(&given::<Id>(args)?.id)?),
+            "delete_project" => {
+                let id = given::<Id>(args)?.id;
+                let folder = self.folder_of(&id)?;
+                store.delete_project(&id)?;
+                self.left(folder)?;
+                Ok(Value::Null)
+            }
+            "forget_folder" => self.move_to(&given::<Id>(args)?.id, None),
+            "undo_changes" => {
+                let u: UndoChanges = given(args)?;
+                self.answers.check_free(&store.message(&u.id)?.chat_id)?;
+                answer(self.agent.undo(&u.id, u.back, u.edited).await?)
+            }
+            "see_change" => {
+                let c: SeeChange = given(args)?;
+                self.agent.see(&c.id, c.path).await
+            }
             "add_project_file" => {
                 let f: ProjectFile = given(args)?;
                 answer(store.add_project_file(&f.id, &f.file)?)
@@ -185,6 +226,10 @@ impl App {
             "stop" => {
                 self.answers.stop(&given::<Id>(args)?.id);
                 Ok(Value::Null)
+            }
+            "reply" => {
+                let r: Replied = given(args)?;
+                answer(self.answers.reply(&r.id, r.reply)?)
             }
             "show_version" => {
                 let id = given::<Id>(args)?.id;
@@ -249,6 +294,38 @@ impl App {
     pub async fn export(&self, to: &Path) -> Result<usize> {
         let (store, to) = (self.store.clone(), to.to_path_buf());
         tokio::task::spawn_blocking(move || export::write(&store, &to)).await.map_err(|e| Problem::new("files").detail(e.to_string()))?
+    }
+
+    /// The folder the coding agent works in. Not part of `call`: only the person chooses it, in a window of the app.
+    pub fn set_folder(&self, project: &str, folder: &Path) -> Result<Value> {
+        let folder = self.agent.check_folder(folder)?;
+        self.move_to(project, Some(&folder))
+    }
+
+    fn move_to(&self, project: &str, folder: Option<&str>) -> Result<Value> {
+        let before = self.folder_of(project)?;
+        let now = self.store.set_project_folder(project, folder)?;
+        self.left(before)?;
+        answer(now)
+    }
+
+    /// Two projects can share a folder, so it is only left when none has it.
+    fn left(&self, folder: Option<String>) -> Result<()> {
+        if let Some(f) = folder {
+            if !self.store.projects()?.iter().any(|p| p.folder.as_ref() == Some(&f)) {
+                self.agent.leave(&f);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn folder_of(&self, project: &str) -> Result<Option<String>> {
+        Ok(self.store.project(project)?.folder)
+    }
+
+    /// A file an answer made or changed, for the person to open.
+    pub fn file_of(&self, message: &str, path: &str) -> Result<std::path::PathBuf> {
+        self.agent.to_open(message, path)
     }
 
     fn show(&self, id: &str) -> Result<Value> {

@@ -102,7 +102,7 @@ async fn a_model_that_goes_in_circles_is_stopped() {
     let (t, tool) = trial(&["strata"]).await;
     let id = t.ask(None, QWEN, &format!("Use: {}", [r#"look_up {"word":"tides"}"#; 20].join(" then "))).await;
     let m = t.done(&id).await;
-    assert_eq!((m["state"].as_str(), m["steps"].as_array().unwrap().len()), (Some("done"), 8));
+    assert_eq!((m["state"].as_str(), m["steps"].as_array().unwrap().len()), (Some("done"), 5));
     assert_eq!(tool.begun.load(SeqCst), 2);
     let last = t.world.state.questions("strata").pop().unwrap();
     assert_eq!((last["tool_choice"].as_str(), last["tools"].is_array()), (Some("none"), true));

@@ -4,7 +4,7 @@ use prometheus_core::events::Event;
 use prometheus_core::secrets::InMemory;
 use prometheus_core::tools::Tools;
 use prometheus_core::{problem::Problem, App, Config};
-use prometheus_trial::sim::{World, KEY};
+use prometheus_trial::sim::{Unfenced, World, KEY};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -25,7 +25,7 @@ pub fn open(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>) -> Ap
 pub fn open_with(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>, tools: Tools) -> App {
     let events = events.clone();
     let tell = Arc::new(move |e| events.lock().unwrap().push(e));
-    App::open(Config { folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell, tools }).unwrap()
+    App::open(Config { folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell, tools, runner: Some(Arc::new(Unfenced { on: true.into() })) }).unwrap()
 }
 
 impl Trial {

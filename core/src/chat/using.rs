@@ -5,9 +5,9 @@ use super::job::{Desk, Job};
 use crate::events::Event;
 use crate::problem::Result;
 use crate::store::{NewStep, Step, StepState};
-use crate::tools::{At, Outcome, Tool, Tools};
+use crate::tools::{At, Outcome, Reply, Tool, Tools};
 use crate::wire::{ToolCall, Turn};
-use futures_util::future::join_all;
+use futures_util::future::{join_all, BoxFuture};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -38,11 +38,13 @@ impl Job {
         let mut steps = self.all.store.add_steps(&self.answer, round, body_at, thinking_at, new.collect())?;
         steps.iter().for_each(|s| self.tell_step(s));
 
+        // a quarter of the memory, at a careful three letters for each token
+        let room = desk.route.memory.map_or(60_000, |m| (m as usize / 4 * 3).clamp(2000, 60_000));
         let work = async {
             let mut said = vec![];
             while !ready.is_empty() {
                 let beside = ready.iter().take_while(|r| matches!(r, Ready::Use(t, _) if t.alongside())).count().max(1);
-                let group = ready.drain(..beside).zip(steps.drain(..beside)).map(|(r, s)| self.step(r, s));
+                let group = ready.drain(..beside).zip(steps.drain(..beside)).map(|(r, s)| self.step(r, s, room));
                 for result in join_all(group).await {
                     said.push(result?);
                 }
@@ -53,7 +55,12 @@ impl Job {
         let mut done = None;
         tokio::select! {
             r = &mut work => done = Some(r),
-            _ = tokio::time::sleep(PATIENCE) => desk.turn = None,
+            _ = tokio::time::sleep(PATIENCE) => {
+                desk.turn = None;
+                if let Some(me) = self.all.running.lock().unwrap().get_mut(&self.chat) {
+                    me.phase = None;
+                }
+            }
         }
         let said = match done {
             Some(r) => r?,
@@ -71,7 +78,7 @@ impl Job {
     }
 
     /// One step, from its start to its end. Returns what the model is told.
-    async fn step(&self, ready: Ready, step: Step) -> Result<String> {
+    async fn step(&self, ready: Ready, step: Step, room: usize) -> Result<String> {
         let store = &self.all.store;
         let started = Instant::now();
         let step = Mutex::new(step);
@@ -86,11 +93,24 @@ impl Job {
         let end = match ready {
             Ready::Wrong(why) => Outcome::failed(why, Value::Null),
             Ready::Use(tool, inputs) => {
+                let id = step.lock().unwrap().id.clone();
+                let ask = |shown: Value| -> BoxFuture<Reply> {
+                    let id = id.clone();
+                    let change = &change;
+                    Box::pin(async move {
+                        // open before it is shown, so that the quickest click finds it
+                        let question = self.all.asking.open(&self.chat, &id);
+                        let _ = change(&|s| (s.state, s.shown) = (StepState::Asking, shown.clone()), None);
+                        let reply = question.wait().await;
+                        let _ = change(&|s| s.state = StepState::Running, None);
+                        reply
+                    })
+                };
                 let show = |shown: Value| {
                     // it is saved again when the step ends
                     let _ = change(&|s| s.shown = shown.clone(), None);
                 };
-                tool.run(inputs, &At { chat_id: &self.chat, message_id: &self.answer, show: &show }).await
+                tool.run(inputs, &At { chat_id: &self.chat, message_id: &self.answer, room, show: &show, ask: &ask }).await
             }
         };
         let ended = |s: &mut Step| {
@@ -112,7 +132,7 @@ fn look_at(tools: &Tools, call: &ToolCall, before: &[Turn]) -> Ready {
         return Ready::Wrong("The inputs were not a complete JSON object, so nothing was done. Write the call again.".into());
     };
     let same = before.iter().rev().filter_map(|t| t.of.as_ref()).take_while(|c| c.name == call.name && c.inputs == call.inputs).count();
-    if same >= CIRCLES {
+    if same >= CIRCLES && !tool.repeats() {
         return Ready::Wrong("You already asked for exactly this, and the result above is still right. Use it, or do something else.".into());
     }
     Ready::Use(tool.clone(), inputs)

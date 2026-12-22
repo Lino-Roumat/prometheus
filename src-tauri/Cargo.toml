@@ -3,6 +3,8 @@ name = "prometheus"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+# the other program is the helper of the fence
+default-run = "prometheus"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -10,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 prometheus-core.workspace = true
+prometheus-fence.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
