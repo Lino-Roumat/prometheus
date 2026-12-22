@@ -4,7 +4,7 @@
 use super::{recalled, Around, Looked, Web};
 use crate::models::{Model, Place};
 use crate::problem::Result;
-use crate::store::Store;
+use crate::store::{Step, Store};
 use crate::tools::{At, Outcome, Tool, ToolSpec, Tools};
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -26,6 +26,11 @@ pub fn offered(web: &Arc<Web>, store: &Arc<Store>, model: &Model) -> Tools {
     vec![new(SEARCH, (memory / 8).clamp(600, 3000)), new(READ, (memory / 4).clamp(1000, 10_000))]
 }
 
+/// What the searches and page reads among these steps found.
+pub fn looked(steps: &[Step]) -> impl Iterator<Item = Looked> + '_ {
+    steps.iter().filter(|s| s.tool == SEARCH || s.tool == READ).filter_map(|s| serde_json::from_value(s.shown.clone()).ok())
+}
+
 struct Lookup {
     web: Arc<Web>,
     store: Arc<Store>,
@@ -36,17 +41,16 @@ struct Lookup {
 impl Lookup {
     /// What was looked up in this chat before, and everything the person wrote in it.
     fn before(&self, message: &str) -> Result<(Vec<Looked>, Vec<Looked>, Vec<String>)> {
-        let looked = |steps: Vec<crate::store::Step>| steps.into_iter().filter(|s| s.tool == SEARCH || s.tool == READ).filter_map(|s| serde_json::from_value::<Looked>(s.shown).ok());
         let (mut earlier, mut person) = (vec![], vec![]);
         for m in self.store.messages_before(message)? {
             if m.role == "user" {
                 person.push(m.body);
             }
-            earlier.extend(looked(m.steps));
+            earlier.extend(looked(&m.steps));
         }
         // the step that is running now is in there too, still without any result
-        let now = self.store.message(message)?.steps.into_iter().filter(|s| s.total_ms.is_some()).collect();
-        Ok((looked(now).collect(), earlier, person))
+        let now: Vec<Step> = self.store.message(message)?.steps.into_iter().filter(|s| s.total_ms.is_some()).collect();
+        Ok((looked(&now).collect(), earlier, person))
     }
 }
 

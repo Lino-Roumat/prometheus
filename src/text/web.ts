@@ -24,6 +24,6 @@ export const web = {
   read: (site: string) => `Read ${site}`,
   failed: (words: string) => (words ? `Could not search for “${words}”` : 'Could not search the web'),
   notRead: (site: string) => (site ? `Could not read ${site}` : 'Could not read a page'),
-  usedUp: 'The free searches of today are used up, so this answer could not be checked on the web. They start again tomorrow.',
+  usedUp: 'The free searches are used up for now, so this answer could not be fully checked on the web. Settings shows when they start again.',
   sources: 'Sources',
 }

@@ -2,12 +2,11 @@
 
 import type { Kind } from '../steps/kinds'
 import { explain, text } from '../text'
-import type { Looked, Step } from '../types'
+import type { Step } from '../types'
 import { SourceLine } from './Sources'
-import { siteOf } from './sources'
+import { lookedIn as of, siteOf } from './sources'
 
 const t = text.web
-const of = (s: Step) => s.shown as Looked
 
 const more = (s: Step) => {
   const { sources, problem } = of(s)

@@ -1,7 +1,7 @@
 // The numbers a model writes after what it found on the web, and the pages they stand for.
 
 import type { Link, Parent, PhrasingContent, Root, RootContent } from 'mdast'
-import type { Looked, Message, WebSource } from '../types'
+import type { Looked, Message, Step, WebSource } from '../types'
 
 // [1], [1, 3] or 【1】
 const MARK = /[[【](\d{1,3}(?:\s*,\s*\d{1,3})*)[\]】]/g
@@ -49,9 +49,12 @@ export function named(body: string, known: WebSource[], own: WebSource[]): Named
   return (some.length ? some : own).map((s, i) => ({ ...s, label: i + 1 }))
 }
 
+/** What a step looked up. One that never started, because the model asked wrongly, holds nothing. */
+export const lookedIn = (s: Step): Looked => (s.shown as Looked | null) ?? { what: '', sources: [] }
+
 /** What was looked up for an answer. */
 export const lookedUp = (m: Message): Looked[] =>
-  m.steps.filter((s) => s.tool === 'web_search' || s.tool === 'read_page').map((s) => s.shown as Looked)
+  m.steps.filter((s) => s.tool === 'web_search' || s.tool === 'read_page').map(lookedIn)
 
 /** Each page once. */
 export function pages(all: Looked[]): WebSource[] {

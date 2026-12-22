@@ -9,7 +9,7 @@ pub use tools::offered;
 
 use crate::chat::{closest, tokens};
 use crate::problem::{Problem, Result};
-use crate::store::Store;
+use crate::store::{Step, Store};
 use crate::wire::http::public;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -285,6 +285,18 @@ fn shorten(passages: &[String], room: u64) -> String {
         }
     }
     out
+}
+
+/// The pages that belong under an answer someone reads outside Prometheus: the ones found for it, and earlier
+/// ones it names. `known` grows with each answer of the chat.
+pub fn under(steps: &[Step], body: &str, known: &mut Vec<Source>) -> Vec<Source> {
+    let own: Vec<Source> = tools::looked(steps).flat_map(|l| l.sources).collect();
+    for s in &own {
+        if known.iter().all(|k| k.n != s.n) {
+            known.push(s.clone());
+        }
+    }
+    known.iter().filter(|k| own.iter().any(|o| o.n == k.n) || body.contains(&format!("[{}]", k.n))).cloned().collect()
 }
 
 /// What later questions are told of it, instead of all the text.
