@@ -2,7 +2,7 @@
 
 mod common;
 use common::*;
-use prometheus_trial::sim::KEY;
+use prometheus_trial::sim::{World, KEY};
 use serde_json::{json, Value};
 
 fn source<'a>(all: &'a Value, id: &str) -> &'a Value {
@@ -98,4 +98,12 @@ async fn addresses_that_would_leak_are_refused() {
     let c = |url: &str| json!({ "kind": "other", "name": "X", "url": url, "key": "k" });
     assert_eq!(t.code("connect", c("http://example.com/v1")).await, "unsafe_address");
     assert_eq!(t.code("connect", c("example.com")).await, "bad_address");
+}
+
+#[tokio::test]
+async fn the_address_of_a_closed_app_is_never_given_to_another_server() {
+    let world = World::new(&[]).await;
+    let address = world.addresses.ollama.trim_start_matches("http://");
+    assert!(tokio::net::TcpStream::connect(address).await.is_err());
+    assert!(tokio::net::TcpListener::bind(address).await.is_err());
 }
