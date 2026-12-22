@@ -70,6 +70,9 @@ fn start() -> io::Result<i32> {
     for name in ["FENCE_LINE", "FENCE_FOLDER", "FENCE_SID"] {
         inside.insert(name.into(), var(name)?);
     }
+    if let Ok(t) = var("FENCE_TRY") {
+        inside.insert("FENCE_TRY".into(), t);
+    }
     unsafe {
         let mut place = desktop(&[&ready.offline, &ready.online])?;
         names::open_to(&[key::COMMON, &ready.offline, &ready.online])?;

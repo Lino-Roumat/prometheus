@@ -35,6 +35,27 @@ unsafe fn narrowed(sid: &str) -> io::Result<HANDLE> {
     let (everyone, common, project) = (Sid::read("S-1-1-0")?, Sid::read(key::COMMON)?, Sid::read(sid)?);
     let only = [everyone.0, login, common.0, project.0].map(|s| SID_AND_ATTRIBUTES { Sid: s, Attributes: 0 });
     let mut narrow: HANDLE = ptr::null_mut();
+    let t = var("FENCE_TRY").unwrap_or_default();
+    if !t.is_empty() {
+        let me = Sid::read(&myself()?)?;
+        let more: Vec<Sid> = ["S-1-5-11", "S-1-5-4", "S-1-2-0", "S-1-5-32-545", "S-1-5-12", "S-1-5-18", "S-1-5-113", "S-1-5-15", "S-1-5-64-10"].iter().map(|s| Sid::read(s).unwrap()).collect();
+        let mut all: Vec<SID_AND_ATTRIBUTES> = only.to_vec();
+        let plain = |s| SID_AND_ATTRIBUTES { Sid: s, Attributes: 0 };
+        let mut flags = DISABLE_MAX_PRIVILEGE | WRITE_RESTRICTED;
+        let mut off = vec![];
+        match t.as_str() {
+            "me" => all.push(plain(me.0)),
+            "au" => all.push(plain(more[0].0)),
+            "all" => { all.push(plain(me.0)); all.extend(more.iter().map(|s| plain(s.0))) }
+            "read" => { all.push(plain(me.0)); all.extend(more.iter().map(|s| plain(s.0))); flags = DISABLE_MAX_PRIVILEGE }
+            "none" => all.clear(),
+            "deny" => { all.clear(); off.push(plain(more[0].0)) }
+            "priv" => flags = WRITE_RESTRICTED,
+            _ => {}
+        }
+        ok(CreateRestrictedToken(own, flags, off.len() as u32, off.as_ptr(), 0, ptr::null(), all.len() as u32, if all.is_empty() { ptr::null() } else { all.as_ptr() }, &mut narrow), "try")?;
+        return Ok(narrow);
+    }
     ok(CreateRestrictedToken(own, DISABLE_MAX_PRIVILEGE | WRITE_RESTRICTED, 0, ptr::null(), 0, ptr::null(), only.len() as u32, only.as_ptr(), &mut narrow), "narrow the token")?;
     // programs must be able to use the pipes and events they make themselves
     let sd = descriptor(&format!("D:(A;;GA;;;{})(A;;GA;;;{})(A;;GA;;;{sid})(A;;GA;;;SY)", myself()?, sid_text(login)?))?;
