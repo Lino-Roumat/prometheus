@@ -32,3 +32,11 @@ npm test                             # small parts of the interface
 cargo test -p prometheus-core -p prometheus-trial
 npm run screens                      # the real screens, with pretend models
 ```
+
+## Publishing a release
+
+1. Set the new version in `Cargo.toml`, `package.json` and `src-tauri/tauri.conf.json`, then run `npm install` and `cargo check` so both lock files follow.
+2. Write what is new for the person using the app in `releases/v<version>.md`.
+3. Merge to `main`, then put the tag `v<version>` on that commit.
+
+The tag starts `.github/workflows/release.yml`: it runs every check above, tries the installer on Windows, and publishes that same installer. Nothing is published when a check fails.

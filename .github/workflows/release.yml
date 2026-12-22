@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  ready:
+    name: Version and notes match the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: node scripts/check-release.mjs "$GITHUB_REF_NAME"
+
+  checks:
+    needs: ready
+    uses: ./.github/workflows/checks.yml
+
+  publish:
+    name: Publish
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      # the very file that was installed and opened in the checks
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: installer }
+      - name: Publish the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s globstar nullglob
+          setup=(installer/**/*-setup.exe)
+          if [ "${#setup[@]}" -ne 1 ]; then echo "Expected one installer, found ${#setup[@]}"; exit 1; fi
+          gh release create "$GITHUB_REF_NAME" "${setup[0]}" --verify-tag \
+            --title "Prometheus ${GITHUB_REF_NAME#v}" --notes-file "releases/$GITHUB_REF_NAME.md"
