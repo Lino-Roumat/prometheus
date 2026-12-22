@@ -5,8 +5,6 @@ use super::api::{sid_text, wide, zero, Sid};
 use std::{io, mem, ptr};
 use windows_sys::Win32::{Foundation::*, Security::Authorization::*, Security::*};
 
-/// Windows' own words for "whoever owns it".
-pub const OWNER: &str = "S-1-3-4";
 pub const ALL: u32 = 0x001F_01FF;
 /// Everything but changing the rights themselves and becoming the owner.
 pub const CHANGE: u32 = 0x0013_01BF;

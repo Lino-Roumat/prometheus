@@ -11,7 +11,7 @@ mod wall;
 
 use crate::{env, key};
 use api::{other, plain};
-use rights::{allow, give, take, Rule, ALL, DELETE, LOOK, OWNER, READ, WRITING};
+use rights::{allow, give, take, Rule, ALL, DELETE, LOOK, READ, WRITING};
 use setup::Ready;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -157,7 +157,7 @@ impl Fence {
         let _ = fs::remove_dir_all(home);
         // without the fence its accounts are gone, and without the project its rights are
         let Some(ready) = setup::ready().filter(|_| Path::new(&project).is_dir()) else { return Ok(()) };
-        let all = [ready.group.as_str(), &key.sid, OWNER];
+        let all = [ready.group.as_str(), &key.sid];
         for guarded in git_places(&project) {
             take(&guarded.0, &all)?;
         }
@@ -170,12 +170,9 @@ impl Fence {
     }
 }
 
-/// Rights for a project's own places. The person keeps theirs over what programs make, and a program that
-/// owns a file may not change who can use it.
-fn may_change<'a>(ready: &'a Ready, sid: &'a str, person: &'a str) -> [Rule<'a>; 4] {
-    let t = std::env::var("FENCE_TRY").unwrap_or_default();
-    let owner = match t.as_str() { "no" => allow(person, READ, true), "change" => allow(OWNER, rights::CHANGE, true), "dac" => allow(OWNER, READ | 0x40000, true), "all" => allow(OWNER, ALL, true), "here" => allow(OWNER, READ, false), _ => allow(OWNER, READ, true) };
-    [allow(&ready.group, rights::CHANGE, true), allow(sid, rights::CHANGE, true), allow(person, ALL, true), owner]
+/// Rights for a project's own places. The person keeps theirs over what programs make.
+fn may_change<'a>(ready: &'a Ready, sid: &'a str, person: &'a str) -> [Rule<'a>; 3] {
+    [allow(&ready.group, rights::CHANGE, true), allow(sid, rights::CHANGE, true), allow(person, ALL, true)]
 }
 
 /// The project's private folder: settings, caches and temporary files of what runs in it.
