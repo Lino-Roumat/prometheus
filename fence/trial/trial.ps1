@@ -139,6 +139,23 @@ try {
   Fenced "powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt" | Out-Host
   Copy-Item "$project\work-inside.txt" $out -ErrorAction SilentlyContinue
 
+  Write-Host '== Links that lead out of a project'
+  $linked = "$real\Documents\linked project"; $away = "$real\Documents\where links lead"
+  New-Item -ItemType Directory -Force "$linked\deep", "$away\in it" | Out-Null
+  'keep' | Set-Content "$away\in it\a.txt"
+  New-Item -ItemType Junction "$linked\out" -Target $away | Out-Null
+  New-Item -ItemType Junction "$linked\deep\out" -Target $away | Out-Null
+  $theirs = { (icacls $away /T | Out-String) -split "`r?`n" | Where-Object { $_ -match 'Prometheus|Mandatory|S-1-5-21' } }
+  $home1 = "$(Fenced '$env:USERPROFILE' 'offline' $linked)".Trim()
+  Expect 'no rights go through a link' (-not (& $theirs)) "$(& $theirs)"
+  Remove-Item "$home1\.gitconfig" -Force
+  New-Item -ItemType SymbolicLink "$home1\.gitconfig" -Target "$away\in it\a.txt" | Out-Null
+  Expect 'work goes on' ((Fenced 'git config user.name' 'online' $linked) -eq 'Ann') ''
+  Expect 'no mark goes through a link' (-not (& $theirs)) "$(& $theirs)"
+  Expect "git's settings are not written through a link" ((Get-Content "$away\in it\a.txt") -eq 'keep') ''
+  & $drive forget $linked
+  Expect 'forgetting stops at a link' ((Test-Path "$away\in it\a.txt") -and -not (& $theirs)) "$(& $theirs)"
+
   & $drive forget $project
   $rights = icacls $project | Out-String
   Expect 'forgetting a project takes its rights back' ($rights -notmatch 'Prometheus') $rights

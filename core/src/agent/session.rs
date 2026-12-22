@@ -60,7 +60,9 @@ impl Session {
             plain(&self.folder.root)
         );
         for name in ["AGENTS.md", "CLAUDE.md"] {
-            if let Ok(notes) = Text::read(&self.folder.root.join(name), name) {
+            // a link can lead to a file that isn't part of the project
+            let Some(place) = self.folder.find(name).ok().filter(|p| p.inside) else { continue };
+            if let Ok(notes) = Text::read(&place.path, name) {
                 let short: String = notes.words.chars().take(NOTES).collect();
                 out.push_str(&format!("\n\nThe project's own notes for you, from {name}:\n{}", short.trim()));
                 break;

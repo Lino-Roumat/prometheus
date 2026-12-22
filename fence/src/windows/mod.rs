@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
-use std::{fs, io};
+use std::{fs, io, io::Write as _};
 
 pub use setup::Passwords;
 
@@ -185,7 +185,10 @@ fn make_home(ready: &Ready, key: &key::Key) -> io::Result<String> {
     give(&at, &may_change(ready, &key.sid, &api::myself()?))?;
     let own = std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join(".gitconfig"));
     let settings = own.and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
-    fs::write(home.join(".gitconfig"), env::git_settings(&settings))?;
+    // a program can put a link in its place, so it is always made anew
+    let file = home.join(".gitconfig");
+    let _ = fs::remove_file(&file);
+    fs::OpenOptions::new().write(true).create_new(true).open(&file)?.write_all(env::git_settings(&settings).as_bytes())?;
     Ok(at)
 }
 
