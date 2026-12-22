@@ -8,7 +8,8 @@ import remarkMath from 'remark-math'
 import { shell } from '../host'
 import { attempt } from '../store'
 import { blocks } from './blocks'
-import { remarkCite, type Named } from '../web/sources'
+import type { WebSource } from '../types'
+import { remarkCite } from '../web/sources'
 import { CodeBox } from './CodeBox'
 
 const plain = (n: Element): string => n.children.map((c) => (c.type === 'text' ? c.value : c.type === 'element' ? plain(c) : '')).join('')
@@ -33,9 +34,9 @@ const components: Components = {
   table: ({ children }) => <div className="table"><table>{children}</table></div>,
 }
 
-const NONE: Named[] = []
+const NONE: WebSource[] = []
 
-const Part = memo(function Part({ text, sources }: { text: string; sources: Named[] }) {
+const Part = memo(function Part({ text, sources }: { text: string; sources: WebSource[] }) {
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }], [remarkCite, { sources }]]} rehypePlugins={[rehypeKatex]} components={components}>
       {text}
@@ -48,7 +49,7 @@ const formulas = (t: string) =>
   t.replace(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)/g, (all, code, block, inline) =>
     code ? all : block !== undefined ? `\n$$\n${block.trim()}\n$$\n` : `$$${inline}$$`)
 
-export function Markdown({ text, sources = NONE }: { text: string; sources?: Named[] }) {
+export function Markdown({ text, sources = NONE }: { text: string; sources?: WebSource[] }) {
   const parts = useMemo(() => blocks(formulas(text)), [text])
   return <div className="markdown">{parts.map((p, n) => <Part key={n} text={p} sources={sources} />)}</div>
 }

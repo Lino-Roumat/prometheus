@@ -50,9 +50,9 @@ test('a search is shown, and its sources stand under the answer and open in the 
   expect(JSON.stringify(log)).toContain('https://www.example.com/sluggish-tides')
   expect(JSON.stringify(log)).toContain('https://news.example.org/sluggish-tides')
 
-  // a later answer counts its sources from 1 again, and the chat looks the same when opened again
+  // a later answer goes on counting, and the chat looks the same when opened again
   await ask(page, `Use: ${search('moon')}`)
-  await expect(answer(page).getByRole('region', { name: 'Sources' }).getByRole('listitem').first()).toContainText('1All about moon')
+  await expect(answer(page).getByRole('region', { name: 'Sources' })).toContainText('4All about moon')
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.getByRole('region', { name: globe })).toContainText('98 of 100 today')
   await page.getByRole('navigation').getByRole('button', { name: 'Softer water waves', exact: true }).click()

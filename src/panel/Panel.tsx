@@ -4,6 +4,7 @@ import { shell } from '../host'
 import { attempt } from '../store'
 import { text } from '../text'
 import { Button, CopyButton, IconButton } from '../ui/parts'
+import { useKnownSources } from '../web/state'
 import { titleOf } from './Card'
 import { CodeView } from './CodeView'
 import type { Item } from './items'
@@ -39,6 +40,7 @@ function Versions({ at, count, go }: { at: number; count: number; go: (n: number
 /** Code, documents and web pages beside the chat. */
 export function Panel() {
   const { found, place, on, follow, toggle, toVersion } = usePanel()
+  const sources = useKnownSources()
   // also when an answer starts, before it holds anything
   useEffect(follow, [found])
   if (!on || !place) return null
@@ -59,7 +61,7 @@ export function Panel() {
       {v.cut && <div className="panel-note"><span>{t.cutAbout}</span></div>}
       {item.kind === 'web' && <PageView items={found.items} item={item} version={version} title={title} />}
       {item.kind === 'code' && <CodeView key={v.ref} code={v.content} language={item.language} file={item.name ?? undefined} live={v.live} />}
-      {item.kind === 'document' && <div key={v.ref} className="panel-document" tabIndex={0}><Markdown text={v.content} /></div>}
+      {item.kind === 'document' && <div key={v.ref} className="panel-document" tabIndex={0}><Markdown text={v.content} sources={sources} /></div>}
     </aside>
   )
 }
