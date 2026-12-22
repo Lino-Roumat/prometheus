@@ -1,6 +1,7 @@
 //! Finding, loading, switching and freeing models in every app.
 
 mod common;
+use axum::Router;
 use common::*;
 use prometheus_trial::sim::{World, KEY};
 use serde_json::{json, Value};
@@ -28,6 +29,24 @@ async fn every_open_app_is_found_with_its_models() {
 async fn apps_that_are_not_here_are_not_shown() {
     let t = Trial::new(&[]).await;
     assert_eq!(t.call("sources", json!({})).await, json!([]));
+}
+
+#[tokio::test]
+async fn other_programs_on_the_same_address_are_not_shown() {
+    for page in ["<html>My site</html>", "{\"hello\":\"world\"}", ""] {
+        let mut world = World::new(&[]).await;
+        let on = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", on.local_addr().unwrap());
+        // the empty one answers "not found" to everything
+        let routes = if page.is_empty() { Router::new() } else { Router::new().fallback(move || async move { page }) };
+        tokio::spawn(async move { axum::serve(on, routes).await.unwrap() });
+        world.addresses.ollama = url.clone();
+        world.addresses.lmstudio = url.clone();
+        world.addresses.llamacpp = url;
+        let folder = tempfile::tempdir().unwrap();
+        let found = open(folder.path(), &world, &Default::default()).call("sources", json!({})).await.unwrap();
+        assert_eq!(found, json!([]), "{page}");
+    }
 }
 
 #[tokio::test]
