@@ -41,10 +41,12 @@ pub fn client(url: &str, limit: Option<Duration>) -> Result<Client> {
         let same = next.previous().first().is_some_and(|first| first.origin() == next.url().origin());
         if same && next.previous().len() < 5 { next.follow() } else { next.stop() }
     });
-    let mut b = Client::builder().connect_timeout(Duration::from_secs(15)).redirect(same_place);
-    if place_of(url) == Place::Local {
-        b = b.no_proxy();
-    }
+    let mut b = Client::builder().redirect(same_place);
+    b = match place_of(url) {
+        // Windows spends two seconds on a closed door on this PC; an open one answers in a moment
+        Place::Local => b.no_proxy().connect_timeout(Duration::from_millis(500)),
+        Place::Cloud => b.connect_timeout(Duration::from_secs(15)),
+    };
     if let Some(limit) = limit {
         b = b.timeout(limit);
     }
@@ -96,7 +98,7 @@ pub fn message_in(v: &Value) -> Option<String> {
     // OpenRouter hides the useful part one level down
     let deeper = e.pointer("/metadata/raw").and_then(Value::as_str);
     match (direct, deeper) {
-        (Some(d), Some(x)) if d == "Provider returned error" => Some(x.to_string()),
+        (Some("Provider returned error"), Some(x)) => Some(x.to_string()),
         (d, _) => d.map(String::from),
     }
 }
