@@ -57,6 +57,9 @@ impl Runner for Fenced {
         let order = Order { line: &p.line, folder: &p.folder, project: &p.project, internet: p.internet };
         Ok(Command::from(self.fence.command(&order, &passwords).map_err(broken)?))
     }
+    fn rest(&self, project: &Path) -> Result<()> {
+        self.fence.rest(project).map_err(broken)
+    }
     fn forget(&self, project: &Path) -> Result<()> {
         self.fence.forget(project).map_err(broken)
     }

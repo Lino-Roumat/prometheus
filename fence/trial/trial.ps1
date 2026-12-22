@@ -2,6 +2,7 @@
 # turns it off again. Fails when something gets out that shouldn't, or when work stops working.
 # Needs an administrator and a throwaway Windows machine: it writes in the personal folder.
 $ErrorActionPreference = 'Stop'
+$clock = [Diagnostics.Stopwatch]::StartNew()
 $real = $env:USERPROFILE
 $project = "$real\Documents\fence project"
 $sibling = "$real\Documents\other project"
@@ -49,6 +50,7 @@ function Fenced([string]$line, [string]$internet = 'offline', [string]$where = $
 }
 $wrong = New-Object Collections.Generic.List[string]
 function Expect([string]$name, [bool]$right, $said) {
+  $name = '{0,4:n0}s {1}' -f $clock.Elapsed.TotalSeconds, $name
   '{0,-6} {1}{2}' -f $(if ($right) { 'ok' } else { 'WRONG' }), $name, $(if ($right) { '' } else { ": $said" }) | Out-Host
   if (-not $right) { $wrong.Add($name) }
 }

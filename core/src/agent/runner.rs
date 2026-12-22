@@ -28,4 +28,9 @@ pub trait Runner: Send + Sync {
     fn forget(&self, _project: &Path) -> Result<()> {
         Ok(())
     }
+
+    /// All programs of an answer have ended.
+    fn rest(&self, _project: &Path) -> Result<()> {
+        Ok(())
+    }
 }

@@ -140,6 +140,13 @@ impl Fence {
         if said == check::CLOSED { Ok(()) } else { Err(other(format!("the check failed: {said}"))) }
     }
 
+    /// For when no program runs any more. A program with internet that was stopped leaves its marks.
+    pub fn rest(&self, project: &Path) -> io::Result<()> {
+        let project = plain(project);
+        let key = key::of(&project).name;
+        marks::clear(&key, &[&project, &plain(&setup::dir().join("homes").join(&key))])
+    }
+
     /// Takes back what was given for a project the agent no longer works in.
     pub fn forget(&self, project: &Path) -> io::Result<()> {
         let project = plain(project);

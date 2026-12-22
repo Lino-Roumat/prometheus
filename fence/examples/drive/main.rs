@@ -31,8 +31,19 @@ fn main() {
             let project = Path::new(project);
             let line = std::env::var("DRIVE_COMMAND").unwrap();
             let order = Order { line: &line, folder: project, project, internet: internet == "online" };
-            let status = fence.command(&order, &passwords()).expect("make it ready").status().unwrap();
-            status.code().unwrap_or(-1)
+            let mut child = fence.command(&order, &passwords()).expect("make it ready").spawn().unwrap();
+            let begun = std::time::Instant::now();
+            loop {
+                match child.try_wait().unwrap() {
+                    Some(status) => break status.code().unwrap_or(-1),
+                    None if begun.elapsed().as_secs() > 120 => {
+                        println!("TOOK TOO LONG");
+                        child.kill().unwrap();
+                        break 124;
+                    }
+                    None => std::thread::sleep(std::time::Duration::from_millis(50)),
+                }
+            }
         }
         ["forget", project] => {
             fence.forget(Path::new(project)).unwrap();
