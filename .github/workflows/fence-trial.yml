@@ -1,0 +1,20 @@
+name: Fence trial
+
+on:
+  push:
+    branches: [claude/project-thread-r1fzjp]
+
+permissions:
+  contents: read
+
+jobs:
+  fence:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run: { working-directory: fence-trial, shell: powershell }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: cargo build --release --locked
+      - run: ./trial.ps1

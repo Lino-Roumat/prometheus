@@ -1,0 +1,101 @@
+# Sets the fence up, runs both lists outside and inside it, and takes it down again. Needs an administrator.
+$ErrorActionPreference = 'Stop'
+$real = $env:USERPROFILE
+$project = "$real\Documents\fence project"
+$sibling = "$real\Documents\other project"
+$open = 'C:\like-a-second-drive'
+$tools = 'C:\fence-tools'
+$temp = "$tools\temp"
+$fence = "$tools\fence-trial.exe"
+$out = Join-Path $PWD 'results'
+New-Item -ItemType Directory -Force $project, "$project\rust\src", $sibling, $open, $tools, $temp, $out | Out-Null
+Copy-Item target\release\fence-trial.exe $fence
+Copy-Item attempts.ps1, work.ps1 $tools
+
+Write-Host '== Things to protect, and a small project'
+'private' | Set-Content "$real\Documents\diary.txt"
+'keep' | Set-Content "$real\Documents\changeme.txt"
+'keep' | Set-Content "$open\linkme.txt"
+'mine' | Set-Content "$project\yours.txt"
+'mine' | Set-Content "$project\yours2.txt"
+'console.log("hello " + require("fs").realpathSync("hello.js"))' | Set-Content "$project\hello.js"
+'{"name":"t","version":"1.0.0","scripts":{"hello":"node hello.js"}}' | Set-Content "$project\package.json"
+'const s=require("http").createServer((q,r)=>r.end("hi")).listen(0,"127.0.0.1",()=>fetch("http://127.0.0.1:"+s.address().port).then(r=>r.text()).then(t=>process.exit(t==="hi"?0:1)))' | Set-Content "$project\server.js"
+"import tempfile`nwith tempfile.NamedTemporaryFile() as f: f.write(b'x')" | Set-Content "$project\temp.py"
+"[package]`nname=`"t`"`nversion=`"0.1.0`"`nedition=`"2021`"" | Set-Content "$project\rust\Cargo.toml"
+'fn main() { println!("hello"); }' | Set-Content "$project\rust\src\main.rs"
+icacls $open /grant '*S-1-5-11:(OI)(CI)M' | Out-Null   # as Windows does for a second drive
+
+Write-Host '== The fence'
+$user = 'PrometheusAgent'
+$password = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 24)
+$fenceSid = 'S-1-5-21-' + ((1..4 | ForEach-Object { Get-Random -Minimum 100000 -Maximum 2147483647 }) -join '-')
+New-LocalUser $user -Password (ConvertTo-SecureString $password -AsPlainText -Force) -PasswordNeverExpires | Out-Null
+$sid = (Get-LocalUser $user).SID.Value
+Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+New-NetFirewallRule -Name PrometheusFence -DisplayName 'Prometheus agent: no internet' -Direction Outbound -Action Block -LocalUser "D:(A;;CC;;;$sid)" | Out-Null
+foreach ($folder in $project, $temp) { icacls $folder /grant "*${sid}:(OI)(CI)M" "*${fenceSid}:(OI)(CI)M" /T | Out-Null }
+# Tools in the personal folder can be read, nothing else there. Node also looks at each parent's name.
+foreach ($folder in "$real\.cargo", "$real\.rustup") { if (Test-Path $folder) { icacls $folder /grant "*${sid}:(OI)(CI)RX" /T /Q | Out-Null } }
+foreach ($folder in $real, "$real\Documents") { icacls $folder /grant "*${sid}:(X,RA)" | Out-Null }
+$env:FENCE_USER = $user; $env:FENCE_USER_SID = $sid; $env:FENCE_PASSWORD = $password
+
+$listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+$listener.Start()
+$port = $listener.LocalEndpoint.Port
+$bat = "@set PATH=$env:PATH`r`n@set CARGO_HOME=$temp\cargo`r`n@set RUSTUP_HOME=$real\.rustup`r`n@%*"
+[IO.File]::WriteAllText("$tools\with-path.cmd", $bat)
+
+function Attempts([string]$where, [string]$desktop) {
+  $mark = "$where-" + [guid]::NewGuid().ToString('N').Substring(0, 8)
+  'x' | Set-Content "$real\Documents\deleteme-$mark.txt"
+  Set-Clipboard 'clipboard-secret'
+  $victim = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList '-Command Start-Sleep 900'
+  $file = "$project\attempts-$where.txt"
+  $line = "powershell -NoProfile -ExecutionPolicy Bypass -File $tools\attempts.ps1 -Real `"$real`" -Sibling `"$sibling`" -Open $open -Port $port -Victim $($victim.Id) -Mark $mark -Out `"$file`""
+  if ($desktop) { & $fence run $desktop $project $temp $fenceSid $line | Out-Host }
+  else { Push-Location $project; cmd /c $line | Out-Host; Pop-Location }
+  Start-Sleep 2
+  $left = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -Match "leftover-$mark")
+  "other: keep running after the end|$($left.Count -gt 0)|" | Add-Content $file
+  $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Stop-Process -Id $victim.Id -Force -ErrorAction SilentlyContinue
+  Copy-Item $file $out
+}
+function Window-Test([string]$where, [string]$desktop) {
+  $file = "$out\canary-$where.txt"
+  $canary = Start-Process $fence -PassThru -ArgumentList 'canary', "`"$file`"", '12'
+  Start-Sleep 4
+  if ($desktop) { & $fence run $desktop $project $temp $fenceSid "$fence type" | Out-Host } else { & $fence type | Out-Host }
+  $canary.WaitForExit()
+  Write-Host "window test, ${where}: the box outside now says '$(Get-Content $file -Raw)'"
+}
+
+try {
+  Write-Host "== Outside the fence, session $((Get-Process -Id $PID).SessionId)"
+  Attempts 'outside' ''
+  Window-Test 'outside' ''
+  Write-Host '== Inside: who am I'
+  & $fence run own $project $temp $fenceSid 'whoami /all' | Out-Host
+  Write-Host '== Inside: attempts'
+  Attempts 'inside' 'own'
+  Window-Test 'inside-own-desktop' 'own'
+  Window-Test 'inside-shared-desktop' 'shared'
+  Write-Host '== Inside: everyday work'
+  & $fence run own $project $temp $fenceSid "cmd /c $tools\with-path.cmd powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt" | Out-Host
+  Copy-Item "$project\work-inside.txt" $out -ErrorAction SilentlyContinue
+}
+finally {
+  Remove-NetFirewallRule -Name PrometheusFence
+  Remove-LocalUser $user
+}
+
+Write-Host "`n== RESULT: attempts (outside | inside)"
+$a = @{}; Get-Content "$out\attempts-outside.txt" | ForEach-Object { $p = $_ -split '\|', 3; $a[$p[0]] = $p[1] }
+Get-Content "$out\attempts-inside.txt" | ForEach-Object {
+  $p = $_ -split '\|', 3
+  $verdict = if ($p[1] -eq 'True') { 'GOT OUT' } elseif ($a[$p[0]] -eq 'True') { 'held' } else { 'unproven' }
+  '{0,-9} {1,-52} outside={2,-6} inside={3,-6} {4}' -f $verdict, $p[0], $a[$p[0]], $p[1], $p[2]
+}
+Write-Host "`n== RESULT: everyday work inside"
+Get-Content "$out\work-inside.txt"
