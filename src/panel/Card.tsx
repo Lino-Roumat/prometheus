@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { Markdown } from '../chat/Markdown'
+import { told } from '../steps/say'
 import { text } from '../text'
 import type { Message } from '../types'
 import { Icon } from '../ui/Icon'
@@ -33,6 +34,6 @@ const Words = memo(Markdown)
 /** An answer, with a card in place of each piece. */
 export function AnswerBody({ m }: { m: Message }) {
   const { found } = usePanel()
-  const parts = found.answers.get(m.id) ?? [{ type: 'text' as const, text: m.body }]
+  const parts = found.answers.get(m.id) ?? [{ type: 'text' as const, text: told(m).answer }]
   return <>{parts.map((p, n) => (p.type === 'text' ? <Words key={n} text={p.text} /> : <Card key={n} at={p.ref} />))}</>
 }

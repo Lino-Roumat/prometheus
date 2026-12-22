@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { asProblem, call, listen } from './host'
 import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Project, Settings, Source, Start } from './types'
-import { addWords } from './words'
+import { addWords, putStep } from './words'
 
 export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory'
 
@@ -97,14 +97,23 @@ function onEvent(e: CoreEvent) {
     if (open) void reload(e.chatId)
     return
   }
+  if (e.type === 'step') {
+    if (open) change(open, e.messageId, open.running, (m) => putStep(m, e.step))
+    return
+  }
   const progress: Progress = e.type === 'phase' ? { messageId: e.messageId, phase: e.phase, behind: e.behind } : { messageId: e.messageId, phase: null, behind: null }
   latest.set(e.messageId, progress)
   if (!state.busy.includes(e.chatId)) set({ busy: [...state.busy, e.chatId] })
   if (!open) return
   if (e.type === 'phase') return set({ open: { ...open, running: progress } })
-  const messages = open.messages.map((m) => (m.id === e.messageId ? addWords(m, e) : m))
-  if (messages.includes(null)) return void reload(e.chatId)
-  set({ open: { ...open, messages: messages as Message[], running: progress } })
+  change(open, e.messageId, progress, (m) => addWords(m, e))
+}
+
+/** Changes one answer. When something before the change was missed, the chat is read again. */
+function change(open: OpenChat, messageId: string, running: Progress | null, how: (m: Message) => Message | null) {
+  const messages = open.messages.map((m) => (m.id === messageId ? how(m) : m))
+  if (messages.includes(null)) return void reload(open.chat.id)
+  set({ open: { ...open, messages: messages as Message[], running } })
 }
 
 // ---- chats

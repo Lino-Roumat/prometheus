@@ -30,11 +30,6 @@
 .status .nano { transform: translateY(-5px); }
 .status [data-live='true'] { color: var(--tx); font-weight: 500; }
 .status .quiet { margin-left: -10px; min-height: 2.25rem; }
-.steps { margin: -4px 0 6px 12px; font-size: .875rem; color: var(--mu); }
-.steps button { display: flex; align-items: center; gap: 6px; min-height: 28px; border-radius: 6px; }
-.steps button:hover { color: var(--tx); }
-.steps button > :first-child { width: 18px; margin-right: 30px; }
-.thoughts { margin: 6px 0 0 54px; max-height: 22rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; user-select: text; }
 .note { font-size: .875rem; color: var(--mu); }
 .answer .problem { font-size: .9375rem; }
 
