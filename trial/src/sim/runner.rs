@@ -2,11 +2,18 @@
 
 use prometheus_core::agent::runner::{Program, Runner};
 use prometheus_core::problem::Result;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use tokio::process::Command;
 
-pub struct Unfenced;
+pub struct Unfenced {
+    /// Whether the person turned running programs on.
+    pub on: AtomicBool,
+}
 
 impl Runner for Unfenced {
+    fn ready(&self) -> bool {
+        self.on.load(Relaxed)
+    }
     fn shell(&self) -> &'static str {
         "a test shell"
     }

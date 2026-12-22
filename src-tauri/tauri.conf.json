@@ -37,7 +37,7 @@
     "shortDescription": "Talk with AI models, on your PC or online",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "windows": {
-      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false },
+      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false, "installerHooks": "uninstall.nsh" },
       "webviewInstallMode": { "type": "downloadBootstrapper" }
     }
   }

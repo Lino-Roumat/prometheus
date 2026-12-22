@@ -26,6 +26,7 @@ const said: Record<string, Say> = {
   no_space: () => 'The disk is too full to keep a copy of the project, so nothing was changed.',
   not_found: () => 'This is no longer there.',
   not_asking: () => 'This question was already answered.',
+  fence: () => 'Programs can’t run safely right now, so none was started. Turn “Let models run programs” off and on again in Settings.',
   cannot_run: () => 'The command could not be started.',
   // connections
   unreachable: (app) => `${app} did not answer. Check that it is running and that you are online.`,
@@ -67,4 +68,4 @@ export function explain(p: Problem): { text: string; detail: string | null } {
 }
 
 /** Problems that are solved in Settings. */
-export const inSettings = (p: Problem) => ['key_refused', 'service_gone', 'no_credit'].includes(p.code)
+export const inSettings = (p: Problem) => ['key_refused', 'service_gone', 'no_credit', 'fence'].includes(p.code)

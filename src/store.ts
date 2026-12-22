@@ -29,13 +29,15 @@ export interface State {
   /** Chosen for the chat that is about to start. */
   newModel: string | null
   newEffort: Effort | null
+  /** Whether models can run programs. null until it is known. */
+  programs: boolean | null
   /** The answer after which something was just remembered. */
   justSaved: string | null
 }
 
 let state: State = {
   ready: false, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], open: null, sources: null, settings: {}, favourites: [],
-  presets: [], version: '', notice: null, newModel: null, newEffort: null, justSaved: null,
+  presets: [], version: '', notice: null, newModel: null, newEffort: null, justSaved: null, programs: null,
 }
 const watchers = new Set<() => void>()
 

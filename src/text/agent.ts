@@ -137,6 +137,17 @@ export const agent = {
     replaceBack: 'Bring everything back',
   },
 
+  programs: {
+    title: 'Coding agent',
+    about: 'Works in the folder you choose on a project’s page.',
+    name: 'Let models run programs',
+    offAbout: 'So they can test what they change. Programs are closed in: they write only in the project, and have no internet unless you allow it. Windows asks for your permission once.',
+    onAbout: 'Programs are closed in: they write only in the project, and have no internet unless you allow it. Turning this off removes what Windows needed for it.',
+    turnOn: 'Turn on',
+    turningOn: 'Getting it ready. Windows asks for your permission, then this takes a few seconds.',
+    turningOff: 'Turning it off. Windows asks for your permission.',
+  },
+
   folder: {
     title: 'Folder on this PC',
     about: 'Choose the folder of a project, and models can read, change and create files in it. They ask before anything risky, and you can undo it all.',

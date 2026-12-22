@@ -49,6 +49,8 @@ pub struct Turn {
     /// What the model thought before its calls. Only given back while the same answer goes on.
     pub thinking: String,
     pub sealed: Vec<Value>,
+    /// A "user" turn that the person did not write: Prometheus keeps the model going.
+    pub aside: bool,
 }
 
 impl Turn {
@@ -81,12 +83,19 @@ pub struct Request {
     pub no_more_tools: bool,
 }
 
-/// The model stopped because it hit a length limit, not because it was finished.
-#[derive(Debug, PartialEq)]
-pub struct CutShort(pub bool);
+/// How a model stopped writing.
+#[derive(Debug, Default, PartialEq)]
+pub struct Ended {
+    /// It hit a length limit and was not finished.
+    pub cut_short: bool,
+    /// The tool it was asking for at that moment. The call is dropped: half a call must not be carried out.
+    pub during: Option<String>,
+    /// How many tokens it read, when its app says so.
+    pub read: Option<u64>,
+}
 
 /// Dropping the returned future closes the connection, which is how an answer is stopped.
-pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<CutShort> {
+pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<Ended> {
     let done = match r.dialect {
         Dialect::Ollama => ollama::stream(r, on).await,
         _ => openai::stream(r, on).await,

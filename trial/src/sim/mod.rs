@@ -15,6 +15,7 @@ pub use tool::LookUp;
 use axum::Router;
 use prometheus_core::models::Addresses;
 use serde_json::Value;
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use tokio::net::TcpSocket;
 
@@ -28,6 +29,8 @@ pub struct State {
     pub loaded: Mutex<Vec<(String, String)>>,
     /// How many answers are being written now, and the most there ever were.
     pub writing: Mutex<(usize, usize)>,
+    /// How many questions held more than the model could.
+    pub too_long: AtomicUsize,
 }
 
 pub type Shared = Arc<State>;

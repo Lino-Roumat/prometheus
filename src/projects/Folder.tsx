@@ -5,6 +5,7 @@ import { text } from '../text'
 import type { Project } from '../types'
 import { Icon } from '../ui/Icon'
 import { Button, IconButton, Popover } from '../ui/parts'
+import { ProgramOffer } from '../agent/Programs'
 import { put } from './state'
 
 const t = text.agent.folder
@@ -40,6 +41,7 @@ export function Folder({ project: p }: { project: Project }) {
       </div>
       {p.folder && <p className="folder-path">{p.folder}</p>}
       <p className="muted">{p.folder ? t.rules : t.about}</p>
+      {p.folder && <ProgramOffer />}
       {!p.folder && <Button disabled={choosing} onClick={() => void choose()}>{t.choose}</Button>}
     </section>
   )

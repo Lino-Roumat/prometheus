@@ -4,6 +4,7 @@
 | --- | --- |
 | `core/` | Rust. Everything that is not on screen: saved data, model apps, answers being written, daily copies. Knows nothing about windows. |
 | `src-tauri/` | Rust. The Windows app around the core: the window, file dialogs, links, the password store. Thin on purpose. |
+| `fence/` | Rust, for Windows. Closes in the programs that the coding agent starts. Also the small helper program installed beside the app. |
 | `src/` | React and TypeScript. Shows what the core says and sends back what the person does. |
 | `trial/` | Rust, never shipped. Pretend model apps, and a small web server so the tests drive the real screens on the real core. |
 | `screens/` | Tests that use the app the way a person does. |
@@ -22,6 +23,7 @@
 - **A tool is one file.** It implements `Tool` from `core/src/tools/mod.rs`, is offered in `Toolbox::offered` there, and says how its steps look in `src/steps/kinds.tsx`. The core does the rest: `core/src/chat/job.rs` goes on until the model stops asking, `using.rs` runs the tools and saves each step, `fit.rs` shortens long results. A tool that fails tells the model why, and the answer goes on.
 - **The coding agent keeps to its rules.** They were agreed with the person this app is made for, and only they can loosen them. In the project's folder it reads, changes and creates files and runs programs by itself, and deletes what it made. It asks before it downloads, deletes what was there before, or opens a file with passwords; every time for anything outside the folder, the internet and publishing. Never: administrator rights, Windows settings, Prometheus's own data. Each tool in `core/src/agent/` asks through `At::ask`; the cards are in `src/agent/AskCard.tsx`.
 - **No change without a way back.** Every change goes through `Session::change`, which copies the project first (`core/src/agent/undo/`). What changed is worked out by looking at the whole folder again afterwards, so it also covers what programs did.
+- **No program without the fence.** `core/src/agent/programs.rs` starts programs only through a `Runner`, which is the fence; without it models get no tool to run anything. The fence is two Windows accounts with few rights (one without internet), a narrowed token that can write only in the project and a private folder of its own, network filters, and a desktop nobody sees. Before its first use in each start it tries to get out, and nothing runs if it can. `fence/trial/` tries every way out we know on a real Windows. Known to get out: names looked up through Windows (a program could spell a secret in them) and other programs on this PC that listen for connections. The ports of model apps are closed.
 - **Only the person chooses the folder**, in a window of the app. The screen can't name one.
 - **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.

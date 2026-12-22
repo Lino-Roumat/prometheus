@@ -1,6 +1,6 @@
 //! Serves the built interface with the real core behind it and pretend model apps behind that.
 //! Usage: bridge <folder with the interface> <apps to open, separated by commas>. Prints its address.
-//! "tool" among the apps gives the models a pretend tool.
+//! "tool" among the apps gives the models a pretend tool, "closed" begins with running programs turned off.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -16,6 +16,7 @@ use prometheus_trial::sim::{LookUp, Unfenced, World};
 use serde_json::{json, Value};
 use std::convert::Infallible;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
@@ -26,6 +27,7 @@ struct Bridge {
     events: broadcast::Sender<Event>,
     /// What the screen asked the computer to do, for the tests to look at.
     shell: Mutex<Vec<Value>>,
+    fence: Arc<Unfenced>,
     previews: Previews,
     /// The folder the person always chooses.
     boat: PathBuf,
@@ -42,13 +44,14 @@ async fn main() {
     let (events, _) = broadcast::channel(4096);
     let folder = tempfile::tempdir().unwrap();
     let send = events.clone();
+    let fence = Arc::new(Unfenced { on: (!apps.contains("closed")).into() });
     let config = Config {
         folder: folder.path().into(),
         secrets: Arc::new(InMemory::default()),
         addresses: world.addresses.clone(),
         tell: Arc::new(move |e| drop(send.send(e))),
         tools: if apps.contains("tool") { vec![Arc::new(LookUp::default())] } else { vec![] },
-        runner: Some(Arc::new(Unfenced)),
+        runner: Some(fence.clone()),
     };
     let boat = tempfile::tempdir().unwrap().keep().join("Boat");
     make_boat(&boat);
@@ -58,6 +61,7 @@ async fn main() {
         world,
         events,
         shell: Mutex::default(),
+        fence,
         previews: Previews::default(),
         boat,
         preview_address: format!("http://preview.localhost:{}", pages.local_addr().unwrap().port()),
@@ -115,6 +119,12 @@ async fn shell(State((b, _)): Shared, Path(name): Path<String>, Json(args): Json
     }
     match name.as_str() {
         "choose_folder" => reply(b.app.set_folder(args["id"].as_str().unwrap(), &b.boat)),
+        "programs" => {
+            if let Some(on) = args["turn"].as_bool() {
+                b.fence.on.store(on, Relaxed);
+            }
+            reply(Ok(json!(b.fence.on.load(Relaxed))))
+        }
         "preview" => reply(Ok(json!(format!("{}/{}", b.preview_address, b.previews.add(args["page"].as_str().unwrap()))))),
         "save_text" => reply(Ok(json!(true))),
         _ => reply(Ok(Value::Null)),

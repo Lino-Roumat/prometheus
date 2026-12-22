@@ -74,6 +74,7 @@
 .project-body > aside .words { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .project-body > aside .folder-path { overflow-wrap: anywhere; user-select: text; }
 .project-body > aside .button { align-self: flex-start; margin-top: 4px; }
+.project-body > aside .offer { margin-top: 8px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); }
 .menu.folder-menu { width: 15rem; }
 .project-body > aside ul { list-style: none; margin: 0; padding: 0; }
 .project-body > aside li { display: flex; align-items: center; gap: 12px; min-height: 2.25rem; }

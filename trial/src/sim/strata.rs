@@ -4,6 +4,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
+use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
 
 const APP: &str = "strata";
@@ -55,6 +56,10 @@ async fn unload(State(s): State<Shared>, Path(_): Path<String>) -> Json<Value> {
 async fn chat(State(s): State<Shared>, Json(b): Json<Value>) -> Response {
     if !s.is_ready(APP, &b) {
         return script::no_model();
+    }
+    if let Some(no) = script::too_long(&b, 8192) {
+        s.too_long.fetch_add(1, SeqCst);
+        return no;
     }
     let thinks = script::thinks(&b);
     script::reply(&s, APP, b, thinks, script::openai)

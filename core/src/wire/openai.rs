@@ -1,4 +1,4 @@
-use super::{http, lines, text, think::Splitter, tools::Calls, CutShort, Dialect, Piece, Request, Turn};
+use super::{http, lines, text, think::Splitter, tools::Calls, Ended, Dialect, Piece, Request, Turn};
 use crate::problem::{Problem, Result};
 use serde_json::{json, Value};
 
@@ -94,12 +94,13 @@ fn thinking_in(delta: &Value) -> String {
     details.into_iter().flatten().filter_map(|d| d.get("text").or_else(|| d.get("summary")).and_then(Value::as_str)).collect()
 }
 
-pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<CutShort> {
+pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<Ended> {
     let reply = send(r).await?;
     let mut split = Splitter::default();
     let mut calls = Calls::default();
     let mut sealed: Vec<Value> = vec![];
     let mut finished: Option<String> = None;
+    let mut read = None;
     let result = lines(reply, |line| {
         let Some(data) = line.strip_prefix("data:").map(str::trim) else { return Ok(false) };
         if data == "[DONE]" {
@@ -118,6 +119,9 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<C
             split.push(text(delta, "/content"), on);
             calls.add(delta);
         }
+        // llama.cpp counts what it still remembered apart
+        let timed = v.pointer("/timings/prompt_n").and_then(Value::as_u64).map(|n| n + v.pointer("/timings/cache_n").and_then(Value::as_u64).unwrap_or(0));
+        read = v.pointer("/usage/prompt_tokens").and_then(Value::as_u64).or(timed).or(read);
         let reason = text(&v, "/choices/0/finish_reason");
         if !reason.is_empty() {
             finished = Some(reason.to_string());
@@ -126,20 +130,16 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<C
     })
     .await;
     split.end(on);
-    let ended = match (result, finished) {
+    let cut_short = match (result, finished) {
         (_, Some(f)) if f == "error" => Err(Problem::new("server_error")),
         (_, Some(f)) if f == "content_filter" => Err(Problem::new("filtered")),
         // a reason for ending is as good as the end mark, which some servers never send
-        (_, Some(f)) => Ok(CutShort(f == "length")),
-        (Ok(()), None) => Ok(CutShort(false)),
+        (_, Some(f)) => Ok(f == "length"),
+        (Ok(()), None) => Ok(false),
         (Err(p), None) => Err(p),
     }?;
-    // a call that was cut off halfway must not be carried out
-    if !ended.0 {
-        if !sealed.is_empty() {
-            on(Piece::Sealed(sealed));
-        }
-        calls.end(on);
+    if !cut_short && !sealed.is_empty() {
+        on(Piece::Sealed(sealed));
     }
-    Ok(ended)
+    Ok(Ended { cut_short, during: calls.end(cut_short, on), read })
 }

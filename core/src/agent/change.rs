@@ -88,8 +88,9 @@ impl Tool for WriteFile {
         let inputs = json!({
             "path": { "type": "string", "description": "The file, from the project's folder. Folders on the way are made." },
             "text": { "type": "string", "description": "Everything that will be in the file" },
+            "add": { "type": "boolean", "description": "Set to true to add the text at the end of the file instead" },
         });
-        spec("write_file", "Makes a new file, or replaces everything in one. To change a part of a file, use edit_file.", inputs, &["path", "text"])
+        spec("write_file", "Makes a new file, or replaces everything in one. To change a part of a file, use edit_file. Write a file of more than about 300 lines in parts: the first normally, the others with add.", inputs, &["path", "text"])
     }
     fn writes_files(&self) -> bool {
         true
@@ -102,6 +103,7 @@ impl Tool for WriteFile {
         let Some(text) = inputs["text"].as_str().map(|t| t.replace("\r\n", "\n")).filter(|_| !word(&inputs, "path").is_empty()) else {
             return Outcome::failed("Give the path and the text.", shown);
         };
+        let add = inputs["add"] == true || inputs["add"] == "true";
         let place = match self.0.open_to_change(word(&inputs, "path"), difference("", &text).0, &shown, at).await {
             Ok(p) => p,
             Err(end) => return end,
@@ -111,6 +113,16 @@ impl Tool for WriteFile {
                 return save(place, None, text, state);
             }
             let old = Text::read(&place.path, &place.name)?;
+            if add {
+                let between = if old.words.is_empty() || old.words.ends_with('\n') || text.starts_with('\n') { "" } else { "\n" };
+                let known = state.seen.get(&place.name).is_some_and(|w| *w == old.words);
+                let done = save(place, Some(&old), format!("{}{between}{text}", old.words), state);
+                if !known {
+                    // adding to a file is not reading it
+                    state.seen.remove(&place.name);
+                }
+                return done;
+            }
             if old.words == text {
                 return Ok((format!("{} already holds exactly this.", place.name), json!({ "path": place.name, "kind": "same" })));
             }

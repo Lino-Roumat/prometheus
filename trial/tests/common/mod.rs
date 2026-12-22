@@ -25,7 +25,7 @@ pub fn open(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>) -> Ap
 pub fn open_with(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>, tools: Tools) -> App {
     let events = events.clone();
     let tell = Arc::new(move |e| events.lock().unwrap().push(e));
-    App::open(Config { folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell, tools, runner: Some(Arc::new(Unfenced)) }).unwrap()
+    App::open(Config { folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell, tools, runner: Some(Arc::new(Unfenced { on: true.into() })) }).unwrap()
 }
 
 impl Trial {

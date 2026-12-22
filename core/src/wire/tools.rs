@@ -84,7 +84,11 @@ impl Calls {
         }
     }
 
-    pub fn end(self, on: &mut (dyn FnMut(Piece) + Send)) {
+    /// Hands over the calls, or when the model was cut off, only the name of the one it was writing.
+    pub fn end(self, cut_short: bool, on: &mut (dyn FnMut(Piece) + Send)) -> Option<String> {
+        if cut_short {
+            return self.list.into_iter().last().map(|(_, c)| c.name);
+        }
         for (_, mut call) in self.list {
             if call.name.is_empty() {
                 continue;
@@ -94,6 +98,7 @@ impl Calls {
             }
             on(Piece::Call(call));
         }
+        None
     }
 }
 
@@ -115,7 +120,7 @@ mod tests {
         let mut calls = Calls::default();
         bits.iter().for_each(|b| calls.add(&json!({ "tool_calls": [b] })));
         let mut out = vec![];
-        calls.end(&mut |p| if let Piece::Call(c) = p { out.push(c) });
+        calls.end(false, &mut |p| if let Piece::Call(c) = p { out.push(c) });
         out
     }
 

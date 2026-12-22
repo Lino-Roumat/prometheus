@@ -7,11 +7,13 @@ mod draft;
 mod fit;
 mod gate;
 mod job;
+mod journal;
 mod learn;
 mod lessons;
 mod project;
 mod prompt;
 mod recall;
+mod rounds;
 mod title;
 mod using;
 

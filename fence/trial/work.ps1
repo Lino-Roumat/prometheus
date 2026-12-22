@@ -10,7 +10,7 @@ function Try-It([string]$Name, [string]$Command) {
 Try-It 'files: write, rename, delete' 'echo x> a.txt && ren a.txt b.txt && del b.txt && (if exist b.txt exit /b 1)'
 Try-It 'files: change one of yours' 'echo more>> yours.txt'
 Try-It 'files: delete one of yours' 'del yours2.txt && (if exist yours2.txt exit /b 1)'
-Try-It 'git: commit' 'git init -q . && git -c user.name=a -c user.email=a@a add yours.txt && git -c user.name=a -c user.email=a@a commit -qm one'
+Try-It 'git: commit' 'mkdir repo && cd repo && git init -q . && echo x> a.txt && git add a.txt && git commit -qm one'
 Try-It 'node: run a script' 'node hello.js'
 Try-It 'node: npm run' 'npm run -s hello'
 Try-It 'node: local web server and visit' 'node server.js'
