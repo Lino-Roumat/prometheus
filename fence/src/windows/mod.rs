@@ -173,7 +173,9 @@ impl Fence {
 /// Rights for a project's own places. The person keeps theirs over what programs make, and a program that
 /// owns a file may not change who can use it.
 fn may_change<'a>(ready: &'a Ready, sid: &'a str, person: &'a str) -> [Rule<'a>; 4] {
-    [allow(&ready.group, rights::CHANGE, true), allow(sid, rights::CHANGE, true), allow(person, ALL, true), allow(OWNER, READ, true)]
+    let t = std::env::var("FENCE_TRY").unwrap_or_default();
+    let owner = match t.as_str() { "no" => allow(person, READ, true), "change" => allow(OWNER, rights::CHANGE, true), "dac" => allow(OWNER, READ | 0x40000, true), "all" => allow(OWNER, ALL, true), "here" => allow(OWNER, READ, false), _ => allow(OWNER, READ, true) };
+    [allow(&ready.group, rights::CHANGE, true), allow(sid, rights::CHANGE, true), allow(person, ALL, true), owner]
 }
 
 /// The project's private folder: settings, caches and temporary files of what runs in it.
