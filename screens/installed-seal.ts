@@ -58,5 +58,20 @@ if ((await sizeNow()) !== 'large') failures.push('the test itself')
 await app.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('call', { name: 'set', args: { key: 'size', value: 'medium' } }))
 await app.evaluate(() => document.querySelector('#seal-test')?.remove())
 
-if (failures.length) console.error('Not sealed:', failures.join(', '))
+// the libraries that come with the app reach a page without it asking the internet for them
+const library = await app.evaluate(async (page) => {
+  const src = await (window as any).__TAURI_INTERNALS__.invoke('preview', { page })
+  const frame = Object.assign(document.createElement('iframe'), { id: 'seal-test', src })
+  frame.setAttribute('sandbox', 'allow-scripts')
+  const said = new Promise((ok) => {
+    addEventListener('message', (e) => typeof e.data === 'string' && e.data.startsWith('library ') && ok(e.data))
+    setTimeout(() => ok('nothing'), 10_000)
+  })
+  document.body.append(frame)
+  return said
+}, `<script library="three"></script><script>__prometheus.begin({})</script><script>parent.postMessage('library '+typeof window.THREE?.Scene,'*')</script>`)
+console.log(library)
+if (library !== 'library function') failures.push('libraries')
+
+if (failures.length) console.error('Not right:', failures.join(', '))
 process.exit(failures.length ? 1 : 0)
