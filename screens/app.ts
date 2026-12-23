@@ -206,7 +206,11 @@ try {
   })
   console.log('All of it works')
 } catch (e) {
-  writeFileSync(`${PICTURES}/log.txt`, adb('logcat', '-d', '-t', '3000'))
+  // the words of the phone go into the report of the test, because its pictures have to be downloaded one by one
+  const log = adb('logcat', '-d', '-t', '4000')
+  writeFileSync(`${PICTURES}/log.txt`, log)
+  console.log(`In front: ${inFront()}\nOn the screen: ${[...adb('exec-out', 'uiautomator', 'dump', '/dev/tty').matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join(' | ')}`)
+  console.log(log.split('\n').filter((line) => /AndroidRuntime|chromium|Prometheus|app\.prometheus/i.test(line)).slice(-60).join('\n'))
   throw e
 } finally {
   pc.stop()

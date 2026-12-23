@@ -161,6 +161,8 @@ class Screen : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun makeWeb() {
+        // the tests look inside the app that is being tried, nobody inside the published one
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         web = WebView(this)
         web.setBackgroundColor(Color.TRANSPARENT)
         web.overScrollMode = View.OVER_SCROLL_NEVER

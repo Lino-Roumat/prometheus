@@ -22,11 +22,15 @@ jobs:
         with: { persist-credentials: false }
       - id: release
         run: node scripts/check-release.mjs >> "$GITHUB_OUTPUT"
-      # an app signed with another key could never be updated
-      - name: The key of the phone app is there
+      # Phones only take updates that are signed with the same key as before. This is its fingerprint, which is no secret.
+      - name: The key of the phone app is there, and the right one
         env:
           KEY: ${{ secrets.ANDROID_KEY }}
-        run: test -n "$KEY" || { echo "Add the secret ANDROID_KEY first, see The phone app in ARCHITECTURE.md"; exit 1; }
+          PRINT: 60:53:E0:1C:E4:82:E7:E0:88:35:3C:E7:60:62:A7:17:FB:D2:B1:27:13:3B:D2:AF:C6:2A:8D:02:AF:E2:A5:D9
+        run: |
+          if [ -z "$KEY" ]; then echo "Add the secret ANDROID_KEY first, see The phone app in ARCHITECTURE.md"; exit 1; fi
+          (umask 077; base64 -d <<< "$KEY" > "$RUNNER_TEMP/android.p12") || { echo "The secret ANDROID_KEY is not complete. Copy the whole file"; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/android.p12" -storepass prometheus | grep -qF "$PRINT" || { echo "The secret ANDROID_KEY holds another key than before"; exit 1; }
       - name: Not published before
         env:
           GH_TOKEN: ${{ github.token }}

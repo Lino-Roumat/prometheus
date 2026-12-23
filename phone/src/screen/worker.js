@@ -12,11 +12,11 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((names) => Promise.all(old(names).map((n) => caches.delete(n)))).then(() => self.clients.claim()))
 })
 
-/** The newest page when the PC answers soon, otherwise the one kept here. */
+/** The newest page when the PC answers soon, otherwise the one kept here, which is the same until an update. */
 async function page(request) {
   const kept = await caches.open(KEPT)
   try {
-    const fresh = await fetch(request, { signal: AbortSignal.timeout(5000) })
+    const fresh = await fetch(request, { signal: AbortSignal.timeout(2000) })
     if (!fresh.ok) throw fresh
     await kept.put('/', fresh.clone())
     return fresh
