@@ -23,9 +23,12 @@ export interface Chat {
   web: boolean
 }
 
-/** What the model could not read of the project's files. */
+/** What the model could not read of the files. */
 export interface FilesLeft {
+  /** Files of the project of which it only read parts. */
   partial: number
+  /** The same for files added to the questions. Answers from before 1.5.3 don't say. */
+  attached?: number
   pictures: number
 }
 
@@ -34,6 +37,15 @@ export interface FileInfo {
   name: string
   kind: 'image' | 'text'
   size: number
+  /** For a zip: how many of its files can be read, and how many there are. */
+  inside?: [number, number]
+}
+
+/** What was found in a zip. Of the last two only the names are kept. */
+export interface ZipFiles {
+  files: { name: string; text: string }[]
+  left: string[]
+  secret: string[]
 }
 
 export interface Project {

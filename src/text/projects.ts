@@ -40,7 +40,7 @@ export const projects = {
   noInstructions: 'Tell the model what it should always know or do in this project.',
   files: 'Files',
   addFiles: 'Add files',
-  noFiles: 'Add pictures, PDFs, text or code that every chat here can use.',
+  noFiles: 'Add pictures, PDFs, text, code or zips that every chat here can use.',
   filesAbout: 'They go to the model you choose in each chat, so a cloud model receives them too.',
   removeFile: (name: string) => `Remove ${name}`,
   removeFileAsk: 'Remove this file?',
@@ -59,7 +59,8 @@ export const projects = {
   move: 'Move to a project',
   moveTitle: 'Move this chat',
   noProject: 'No project',
-  left: (l: { partial: number; pictures: number }) => [
+  left: (l: { partial: number; attached?: number; pictures: number }) => [
+    l.attached && 'What you added is longer than the model’s memory, so only the parts closest to your question were read.',
     l.partial && `The project’s files are longer than the model’s memory, so only the parts closest to your question were read.`,
     l.pictures && `${count(l.pictures, 'picture')} in the project could not be shown to this model.`,
   ].filter(Boolean).join(' '),

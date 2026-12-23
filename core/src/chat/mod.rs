@@ -3,6 +3,7 @@
 
 mod after;
 mod asking;
+mod attached;
 mod count;
 mod draft;
 mod fit;
@@ -11,6 +12,7 @@ mod job;
 mod journal;
 mod learn;
 mod lessons;
+mod parts;
 mod project;
 mod prompt;
 mod recall;
@@ -19,7 +21,7 @@ mod title;
 mod using;
 
 pub use fit::tokens;
-pub use project::closest;
+pub use parts::closest;
 pub use title::from_question as first_title;
 
 use crate::events::{Phase, Tell};

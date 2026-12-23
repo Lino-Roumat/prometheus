@@ -79,6 +79,8 @@
 .composer .chips { padding: 6px 8px; }
 .chip { height: 2.5rem; max-width: 16rem; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 8px; background: var(--soft); font-size: .875rem; }
 .chip > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* how much of a zip can be read */
+.chip small { flex: none; color: var(--mu); }
 .chip .icon-button { width: 1.5rem; height: 1.5rem; margin-right: -6px; }
 .chip.image { position: relative; }
 .chip.image:has(img) { height: auto; padding: 0; background: none; }

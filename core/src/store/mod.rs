@@ -11,9 +11,10 @@ mod search;
 mod services;
 mod settings;
 mod steps;
+mod zipped;
 
 pub use chats::{Chat, ChatChange};
-pub use files::{FileInfo, NewFile};
+pub use files::{FileInfo, NewFile, StoredFile};
 pub use memory::{Fact, Kind, Lesson, Memory, MemoryStep};
 pub use messages::{FilesLeft, Finish, Message, NewAnswer, State, Usage};
 pub use projects::{Project, ProjectChange, Pull, Repo};
