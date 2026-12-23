@@ -3,6 +3,25 @@ use crate::problem::{Problem, Result};
 use rusqlite::{params, Connection, Row};
 use serde::{Deserialize, Serialize};
 
+/// A repository on GitHub that a project's folder is a copy of.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Repo {
+    /// Its owner and its name, such as "lino/boat".
+    pub name: String,
+    /// The branch everything comes together in.
+    pub main: String,
+    pub private: bool,
+    /// The pull request the folder was last on.
+    pub pull: Option<Pull>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Pull {
+    pub number: u64,
+    pub title: String,
+    pub branch: String,
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
@@ -17,6 +36,7 @@ pub struct Project {
     pub updated_at: i64,
     /// Where its own files are on this PC, if the person chose a folder.
     pub folder: Option<String>,
+    pub repo: Option<Repo>,
     pub files: Vec<FileInfo>,
 }
 
@@ -31,7 +51,7 @@ pub struct ProjectChange {
     pub pinned: Option<bool>,
 }
 
-const COLUMNS: &str = "id, name, about, instructions, icon, colour, pinned, created_at, updated_at, folder";
+const COLUMNS: &str = "id, name, about, instructions, icon, colour, pinned, created_at, updated_at, folder, repo";
 
 fn read(r: &Row) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -45,6 +65,7 @@ fn read(r: &Row) -> rusqlite::Result<Project> {
         created_at: r.get(7)?,
         updated_at: r.get(8)?,
         folder: r.get(9)?,
+        repo: r.get::<_, Option<String>>(10)?.and_then(|t| serde_json::from_str(&t).ok()),
         files: vec![],
     })
 }
@@ -111,10 +132,18 @@ impl Store {
         Ok(())
     }
 
-    /// `None` takes the link away. The folder itself is never touched.
+    /// `None` takes the link away. The folder itself is never touched. Another folder is no longer known to
+    /// belong to a repository.
     pub fn set_project_folder(&self, id: &str, folder: Option<&str>) -> Result<Project> {
         let db = self.db();
-        db.execute("UPDATE projects SET folder = ?2, updated_at = ?3 WHERE id = ?1", params![id, folder, now()])?;
+        db.execute("UPDATE projects SET repo = CASE WHEN folder IS ?2 THEN repo END, folder = ?2, updated_at = ?3 WHERE id = ?1", params![id, folder, now()])?;
+        load(&db, id)
+    }
+
+    pub fn set_project_repo(&self, id: &str, repo: Option<&Repo>) -> Result<Project> {
+        let db = self.db();
+        let about = repo.map(serde_json::to_string).transpose()?;
+        db.execute("UPDATE projects SET repo = ?2 WHERE id = ?1", params![id, about])?;
         load(&db, id)
     }
 

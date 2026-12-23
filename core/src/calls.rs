@@ -109,8 +109,8 @@ struct Choose {
 }
 
 #[derive(Deserialize)]
-struct Id {
-    id: String,
+pub(crate) struct Id {
+    pub id: String,
 }
 
 /// The answer to a step that asks.
@@ -144,11 +144,11 @@ struct Setting {
     value: Value,
 }
 
-fn given<T: DeserializeOwned>(v: Value) -> Result<T> {
+pub(crate) fn given<T: DeserializeOwned>(v: Value) -> Result<T> {
     Ok(serde_json::from_value(v)?)
 }
 
-fn answer(v: impl Serialize) -> Result<Value> {
+pub(crate) fn answer(v: impl Serialize) -> Result<Value> {
     Ok(serde_json::to_value(v)?)
 }
 
@@ -286,7 +286,7 @@ impl App {
                 let days: Vec<String> = backup::copies(&self.copies_dir).iter().filter_map(|p| Some(p.file_stem()?.to_str()?.trim_start_matches("prometheus-").to_string())).collect();
                 answer(days)
             }
-            _ => Err(Problem::new("bad_request").detail(name)),
+            _ => self.github_call(name, args).await,
         }
     }
 
@@ -302,7 +302,7 @@ impl App {
         self.move_to(project, Some(&folder))
     }
 
-    fn move_to(&self, project: &str, folder: Option<&str>) -> Result<Value> {
+    pub(crate) fn move_to(&self, project: &str, folder: Option<&str>) -> Result<Value> {
         let before = self.folder_of(project)?;
         let now = self.store.set_project_folder(project, folder)?;
         self.left(before)?;

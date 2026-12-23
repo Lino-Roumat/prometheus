@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { call } from '../host'
 import { attempt } from '../store'
+import { lookOfSending } from '../github/ask'
 import { field, value } from '../steps/field'
 import { text } from '../text'
 import type { Message, Step } from '../types'
@@ -13,8 +14,8 @@ const t = text.agent.ask
 const f = t.facts
 
 /** What the core sends with a step that asks. */
-interface Asked {
-  what: 'readOutside' | 'changeOutside' | 'secret' | 'delete' | 'run'
+export interface Asked {
+  what: 'readOutside' | 'changeOutside' | 'secret' | 'delete' | 'run' | 'pull_request' | 'comment'
   path?: string
   folder?: boolean
   undo?: boolean
@@ -22,13 +23,21 @@ interface Asked {
   deletes?: boolean
   /** A file with passwords a command names, or whether the file to delete is one. */
   secret?: string | boolean | null
+  /** For what goes to GitHub: see src/github/ask.tsx. */
+  private?: boolean
+  about?: string
+  to?: { number: number; title: string } | null
+  files?: object[]
+  kept?: string[]
 }
 
-interface Look {
+export interface Look {
   icon: IconName
   title: string
   why?: string | null
   facts: [string, ReactNode][]
+  /** What has no room beside a name. */
+  below?: ReactNode
   yes?: string
   no?: string
 }
@@ -48,6 +57,9 @@ function lookOf(s: Step, a: Asked, m: Message): Look {
         icon: 'bin', title: t.deleteTitle(path, !!a.folder), why: field(s, 'why'), yes: t.delete, no: t.keep(!!a.folder),
         facts: [[a.folder ? f.folder : f.file, path], ...(a.secret ? [[f.passwords, t.withPasswords] as [string, string]] : []), [f.undo, a.undo ? t.undoFile(!!a.folder) : t.undoNotCopied]],
       }
+    case 'pull_request':
+    case 'comment':
+      return lookOfSending(s, a)
     case 'run': {
       const facts: Look['facts'] = [[f.command, <code>{field(s, 'command')}</code>]]
       if (a.internet) facts.push([f.internet, t.internetFact])
@@ -88,6 +100,7 @@ export function AskCard({ step, m }: { step: Step; m: Message }) {
         {look.why && <p className="muted">{look.why}</p>}
       </div>
       <dl>{look.facts.map(([name, what]) => <div key={name}><dt>{name}</dt><dd>{what}</dd></div>)}</dl>
+      {look.below}
       <div className="actions">
         <Button kind="main" disabled={!calm || sent} onClick={() => void reply(true)}>{look.yes ?? t.allow}</Button>
         <Button disabled={!calm || sent} onClick={() => void reply(false)}>{look.no ?? t.deny}</Button>

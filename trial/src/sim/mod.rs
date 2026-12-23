@@ -1,5 +1,7 @@
 //! One small server per app. What a "model" answers depends on words in the question, see `script.rs`.
 
+mod github;
+mod harbour;
 mod llamacpp;
 mod lmstudio;
 mod ollama;
@@ -10,6 +12,8 @@ mod strata;
 mod web;
 mod tool;
 
+pub use github::{GitHub, Said};
+pub use harbour::git;
 pub use runner::Unfenced;
 pub use tool::LookUp;
 
@@ -68,6 +72,8 @@ pub struct World {
     pub addresses: Addresses,
     /// Plays OpenRouter, OpenAI and Grok.
     pub online: String,
+    /// Only there when it was asked for: it needs git.
+    pub github: Option<Arc<GitHub>>,
     /// Holds the addresses of the closed apps.
     _closed: Vec<TcpSocket>,
 }
@@ -100,14 +106,17 @@ impl World {
             closed.lock().unwrap().push(socket);
             url
         };
+        let github = if open.contains(&"github") { Some(Arc::new(GitHub::new(serve(github::files()).await))) } else { None };
+        let site = or_nobody("github", github.clone().map(github::routes).unwrap_or_default()).await;
         let addresses = Addresses {
             strata: vec![or_nobody("strata", strata::routes(s())).await],
             ollama: or_nobody("ollama", ollama::routes(s())).await,
             lmstudio: or_nobody("lmstudio", lmstudio::routes(s())).await,
             llamacpp: or_nobody("llamacpp", llamacpp::routes(s())).await,
             web: serve(web::routes(s())).await + "/mcp/free",
+            github: GitHub::site(&site),
         };
         let online = serve(online::routes(s())).await;
-        World { state, addresses, online, _closed: closed.into_inner().unwrap() }
+        World { state, addresses, online, github, _closed: closed.into_inner().unwrap() }
     }
 }

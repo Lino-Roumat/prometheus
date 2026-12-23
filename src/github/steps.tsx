@@ -1,0 +1,69 @@
+// How the steps on GitHub look.
+
+import { field, value, type Kind } from '../steps/field'
+import { explain, text } from '../text'
+import type { Problem, Step } from '../types'
+
+const t = text.github.steps
+const number = (s: Step, name: string) => Number(value(s, name) ?? 0)
+const pull = (s: Step) => value(s, 'pull') === true
+const copying = (s: Step, or: string) => (value(s, 'copying') ? text.agent.steps.copying : or)
+
+/** What went wrong, or what the person said instead, before what the step itself has to say. */
+const more = (inside: (s: Step) => string | null) => (s: Step) => {
+  const problem = value(s, 'problem') as Problem | undefined
+  if (problem) return explain({ ...problem, app: problem.app ?? text.github.name }).text
+  const words = field(s, 'words')
+  if (s.state === 'refused') return words && text.agent.steps.youSaid(words)
+  return s.state === 'done' ? inside(s) : null
+}
+
+function line(done: (s: Step) => string) {
+  return (s: Step) => {
+    const said = (s.state === 'failed' ? t.failed : s.state === 'refused' ? t.no : {}) as Record<string, string>
+    return said[s.tool] ?? done(s)
+  }
+}
+
+type Listed = keyof typeof t.listed
+const kind = (s: Step) => (field(s, 'kind') ?? 'issues') as Listed
+type Part = 'talk' | 'changes' | 'checks'
+const part = (s: Step) => (field(s, 'part') ?? 'talk') as Part
+
+export const githubKinds: Record<string, Kind> = {
+  list_github: {
+    mood: 'think',
+    now: (s) => t.listing[kind(s)],
+    line: line((s) => t.listed[kind(s)] + t.withWords(s.state === 'done' ? field(s, 'words') : null)),
+    more: more((s) => t.found(number(s, 'count'))),
+  },
+  read_github: {
+    mood: 'think',
+    now: (s) => (value(s, 'number') ? t.reading[part(s)](number(s, 'number')) : t.reading.main),
+    line: line((s) => {
+      const n = number(s, 'number')
+      if (!n) return t.read.main
+      return part(s) === 'talk' ? t.read.talk(n, pull(s)) : t.read[part(s) as 'changes' | 'checks'](n)
+    }),
+    together: (all) => t.readAll(all.length),
+    more: more((s) => [field(s, 'title'), part(s) === 'checks' && t.tests(number(s, 'count'), number(s, 'failed'), number(s, 'waiting'))].filter(Boolean).join(': ') || null),
+  },
+  get_latest: {
+    mood: 'run',
+    now: (s) => copying(s, t.getting),
+    line: line((s) => (value(s, 'number') ? t.got.pull(number(s, 'number')) : t.got.main)),
+    more: more((s) => t.files(number(s, 'files'))),
+  },
+  open_pull_request: {
+    mood: 'run',
+    now: (s) => copying(s, t.preparing),
+    line: line((s) => (value(s, 'adds') ? t.added : t.opened)(number(s, 'number'))),
+    more: more((s) => field(s, 'title')),
+  },
+  comment_on_github: {
+    mood: 'speak',
+    now: () => t.commenting,
+    line: line((s) => (value(s, 'new') === true ? t.issue(number(s, 'number')) : t.commented(pull(s), number(s, 'number')))),
+    more: more((s) => field(s, 'title')),
+  },
+}

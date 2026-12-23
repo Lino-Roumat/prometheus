@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Enough for a long task. A model that needs more is most likely lost, and can be told to go on.
-const ROUNDS: usize = 120;
+pub const ROUNDS: usize = 120;
 /// Folders nobody means when they ask what is in a project.
 const NOISE: &[&str] = &[".git", "node_modules", "target", "__pycache__", ".venv", "venv", ".next", ".svelte-kit", ".gradle"];
 

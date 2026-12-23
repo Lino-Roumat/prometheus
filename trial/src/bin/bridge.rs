@@ -1,5 +1,6 @@
 //! Serves the built interface with the real core behind it and pretend model apps behind that.
 //! Usage: bridge <folder with the interface> <apps to open, separated by commas>. Prints its address.
+//! "github" among the apps opens the pretend GitHub, where no repository was chosen yet.
 //! "tool" among the apps gives the models a pretend tool, "closed" begins with running programs turned off.
 
 use axum::extract::{Path, State};
@@ -12,7 +13,7 @@ use futures_util::StreamExt;
 use prometheus_core::events::Event;
 use prometheus_core::preview::{self, Previews};
 use prometheus_core::{problem::Problem, secrets::InMemory, App, Config};
-use prometheus_trial::sim::{LookUp, Unfenced, World};
+use prometheus_trial::sim::{LookUp, Said, Unfenced, World};
 use serde_json::{json, Value};
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -35,12 +36,29 @@ struct Bridge {
     preview_address: String,
 }
 
+impl Bridge {
+    /// The person does what a page of GitHub asks: they type the code, and choose repositories.
+    async fn visit(&self, url: &str) {
+        let Some(github) = &self.world.github else { return };
+        if url.ends_with("/login/device") {
+            tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+            github.now.lock().unwrap().said = Said::Yes;
+        }
+        if url.ends_with("/installations/new") {
+            github.now.lock().unwrap().installed = true;
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let mut args = std::env::args().skip(1);
     let dist = args.next().expect("the interface's folder");
     let apps = args.next().unwrap_or_default();
     let world = World::new(&apps.split(',').collect::<Vec<_>>()).await;
+    if let Some(github) = &world.github {
+        github.now.lock().unwrap().installed = false;
+    }
     let (events, _) = broadcast::channel(4096);
     let folder = tempfile::tempdir().unwrap();
     let send = events.clone();
@@ -119,6 +137,11 @@ async fn shell(State((b, _)): Shared, Path(name): Path<String>, Json(args): Json
     }
     match name.as_str() {
         "choose_folder" => reply(b.app.set_folder(args["id"].as_str().unwrap(), &b.boat)),
+        "download_repo" => reply(b.app.download_repo(args["id"].as_str().unwrap(), args["repo"].as_str().unwrap(), &b.boat.parent().unwrap().join("GitHub")).await),
+        "open_link" => {
+            b.visit(args["url"].as_str().unwrap()).await;
+            reply(Ok(Value::Null))
+        }
         "open_file" => reply(b.app.file_of(args["id"].as_str().unwrap(), args["path"].as_str().unwrap()).map(|_| Value::Null)),
         "programs" => {
             if let Some(on) = args["turn"].as_bool() {

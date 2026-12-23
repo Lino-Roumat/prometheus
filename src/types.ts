@@ -49,6 +49,40 @@ export interface Project {
   files: FileInfo[]
   /** Where the coding agent works, on this PC. */
   folder: string | null
+  /** What that folder is a copy of, on GitHub. */
+  repo: Repo | null
+}
+
+export interface Repo {
+  /** Its owner and its name, such as "lino/boat". */
+  name: string
+  main: string
+  private: boolean
+  /** The pull request the folder was last on. */
+  pull: { number: number; title: string; branch: string } | null
+}
+
+/** One the person let Prometheus use. */
+export interface RepoOffer {
+  name: string
+  about: string
+  private: boolean
+}
+
+/** How a project's folder stands. Without a repository only `found`: the one it seems to be a copy of. */
+export interface RepoState {
+  branch?: string | null
+  changed?: number
+  unsent?: number
+  found?: string | null
+}
+
+export interface GitHubStatus {
+  /** Null when not connected. */
+  login: string | null
+  web: string
+  /** The page where the person chooses repositories. */
+  choose: string
 }
 
 export interface Memory {
@@ -250,4 +284,6 @@ export type CoreEvent =
   | { type: 'chat'; chat: Chat }
   | { type: 'models' }
   | { type: 'memory'; chatId: string; messageId: string }
+  | { type: 'project'; project: Project }
+  | { type: 'download'; projectId: string; percent: number }
   | { type: 'problem'; problem: Problem }

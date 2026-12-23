@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { asProblem, call, listen, shell } from './host'
-import type { Chat, CoreEvent, Effort, Message, Model, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step } from './types'
+import type { Chat, CoreEvent, Effort, GitHubStatus, Message, Model, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step } from './types'
 import { addWords, putStep } from './words'
 
 export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory'
@@ -32,13 +32,17 @@ export interface State {
   newWeb: boolean | null
   /** Whether models can run programs. null until it is known. */
   programs: boolean | null
+  /** null until it is known. */
+  github: GitHubStatus | null
+  /** Repositories on their way to this PC, by project. No percent while the person chooses where they go. */
+  downloads: Record<string, { repo: string; percent: number | null }>
   /** The answer after which something was just remembered. */
   justSaved: string | null
 }
 
 let state: State = {
   ready: false, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], open: null, sources: null, settings: {}, favourites: [],
-  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null,
+  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {},
 }
 const watchers = new Set<() => void>()
 
@@ -90,6 +94,12 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
   if (e.type === 'models') return void lookForModels()
+  if (e.type === 'project') return set({ projects: state.projects.map((p) => (p.id === e.project.id ? e.project : p)) })
+  if (e.type === 'download') {
+    const known = state.downloads[e.projectId]
+    if (known) set({ downloads: { ...state.downloads, [e.projectId]: { ...known, percent: e.percent } } })
+    return
+  }
   const open = state.open?.chat.id === e.chatId ? state.open : null
   if (e.type === 'memory') {
     set({ justSaved: e.messageId })

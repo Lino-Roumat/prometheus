@@ -13,6 +13,11 @@ mod session;
 mod text;
 pub mod undo;
 
+pub use look::{number, spec, word, ROUNDS};
+pub use place::is_secret;
+pub use session::Session;
+pub use text::difference;
+
 use crate::events::{Event, Tell};
 use crate::problem::{Problem, Result};
 use crate::store::{Project, Store};
@@ -20,7 +25,6 @@ use crate::tools::Tools;
 use place::Folder;
 use runner::Runner;
 use serde_json::{json, Value};
-use session::Session;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use undo::{Edited, Outcome, Undo};
@@ -44,21 +48,22 @@ impl Agent {
         Agent { store, undo: Arc::new(Undo::new(data.join("undo"))), runner, never, tell }
     }
 
-    /// The tools for one answer in a project with a folder.
-    pub fn tools(&self, project: &Project) -> Result<Tools> {
-        let Some(folder) = &project.folder else { return Ok(vec![]) };
+    /// The work of one answer in a project with a folder.
+    pub fn session(&self, project: &Project) -> Result<Option<Arc<Session>>> {
+        let Some(folder) = &project.folder else { return Ok(None) };
         let root = PathBuf::from(folder).canonicalize().map_err(|_| Problem::new("folder_missing").detail(folder))?;
-        let runner = self.runner.clone().filter(|r| r.ready());
-        let can_run = runner.is_some();
-        let session = Arc::new(Session {
+        Ok(Some(Arc::new(Session {
             folder: Folder { root, never: self.never.clone() },
             store: self.store.clone(),
             undo: self.undo.clone(),
-            runner,
+            runner: self.runner.clone().filter(|r| r.ready()),
             programs: Default::default(),
             tell: self.tell.clone(),
             state: Default::default(),
-        });
+        })))
+    }
+
+    pub fn tools(&self, session: &Arc<Session>) -> Tools {
         let mut tools: Tools = vec![
             Arc::new(look::ListFiles(session.clone())),
             Arc::new(look::ReadFile(session.clone())),
@@ -67,13 +72,13 @@ impl Agent {
             Arc::new(change::WriteFile(session.clone())),
             Arc::new(change::Delete(session.clone())),
         ];
-        if can_run {
-            let run = Arc::new(run::Run { session, secrets: Default::default() });
+        if session.runner.is_some() {
+            let run = Arc::new(run::Run { session: session.clone(), secrets: Default::default() });
             tools.push(run.clone());
             tools.push(Arc::new(run::CheckProgram(run.clone())));
             tools.push(Arc::new(run::StopProgram(run)));
         }
-        Ok(tools)
+        tools
     }
 
     /// Checks a folder the person chose, and returns how it is written.

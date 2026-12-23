@@ -1,7 +1,7 @@
 //! What the app tells the screen without being asked.
 
 use crate::problem::Problem;
-use crate::store::{Chat, Step};
+use crate::store::{Chat, Project, Step};
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -33,6 +33,10 @@ pub enum Event {
     Models,
     /// Something was remembered after this answer.
     Memory { chat_id: String, message_id: String },
+    /// Something about a project changed without the person doing it.
+    Project { project: Project },
+    /// How much of a repository is on this PC, out of a hundred.
+    Download { project_id: String, percent: usize },
     Problem { problem: Problem },
 }
 

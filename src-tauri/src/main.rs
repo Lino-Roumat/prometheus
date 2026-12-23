@@ -12,6 +12,7 @@ use prometheus_core::preview::{Previews, HEADERS, NO_CALLS};
 use prometheus_core::problem::{Problem, Result};
 use prometheus_core::{App, Config};
 use serde_json::Value;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::http;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
@@ -51,17 +52,32 @@ async fn save_text(app: AppHandle, name: String, text: String) -> Result<bool> {
     Ok(true)
 }
 
-/// Asks for the folder the coding agent may work in. None when the person changed their mind.
-#[tauri::command]
-async fn choose_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Result<Option<Value>> {
+/// Lets the person choose a folder in a window of Windows. None when they changed their mind.
+async fn ask_folder(app: &AppHandle, first: Option<&Path>) -> Option<PathBuf> {
     let (send, chosen) = tokio::sync::oneshot::channel();
     let mut window = app.dialog().file();
-    if let Some(now) = core(&core_)?.folder_of(&id)? {
-        window = window.set_directory(now);
+    if let Some(first) = first {
+        window = window.set_directory(first);
     }
     window.pick_folder(move |p| drop(send.send(p)));
-    let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    chosen.await.ok().flatten()?.into_path().ok()
+}
+
+/// Asks for the folder the coding agent may work in.
+#[tauri::command]
+async fn choose_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Result<Option<Value>> {
+    let now = core(&core_)?.folder_of(&id)?;
+    let Some(path) = ask_folder(&app, now.as_ref().map(Path::new)).await else { return Ok(None) };
     core(&core_)?.set_folder(&id, &path).map(Some)
+}
+
+/// Asks where a repository from GitHub goes, and puts it there for a project.
+#[tauri::command]
+async fn download_repo(app: AppHandle, core_: State<'_, Core>, id: String, repo: String) -> Result<Option<Value>> {
+    let now = core(&core_)?.folder_of(&id)?;
+    let beside = now.as_ref().and_then(|f| Path::new(f).parent());
+    let Some(parent) = ask_folder(&app, beside).await else { return Ok(None) };
+    core(&core_)?.download_repo(&id, &repo, &parent).await.map(Some)
 }
 
 /// Shows the project's folder in the file explorer.
@@ -192,7 +208,7 @@ fn main() {
             app.manage(core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, export, save_text, choose_folder, open_folder, open_file, programs, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
+        .invoke_handler(tauri::generate_handler![call, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {
