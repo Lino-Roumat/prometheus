@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:app": "vite build --mode app",
     "check": "tsc --noEmit && node scripts/check-size.mjs && node scripts/check-words.mjs",
     "test": "vitest run src",
     "screens": "npm run build && cargo build -p prometheus-trial && playwright test --trace off",

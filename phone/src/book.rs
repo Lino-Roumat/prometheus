@@ -109,7 +109,7 @@ pub struct Code {
     wrong: u8,
 }
 
-pub const CODE_LASTS: Duration = Duration::from_secs(300);
+pub const CODE_LASTS: Duration = Duration::from_secs(600);
 const TRIES: u8 = 5;
 
 impl Code {

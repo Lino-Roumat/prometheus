@@ -4,12 +4,14 @@ import { asProblem } from '../host'
 import { set } from '../store'
 import { text } from '../text'
 import type { Problem } from '../types'
+import { app } from './app'
 import { watchBack } from './back'
 import { pair } from './door'
 import { watchHomeScreen } from './HomeScreen'
 
 /** What the browser says the phone is called, such as "Pixel 8". */
 async function nameOfPhone(): Promise<string> {
+  if (app) return app.phone
   const known = (navigator as { userAgentData?: { getHighEntropyValues(what: string[]): Promise<{ model?: string }> } }).userAgentData
   const model = await known?.getHighEntropyValues(['model']).then((v) => v.model, () => '')
   return model || (/Android/.test(navigator.userAgent) ? text.phone.names.android : text.phone.names.other)

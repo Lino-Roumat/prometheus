@@ -3,4 +3,9 @@ dist/
 target/
 test-results/
 src-tauri/gen/
+android/app/src/main/assets/start/
+android/app/src/main/jniLibs/
+android/.gradle/
+android/.kotlin/
+android/**/build/
 *.log
