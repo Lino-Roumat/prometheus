@@ -21,6 +21,7 @@ export interface State {
   busy: string[]
   /** Steps that wait for the person, in any chat. */
   asking: Question[]
+  opening: boolean
   open: OpenChat | null
   /** null until the first look is done. */
   sources: Source[] | null
@@ -49,7 +50,7 @@ export interface State {
 }
 
 let state: State = {
-  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], open: null, sources: null, settings: withOwnLook({}), favourites: [],
+  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], opening: false, open: null, sources: null, settings: withOwnLook({}), favourites: [],
   presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, away: false, welcome: false,
 }
 const watchers = new Set<() => void>()
@@ -230,32 +231,37 @@ export function putChat(chat: Chat) {
   set({ chats, open: state.open?.chat.id === chat.id ? { ...state.open, chat } : state.open })
 }
 
+let listing = 0
 export async function refreshChats(): Promise<void> {
+  const request = ++listing
   const before = ++changes
   const chats = await attempt(call<Chat[]>('chats'))
+  // A newer list request takes over. Retrying both would keep invalidating each other.
+  if (request !== listing) return
   // a chat that changed meanwhile, such as one that just got its name, must not be put back
   if (chats && before === changes) set({ chats })
   else if (chats) await refreshChats()
 }
 
-let reading = 0
+// A background refresh of the old chat must never cancel a choice made in the sidebar.
+let navigation = 0
+let refreshing = 0
 export function show(open: OpenChat) {
-  reading++
+  navigation++
   const id = open.chat.id
   const busy = state.busy.filter((b) => b !== id)
   const running = open.running && latest.get(open.running.messageId) !== 'finished'
-  set({ open, view: 'chat', projectId: null, busy: running ? [...busy, id] : busy })
+  set({ opening: false, open, view: 'chat', projectId: null, busy: running ? [...busy, id] : busy })
   set({ open: withNews(open) })
 }
 
 /** Reads a chat, unless the person moved on or a newer reading began. */
-async function read(id: string): Promise<OpenChat | null> {
-  const turn = ++reading
+async function read(id: string, current: () => boolean): Promise<OpenChat | null> {
   const before = changes
   const open = await attempt(call<OpenChat>('chat', { id }))
-  if (turn !== reading) return null
+  if (!current()) return null
   // its name or model may have changed while the reply was on its way
-  return open && before !== changes ? read(id) : open
+  return open && before !== changes ? read(id, current) : open
 }
 
 /** Reads the open chat again, after a change made outside the usual events. */
@@ -264,18 +270,24 @@ export async function refreshOpen(id: string) {
 }
 
 async function reload(id: string) {
-  const open = await read(id)
+  const turn = navigation
+  const request = ++refreshing
+  const open = await read(id, () => turn === navigation && request === refreshing)
   if (open && state.open?.chat.id === id) set({ open: withNews(open) })
 }
 
 export async function openChat(id: string) {
-  const open = await read(id)
+  const turn = ++navigation
+  set({ opening: true })
+  const open = await read(id, () => turn === navigation)
+  if (turn !== navigation) return
   if (open) show(open)
+  else set({ opening: false })
 }
 
 export function goTo(view: Exclude<View, 'chat' | 'project'>) {
-  reading++
-  set({ view, open: null, projectId: null, newModel: null, newEffort: null, newWeb: null })
+  navigation++
+  set({ view, opening: false, open: null, projectId: null, newModel: null, newEffort: null, newWeb: null })
   if (view === 'settings') void lookForModels()
 }
 
