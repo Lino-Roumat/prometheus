@@ -12,6 +12,7 @@ use prometheus_core::models::Addresses;
 use prometheus_core::preview::{Previews, HEADERS, NO_CALLS};
 use prometheus_core::problem::{Problem, Result};
 use prometheus_core::{update, App, Config};
+use prometheus_line::Ways;
 use prometheus_phone::{tailscale::Tailscale, Phones};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -262,7 +263,7 @@ fn main() {
             }
             let fenced = Arc::new(Fenced::new(Arc::new(keys::WindowsKeys), folder.clone()));
             app.manage(fenced.clone());
-            let phones = Phones::new(Arc::new(keys::WindowsKeys), Arc::new(Tailscale::default()), Arc::new(move |e| drop(handle.emit_to("main", "core", e))));
+            let phones = Phones::new(Arc::new(keys::WindowsKeys), Ways::Everywhere, Arc::new(Tailscale::default()), Arc::new(move |e| drop(handle.emit_to("main", "core", e))));
             app.manage(phones.clone());
             let hears = phones.clone();
             let config = Config {

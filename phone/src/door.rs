@@ -1,12 +1,13 @@
-//! The web server behind the private road. Every request passes `guard`, and everything except the
+//! The web server that phones talk to, however they got here. Every request passes `guard`, and everything except the
 //! empty screens themselves needs the key that a phone got when it was added.
 
 use crate::book::Phone;
+use crate::roads::Way;
 use crate::{screen, seal, Home, Phones};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
-use axum::middleware::{from_fn_with_state, Next};
+use axum::middleware::{from_fn, from_fn_with_state, Next};
 use axum::response::sse::{Event as Sse, KeepAlive, Sse as Stream};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -51,7 +52,7 @@ pub fn routes(phones: Arc<Phones>, home: Arc<dyn Home>) -> Router {
         .route("/api/pair", post(pair))
         .fallback(show)
         .layer(DefaultBodyLimit::max(LARGEST))
-        .layer(from_fn_with_state(door.clone(), guard))
+        .layer(from_fn(guard))
         .with_state(door)
 }
 
@@ -60,20 +61,22 @@ fn refused(status: StatusCode, code: &str) -> Response {
 }
 
 /// Turns away what doesn't come from our own page at our own address, before anything else looks at it.
-async fn guard(State(door): D, request: Request, next: Next) -> Response {
+async fn guard(Extension(way): Extension<Way>, request: Request, next: Next) -> Response {
     let headers = request.headers();
     let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
-    let Some(address) = door.phones.address() else { return refused(StatusCode::FORBIDDEN, "phone_unreachable") };
-    // the public internet, if someone ever pointed it here
-    let public = headers.contains_key("tailscale-funnel-request");
-    // another website whose name was made to lead here
-    let host = text("host").is_some_and(|h| address.split_once("://").is_some_and(|(_, ours)| ours.eq_ignore_ascii_case(h)));
+    let host = text("host").unwrap_or_default();
+    // where our own page lives: in the app that is an address on the phone itself, whose port differs
+    let ours = match &way {
+        Way::Line(_) => host.strip_prefix("127.0.0.1:").filter(|port| port.parse::<u16>().is_ok()).map(|_| format!("http://{host}")),
+        // the public internet, if someone ever pointed it here, or a website whose name was made to lead here
+        Way::Old(address) => (!headers.contains_key("tailscale-funnel-request") && address.split_once("://").is_some_and(|(_, a)| a.eq_ignore_ascii_case(host))).then(|| address.clone()),
+    };
     // another website, open in the same browser
     let reads = matches!(*request.method(), Method::GET | Method::HEAD);
-    let origin = reads || text("origin") == Some(&address);
+    let origin = reads || text("origin") == ours.as_deref();
     let private = request.uri().path().starts_with("/api/") || request.uri().path().starts_with("/preview/");
     let site = !private || text("sec-fetch-site").is_none_or(|s| s == "same-origin");
-    if public || !host || !origin || !site {
+    if ours.is_none() || !origin || !site {
         return refused(StatusCode::FORBIDDEN, "phone_refused");
     }
     let mut answer = next.run(request).await;
@@ -84,8 +87,8 @@ async fn guard(State(door): D, request: Request, next: Next) -> Response {
 }
 
 /// Only a phone that was added goes on.
-async fn known(State(door): D, mut request: Request, next: Next) -> Response {
-    let Some(phone) = key(request.headers()).and_then(|k| door.phones.owner(k)) else {
+async fn known(State(door): D, Extension(way): Extension<Way>, mut request: Request, next: Next) -> Response {
+    let Some(phone) = key(request.headers()).and_then(|k| door.phones.owner(k, way.line())) else {
         return refused(StatusCode::UNAUTHORIZED, "phone_unknown");
     };
     request.extensions_mut().insert(phone);
@@ -114,12 +117,14 @@ struct Pair {
     name: String,
 }
 
-async fn pair(State(door): D, headers: HeaderMap, Json(p): Json<Pair>) -> Response {
+async fn pair(State(door): D, Extension(way): Extension<Way>, headers: HeaderMap, Json(p): Json<Pair>) -> Response {
     // scanning again with a phone that is already in must not add it twice
-    if let Some(phone) = key(&headers).and_then(|k| door.phones.owner(k)) {
+    if let Some(phone) = key(&headers).and_then(|k| door.phones.owner(k, way.line())) {
         return reply(Ok(json!({ "name": phone.name })));
     }
-    match door.phones.pair(&p.code, &p.name) {
+    // new phones have the app
+    let Some(line) = way.line() else { return reply(Err(Problem::new("phone_code"))) };
+    match door.phones.pair(&p.code, line, &p.name) {
         Ok((phone, key)) => (cookie(&key, COOKIE_LASTS), reply(Ok(json!({ "name": phone.name })))).into_response(),
         Err(p) => reply(Err(p)),
     }
@@ -131,7 +136,7 @@ async fn hello(headers: HeaderMap, Extension(phone): Extension<Phone>) -> Respon
 }
 
 async fn leave(State(door): D, Extension(phone): Extension<Phone>) -> Response {
-    match door.phones.remove(&phone.id) {
+    match door.phones.leave(&phone.id) {
         Ok(()) => (cookie("", 0), reply(Ok(Value::Null))).into_response(),
         Err(p) => reply(Err(p)),
     }

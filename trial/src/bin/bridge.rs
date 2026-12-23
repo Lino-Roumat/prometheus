@@ -1,8 +1,6 @@
 //! Serves the built interface with the real core behind it and pretend model apps behind that.
 //! Usage: bridge <folder with the interface> <apps to open, separated by commas>. Prints its address.
 //! "github" among the apps opens the pretend GitHub, where no repository was chosen yet.
-//! "phone" among the apps begins with the private road to phones ready. Without it, the person first has to
-//! install it and allow it, which they do as soon as its pages are opened.
 //! "tool" among the apps gives the models a pretend tool, "closed" begins with running programs turned off.
 
 use async_trait::async_trait;
@@ -16,8 +14,8 @@ use futures_util::StreamExt;
 use prometheus_core::events::Event;
 use prometheus_core::preview::{self, Previews};
 use prometheus_core::{problem::Problem, secrets::InMemory, App, Config};
-use prometheus_phone::link::{Link, Reach};
-use prometheus_phone::{Home, Phones};
+use prometheus_line::Ways;
+use prometheus_phone::{link::OldRoad, Home, Phones};
 use prometheus_trial::sim::{LookUp, Said, Unfenced, World};
 use serde_json::{json, Value};
 use std::convert::Infallible;
@@ -41,20 +39,15 @@ struct Bridge {
     preview_address: String,
     dist: String,
     phones: Arc<Phones>,
-    road: Arc<Road>,
 }
 
-/// A pretend Tailscale, which is not there, not allowed yet, or ready.
-struct Road(Mutex<Reach>);
-const ALLOW: &str = "https://login.tailscale.com/f/serve?node=trial";
+/// No phone here was added before there was an app.
+struct NoRoad;
 
 #[async_trait]
-impl Link for Road {
-    async fn up(&self, port: u16, _: &(dyn Fn(Reach) + Send + Sync)) -> Reach {
-        match self.0.lock().unwrap().clone() {
-            Reach::Ready { .. } => Reach::Ready { address: format!("http://localhost:{port}") },
-            other => other,
-        }
+impl OldRoad for NoRoad {
+    async fn up(&self, _: u16) -> Option<String> {
+        None
     }
     async fn down(&self) {}
 }
@@ -84,12 +77,6 @@ impl Home for ForPhones {
 impl Bridge {
     /// The person does what a page of GitHub asks: they type the code, and choose repositories.
     async fn visit(&self, url: &str) {
-        if url.starts_with("https://tailscale.com/download") {
-            *self.road.0.lock().unwrap() = Reach::Allow { url: ALLOW.into() };
-        }
-        if url == ALLOW {
-            *self.road.0.lock().unwrap() = Reach::Ready { address: String::new() };
-        }
         let Some(github) = &self.world.github else { return };
         if url.ends_with("/login/device") {
             tokio::time::sleep(std::time::Duration::from_millis(600)).await;
@@ -122,8 +109,7 @@ async fn main() {
     let folder = tempfile::tempdir().unwrap();
     let send = events.clone();
     let secrets = Arc::new(InMemory::default());
-    let road = Arc::new(Road(Mutex::new(if apps.contains("phone") { Reach::Ready { address: String::new() } } else { Reach::Missing })));
-    let phones = Phones::new(secrets.clone(), road.clone(), Arc::new(move |e| drop(send.send(e))));
+    let phones = Phones::new(secrets.clone(), Ways::Nearby, Arc::new(NoRoad), Arc::new(move |e| drop(send.send(e))));
     let hears = phones.clone();
     let fence = Arc::new(Unfenced { on: (!apps.contains("closed")).into() });
     let config = Config {
@@ -148,7 +134,6 @@ async fn main() {
         preview_address: format!("http://preview.localhost:{}", pages.local_addr().unwrap().port()),
         dist,
         phones: phones.clone(),
-        road,
     });
     phones.open(Arc::new(ForPhones(bridge.clone()))).unwrap();
     let page_routes = Router::new().route("/{id}", get(page)).with_state(bridge.clone());
