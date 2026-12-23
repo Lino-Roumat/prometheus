@@ -26,8 +26,7 @@ jobs:
       - name: The key of the phone app is there
         env:
           KEY: ${{ secrets.ANDROID_KEY }}
-          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: test -n "$KEY" && test -n "$PASSWORD" || { echo "Add the secrets ANDROID_KEY and ANDROID_KEY_PASSWORD first, see The phone app in ARCHITECTURE.md"; exit 1; }
+        run: test -n "$KEY" || { echo "Add the secret ANDROID_KEY first, see The phone app in ARCHITECTURE.md"; exit 1; }
       - name: Not published before
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,7 +40,6 @@ jobs:
     uses: ./.github/workflows/checks.yml
     secrets:
       ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   publish:
     # The desktop updater checks this completed job against the downloaded asset.

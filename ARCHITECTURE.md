@@ -82,7 +82,7 @@ cd android && ./gradlew assembleDebug
 scripts/try-app.sh <APK> <APK>       # on a pretend phone, as GitHub does, see screens/app.ts
 ```
 
-Android only installs an update that is signed with the same key as the version before. The key is in two secrets of the repository, `ANDROID_KEY` (the key file, a PKCS 12 store with the name `prometheus`, in base64) and `ANDROID_KEY_PASSWORD`. They are used for releases only: elsewhere the app is signed with a key for trying, so it can't be published or installed over the real one. Keep a copy somewhere safe. When the key is lost, everybody has to remove the app and link the phone again.
+Android only installs an update that is signed with the same key as the version before. The key is a secret of the repository, `ANDROID_KEY`: a PKCS 12 file in base64, with `prometheus` as its name and password. It is used for releases only: elsewhere the app is signed with a key for trying, so it can't be published or installed over the real one. Keep a copy somewhere safe. When the key is lost, everybody has to remove the app and link the phone again.
 
 The PC's code points to `Prometheus.apk` of the newest release, so keep that name.
 

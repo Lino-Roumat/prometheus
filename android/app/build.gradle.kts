@@ -29,9 +29,10 @@ android {
     signingConfigs {
         if (key != null) create("published") {
             storeFile = file(key)
-            storePassword = System.getenv("ANDROID_KEY_PASSWORD")
+            // the file itself is the secret, this only opens it
+            storePassword = "prometheus"
             keyAlias = "prometheus"
-            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            keyPassword = "prometheus"
         }
     }
     buildTypes {

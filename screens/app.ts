@@ -1,6 +1,7 @@
 // The real phone app on a pretend phone, linked to a PC with pretend models. Unlike the tests in *.spec.ts
 // nothing here plays the app: this is the APK, its web view, its scanner and its line.
-// Usage: node screens/app.ts <the APK>. A pretend phone must be running, with nothing else connected to adb.
+// Usage: node screens/app.ts <APK for trying> <APK for publishing>. A pretend phone must be running, with nothing
+// else connected to adb. The second APK doesn't let anybody look inside, so only the PC can say that it works.
 
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -182,6 +183,26 @@ try {
     open()
     page = await screen(phone)
     await main(page.getByRole('heading', { name: 'Your PC can’t be reached' })).toBeVisible()
+  })
+
+  await step('the app that gets published links too', async () => {
+    const other = await openPc()
+    try {
+      await showCamera(await other.phones({ ask: 'add' }))
+      adb('uninstall', APP)
+      adb('install', process.argv[3]!)
+      adb('shell', 'pm', 'grant', APP, 'android.permission.CAMERA')
+      open()
+      const seen = () => adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+      let at: RegExpExecArray | null = null
+      await until('its first page is there', () => (at = /text="Scan the code"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(seen())))
+      const [left, top, right, bottom] = at!.slice(1).map(Number)
+      adb('shell', 'input', 'tap', String((left! + right!) / 2), String((top! + bottom!) / 2))
+      await until('the PC knows the phone and shows it its chats', async () => (await other.phones({ ask: 'state' })).phones[0]?.here)
+      await until('the phone says so', () => seen().includes('This phone is connected'))
+    } finally {
+      other.stop()
+    }
   })
   console.log('All of it works')
 } catch (e) {

@@ -16,8 +16,6 @@ on:
     secrets:
       ANDROID_KEY:
         description: What the published phone app is signed with, see "The phone app" in ARCHITECTURE.md
-      ANDROID_KEY_PASSWORD:
-        description: The password of that key
 
 permissions:
   contents: read
@@ -90,9 +88,7 @@ jobs:
           (umask 077; base64 -d <<< "$KEY" > "$RUNNER_TEMP/android.p12")
           echo "ANDROID_KEY_FILE=$RUNNER_TEMP/android.p12" >> "$GITHUB_ENV"
       - name: Make the app
-        env:
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:lintRelease :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
+        run: ./gradlew --no-daemon :app:lintRelease :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
         working-directory: android
       - run: npx playwright install --with-deps chromium
       - run: npm run build && cargo build --locked -p prometheus-trial
