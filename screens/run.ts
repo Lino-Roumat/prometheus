@@ -3,8 +3,10 @@ import { existsSync } from 'node:fs'
 import { test as base, expect, type Page } from 'playwright/test'
 
 /** Starts the real core with these pretend model apps and opens the interface on it. */
-export const test = base.extend<{ open: (apps: string) => Promise<string> }>({
-  open: async ({ page }, use) => {
+export const test = base.extend<{ open: (apps: string) => Promise<string>; broken: boolean }>({
+  /** The page a model makes in this test has a mistake in it, which is not one of the app. */
+  broken: [false, { option: true }],
+  open: async ({ page, broken }, use) => {
     const started: ChildProcess[] = []
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
@@ -19,7 +21,7 @@ export const test = base.extend<{ open: (apps: string) => Promise<string> }>({
       return address
     })
     started.forEach((c) => c.kill())
-    expect(errors).toEqual([])
+    if (!broken) expect(errors).toEqual([])
   },
 })
 

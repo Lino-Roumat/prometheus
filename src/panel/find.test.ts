@@ -8,7 +8,7 @@ const long = (n: number) => Array.from({ length: n }, (_, i) => `line ${i};`).jo
 test('a named file is a piece, however short', () => {
   expect(findPieces('Here:\n\n```glsl water.glsl\nfloat a;\nfloat b;\n```\n\nDone.')).toEqual([
     { type: 'text', text: 'Here:\n\n' },
-    { type: 'piece', kind: 'code', name: 'water.glsl', named: true, language: 'glsl', content: 'float a;\nfloat b;', closed: true },
+    { type: 'piece', kind: 'code', name: 'water.glsl', named: true, language: 'glsl', content: 'float a;\nfloat b;', closed: true, at: 7 },
     { type: 'text', text: '\nDone.' },
   ])
 })
@@ -60,4 +60,19 @@ test('nothing in an answer is lost', () => {
   const text = 'One\n\n```js\na\n```\n\n~~~python x.py\nb\nc\n~~~\nTwo\n````md\n```\nq\n```\n````\n'
   const back = findPieces(text).map((p) => (p.type === 'text' ? p.text : p.content)).join('')
   for (const word of ['One', 'a', 'b\nc', 'Two', 'q']) expect(back).toContain(word)
+})
+
+test('a component that can stand alone runs, others are code', () => {
+  const app = "import { useState } from 'react'\n\nexport default function App() {\n  const [n, setN] = useState(0)\n  return (\n    <b>{n}</b>\n  )\n}"
+  expect(first('```jsx\n' + app + '\n```')).toMatchObject({ kind: 'web', language: 'jsx' })
+  expect(first('```javascript App.js\n' + app + '\n```')).toMatchObject({ kind: 'web', language: 'jsx' })
+  expect(first('```jsx App.jsx\n' + app.replace("'react'", "'./state'") + '\n```')).toMatchObject({ kind: 'code' })
+  expect(first('```tsx Row.tsx\nconst Row = () => <p />\nexport { Row }\n```')).toMatchObject({ kind: 'code' })
+  expect(pieces('```jsx\nexport default () => <b />\n```')).toEqual([])
+})
+
+test('diagrams, however short', () => {
+  expect(first('```mermaid\ngraph TD\nA-->B\n```')).toMatchObject({ kind: 'diagram', name: null })
+  expect(first('```mermaid\n---\ntitle: Water cycle\n---\ngraph TD\nA-->B\n```')).toMatchObject({ name: 'Water cycle' })
+  expect(first('```mermaid How rain falls\ngraph TD\nA-->B\n```')).toMatchObject({ closed: true, name: 'How rain falls' })
 })

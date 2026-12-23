@@ -19,7 +19,8 @@ fn instructions(files: bool) -> String {
     if files {
         return first;
     }
-    format!("{first} When a code block is a whole file, put its name after the language, like ```python main.py. Write a web page as one ```html file that loads nothing from the internet, and a document worth keeping as ```markdown Its title. To change an earlier file, write all of it again under the same name.")
+    let made = "Write a web page, an app, a game or a chart as one ```html file with everything in it. It opens next to the chat without internet. Only these libraries work in it, by their usual address: Chart.js, D3, three.js, React, Tailwind, Font Awesome. What it keeps in localStorage stays.";
+    format!("{first} When a code block is a whole file, put its name after the language, like ```python main.py. {made} Write a diagram as ```mermaid, and a document worth keeping as ```markdown Its title. To change an earlier file, write all of it again under the same name.")
 }
 
 /// `apart` when the files come with the last question instead.

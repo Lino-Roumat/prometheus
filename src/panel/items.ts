@@ -17,6 +17,8 @@ export interface Version {
   at: number
 }
 export interface Item {
+  /** Where its first version was written. It stays the same when there are more. */
+  id: string
   kind: Kind
   name: string | null
   named: boolean
@@ -75,13 +77,13 @@ export function findItems(messages: Message[], running: string | null): Found {
   let at = 0
   for (const m of messages) {
     if (m.role !== 'assistant') continue
-    answers.set(m.id, partsOf(m).map((p, n): Shown => {
+    answers.set(m.id, partsOf(m).map((p): Shown => {
       if (p.type === 'text') return p
-      const ref = `${m.id}/${n}`
+      const ref = `${m.id}/${p.at}`
       const version: Version = { ref, messageId: m.id, content: p.content, live: !p.closed && m.id === running, cut: !p.closed && m.id !== running, at: at++ }
       let item = sameThing(items, p, m.id)
       if (!item) {
-        item = { kind: p.kind, name: p.name, named: p.named, language: p.language, versions: [version] }
+        item = { id: ref, kind: p.kind, name: p.name, named: p.named, language: p.language, versions: [version] }
         items.push(item)
       } else {
         if (p.named) [item.name, item.named] = [p.name, true]

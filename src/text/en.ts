@@ -1,6 +1,7 @@
 // Every word on the screen. Another language is another file with the same names.
 
 import { agent } from './agent'
+import { creations } from './creations'
 import { github } from './github'
 import { memory } from './memory'
 import { panel } from './panel'
@@ -20,6 +21,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 export const en = {
   agent,
+  creations,
   github,
   memory,
   panel,
@@ -55,7 +57,7 @@ export const en = {
     unpin: 'Unpin',
     remove: 'Delete',
     removeAsk: 'Delete this chat?',
-    removeAbout: (title: string) => `“${title}” will be gone for good. It stays in the daily copies of the last seven days.`,
+    removeAbout: (title: string) => `“${title}” will be gone for good, with everything made in it. It stays in the daily copies of the last seven days.`,
     name: 'Chat name',
     busy: 'Answering',
   },

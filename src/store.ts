@@ -7,7 +7,7 @@ import { onPhone } from './phone/on'
 import type { Chat, CoreEvent, Effort, GitHubStatus, Message, Model, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step } from './types'
 import { addWords, putStep } from './words'
 
-export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory'
+export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory' | 'creations'
 
 export interface State {
   ready: boolean

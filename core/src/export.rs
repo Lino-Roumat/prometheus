@@ -120,7 +120,7 @@ fn write_all(store: &Store, to: &Path) -> Result<usize> {
     if !memory.is_empty() {
         add("Memory.md".into(), facts(&memory, &projects).as_bytes())?;
     }
-    add("everything.json".into(), serde_json::to_string_pretty(&json!({ "format": 1, "chats": all, "projects": projects, "memory": memory, "settings": store.settings()? }))?.as_bytes())?;
+    add("everything.json".into(), serde_json::to_string_pretty(&json!({ "format": 1, "chats": all, "projects": projects, "memory": memory, "creations": store.creations()?, "settings": store.settings()? }))?.as_bytes())?;
     zip.finish().map_err(zip_error)?;
     Ok(chats.len())
 }

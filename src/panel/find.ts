@@ -1,7 +1,10 @@
 // Finds the files, documents and web pages inside an answer. Nothing about them is saved apart:
 // the answer's own words are the only copy.
 
-export type Kind = 'web' | 'code' | 'document'
+import { isComponent } from './libraries'
+
+/** `web` is anything that runs: pages, apps, games, drawings. */
+export type Kind = 'web' | 'diagram' | 'code' | 'document'
 
 export interface Piece {
   type: 'piece'
@@ -14,6 +17,8 @@ export interface Piece {
   content: string
   /** False while its end has not been written. */
   closed: boolean
+  /** Where it begins in the answer. What a creation keeps is found by this, so it must never change. */
+  at: number
 }
 export type Part = { type: 'text'; text: string } | Piece
 
@@ -36,7 +41,7 @@ function readInfo(info: string): { language: string; name: string | null } {
   let name = said ? (said[1] ?? said[2] ?? said[3])! : rest.replace(/^["'`]|["'`]$/g, '').trim()
   // "```water.glsl" has no language at all
   if (!name && ONLY_FILE.test(first)) [name, language] = [first, extension(first)]
-  const titled = /^(html?|svg|md|markdown)$/.test(language)
+  const titled = /^(html?|svg|md|markdown|mermaid|mmd|jsx|tsx)$/.test(language)
   if (!said && !titled) name = FILE.exec(name)?.[0] ?? ''
   // "{1,3}" and "showLineNumbers" are settings some models copy from other tools
   if (/^[{[(]|=/.test(name)) name = ''
@@ -61,27 +66,41 @@ const words = (html: string) => html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '
 
 /** What a page or document calls itself. */
 function ownTitle(kind: Kind, content: string): string | null {
+  if (kind === 'diagram') return /^\s*(?:pie\s+(?:showData\s+)?)?(?:title|accTitle)\s*:?\s+(.+?)\s*$/m.exec(content)?.[1]?.replace(/^["']|["']$/g, '') ?? null
   if (kind === 'document') return /^#{1,2}\s+(.+?)\s*#*$/m.exec(content)?.[1]?.replace(/[*_`]/g, '') ?? null
   if (kind !== 'web') return null
   const said = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(content)?.[1] ?? /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(content)?.[1]
   return (said && words(said)) || null
 }
 
-function toPiece(info: string, above: string, content: string, closed: boolean): Piece | null {
+const SCRIPT = /^(?:js|javascript|ts|typescript)$/
+/** A React component often comes as plain JavaScript. */
+const typeOf = (said: string, content: string, closed: boolean) =>
+  SCRIPT.test(said) && closed && /^import\b.*["']react["']/m.test(content) && isComponent(content, closed) ? (said.startsWith('t') ? 'tsx' : 'jsx') : said
+
+function kindOf(type: string, content: string, closed: boolean): Kind {
+  if (/^(html?|svg)$/.test(type) || (/^(jsx|tsx)$/.test(type) && isComponent(content, closed))) return 'web'
+  if (/^(mermaid|mmd)$/.test(type)) return 'diagram'
+  return /^(md|markdown)$/.test(type) ? 'document' : 'code'
+}
+
+function toPiece(info: string, above: string, content: string, closed: boolean, at: number): Piece | null {
   const { language, name: said } = readInfo(info)
   const file = said ?? nameAbove(above) ?? nameInside(content)
-  const type = file && ONLY_FILE.test(file) ? extension(file) : language
+  const type = typeOf(file && ONLY_FILE.test(file) ? extension(file) : language, content, closed)
+  const component = /^(jsx|tsx)$/.test(type)
   const lines = content.split('\n').length
-  const kind: Kind = /^(html?|svg)$/.test(type) ? 'web' : /^(md|markdown)$/.test(type) ? 'document' : 'code'
+  const kind = kindOf(type, content, closed)
   // a few tags shown as an example are not a page
   const page = /<!doctype html|<html[\s>]|<body[\s>]|<svg[\s>]/i.test(content)
   const enough = file
     ? !closed || lines > 1
-    : kind === 'web' ? page || (lines >= LONG && /<(?:script|style)[\s>]/i.test(content))
+    : kind === 'diagram' ? !closed || lines > 1
+    : kind === 'web' ? component ? lines >= 8 : page || (lines >= LONG && /<(?:script|style)[\s>]/i.test(content))
     : kind === 'document' ? lines >= 8
     : lines >= LONG && !IN_PLACE.has(language)
   if (!enough || FRAGMENT.test(content)) return null
-  return { type: 'piece', kind, name: file ?? ownTitle(kind, content), named: !!file, language: language || type, content, closed }
+  return { type: 'piece', kind, name: file ?? ownTitle(kind, content), named: !!file, language: component ? type : language || type, content, closed, at }
 }
 
 const OPENS = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`\n]*)$/
@@ -91,10 +110,12 @@ export function findPieces(text: string): Part[] {
   const out: Part[] = []
   const lines = text.split(/(?<=\n)/)
   let plain = ''
+  let at = 0
   for (let i = 0; i < lines.length; i++) {
     const open = OPENS.exec(lines[i]!.trimEnd())
     if (!open) {
       plain += lines[i]
+      at += lines[i]!.length
       continue
     }
     const fence = open[1]!
@@ -112,12 +133,13 @@ export function findPieces(text: string): Part[] {
     }
     const closed = end < lines.length
     const content = lines.slice(i + 1, end).join('').replace(/\n$/, '')
-    const piece = toPiece(info, plain, content, closed)
+    const piece = toPiece(info, plain, content, closed, at)
     if (piece) {
       if (plain.trim()) out.push({ type: 'text', text: plain })
       plain = ''
       out.push(piece)
     } else plain += lines.slice(i, end + 1).join('')
+    at += lines.slice(i, end + 1).join('').length
     i = end
   }
   if (plain.trim()) out.push({ type: 'text', text: plain })

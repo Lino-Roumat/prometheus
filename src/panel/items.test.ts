@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Message } from '../types'
 import { findItems } from './items'
-import { fileName, wantsInternet, wholePage } from './page'
+import { fileName, wholePage } from './page'
 
 let n = 0
 const answer = (body: string) => ({ id: `m${n++}`, role: 'assistant', steps: [], body }) as unknown as Message
@@ -45,16 +45,11 @@ test('a page in several files is put together with the versions of its time', ()
     file('index.html', html + '\n<p>two</p>', 'html'), file('style.css', 'p {\ncolor: blue }', 'css'),
   )
   const index = found[0]!
-  expect(wholePage(found, index, 0)).toContain('color: red')
-  expect(wholePage(found, index, 1)).toContain('color: blue')
-  expect(wholePage(found, index, 1)).not.toContain('"</script>"')
-  expect(wholePage(found, index, 1)).toContain('<script src="other.js">')
-})
-
-test('knows when a page counts on the internet', () => {
-  expect(wantsInternet('<script src="https://cdn.x/y.js"></script>')).toBe(true)
-  expect(wantsInternet("<style>@import url('https://fonts.x')</style>")).toBe(true)
-  expect(wantsInternet('<a href="https://x.y">link</a><svg xmlns="http://www.w3.org/2000/svg">')).toBe(false)
+  const page = (version: number) => wholePage(found, index, version).html
+  expect(page(0)).toContain('color: red')
+  expect(page(1)).toContain('color: blue')
+  expect(page(1)).not.toContain('"</script>"')
+  expect(page(1)).toContain('<script src="other.js">')
 })
 
 test('names for saved files', () => {
@@ -64,4 +59,12 @@ test('names for saved files', () => {
   expect(name(answer('```markdown How it works\na\nb\n```'))).toBe('How it works.md')
   expect(name(answer('```python\n' + 'x = 1\n'.repeat(20) + '```'))).toBe('Python code.py')
   expect(name(file('con.js', 'a\nb'))).toBe('_con.js')
+  expect(name(answer('```mermaid\npie title Pets: all\n"Cats" : 3\n```'))).toBe('Pets all.mmd')
+})
+
+test('a creation keeps its id through its versions, and other pieces around it don’t change it', () => {
+  const one = answer('Look:\n\n```js a.js\nlet a\nlet b\n```\n\n```html Waves\n<p>\n1</p>\n```')
+  const two = answer('```html Waves\n<p>\n2</p>\n```')
+  const waves = items(one, two)[1]!
+  expect(waves).toMatchObject({ id: `${one.id}/35`, versions: [{ ref: `${one.id}/35` }, { ref: `${two.id}/0` }] })
 })

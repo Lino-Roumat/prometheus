@@ -1,11 +1,39 @@
 // Prepares a web page for the sealed preview, and names for saved files.
 
 import type { Item } from './items'
+import { componentPage, diagramPage, withLibraries } from './libraries'
 
 const base = (path: string) => path.replace(/[?#].*$/, '').split(/[/\\]/).pop()!.toLowerCase()
 
+export const isSvg = (item: Item, content: string) => item.language === 'svg' || /^\s*(?:<\?xml[^>]*>\s*)?<svg/i.test(content)
+export const isComponent = (item: Item) => /^(?:jsx|tsx)$/.test(item.language)
+const DRAWING = '<style>body{margin:0;min-height:100vh;display:grid;place-items:center}svg{max-width:100%;max-height:100vh}</style>'
+
+/** A page for the sealed preview. */
+export interface Page {
+  /** The marks of the libraries it counts on. They come before everything else. */
+  marks: string
+  html: string
+  /** What the numbers of lines in its messages are about. */
+  lines: string
+}
+
+/** Everything the preview needs to show this version. */
+export function wholePage(items: Item[], item: Item, version: number): Page {
+  const { content } = item.versions[version]!
+  if (item.kind === 'diagram') return { ...diagramPage(content), lines: '' }
+  if (isComponent(item)) return { ...withLibraries(componentPage(content)), lines: content }
+  if (isSvg(item, content)) return { marks: '', html: DRAWING + content, lines: '' }
+  const page = withLibraries(oneFile(items, item, version))
+  return { ...page, lines: page.html }
+}
+
+/** With what was done in it last time. */
+export const withKept = ({ marks, html }: Page, kept: Record<string, string>) =>
+  `${marks}<script>__prometheus.begin(${JSON.stringify(kept).replace(/</g, '\\u003c')})</script>${html}`
+
 /** A page written as several files is put back together, because the preview cannot fetch the others. */
-export function wholePage(items: Item[], item: Item, version: number): string {
+function oneFile(items: Item[], item: Item, version: number): string {
   const until = item.versions[version + 1]?.at ?? Infinity
   const other = (path: string): string | null => {
     if (/^(?:[a-z]+:)?\/\//i.test(path)) return null
@@ -28,12 +56,6 @@ export function wholePage(items: Item[], item: Item, version: number): string {
     })
 }
 
-/** The page counts on something from the internet, so it may look or work wrong. */
-export const wantsInternet = (html: string) =>
-  /<(?:script|img|iframe|video|audio|source)\b[^>]*\bsrc\s*=\s*["']?(?:https?:)?\/\//i.test(html)
-  || /<link\b(?=[^>]*stylesheet)[^>]*\bhref\s*=\s*["']?(?:https?:)?\/\//i.test(html)
-  || /@import\s+(?:url\()?["']?https?:|\burl\(\s*["']?https?:|\bfetch\(\s*["'`]https?:|\bfrom\s+["']https?:/i.test(html)
-
 const ENDS: Record<string, string> = {
   javascript: 'js', typescript: 'ts', python: 'py', rust: 'rs', csharp: 'cs', 'c#': 'cs', 'c++': 'cpp', kotlin: 'kt', ruby: 'rb', markdown: 'md',
   shell: 'sh', bash: 'sh', powershell: 'ps1', yaml: 'yml', text: 'txt', plaintext: 'txt', perl: 'pl', haskell: 'hs', matlab: 'm', latex: 'tex',
@@ -44,7 +66,7 @@ export function fileName(item: Item, name: string): string {
   const clean = (item.named ? name.split(/[/\\]/).pop()! : name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 100)
   const safe = !clean || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(clean) ? `_${clean}` : clean
   if (item.named && /\.[a-z][a-z0-9]{0,9}$/i.test(safe)) return safe
-  const svg = item.language === 'svg' || /^\s*<svg/i.test(item.versions.at(-1)!.content)
-  const end = item.kind === 'document' ? 'md' : item.kind === 'web' ? (svg ? 'svg' : 'html') : ENDS[item.language] ?? (/^[a-z0-9]{1,10}$/.test(item.language) ? item.language : 'txt')
+  const svg = isSvg(item, item.versions.at(-1)!.content)
+  const end = item.kind === 'document' ? 'md' : item.kind === 'diagram' ? 'mmd' : item.kind === 'web' ? (svg ? 'svg' : isComponent(item) ? item.language : 'html') : ENDS[item.language] ?? (/^[a-z0-9]{1,10}$/.test(item.language) ? item.language : 'txt')
   return `${safe}.${end}`
 }

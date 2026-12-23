@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChatPage } from '../chat/ChatPage'
+import { CreationsPage } from '../creations/CreationsPage'
 import { MemoryPage } from '../memory/MemoryPage'
 import { Notice } from '../Notice'
 import { Panel, PanelButton } from '../panel/Panel'
@@ -93,6 +94,7 @@ export function PhoneApp() {
         {view === 'chat' && <div className="beside"><div className="talk"><ChatPage /></div><Panel /></div>}
         {view === 'projects' && <ProjectsPage />}
         {view === 'project' && <PhoneProject />}
+        {view === 'creations' && <CreationsPage />}
         {view === 'settings' && <SettingsPage />}
         {view === 'memory' && <MemoryPage />}
       </main>

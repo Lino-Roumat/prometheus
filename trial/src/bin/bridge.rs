@@ -6,7 +6,7 @@
 //! "tool" among the apps gives the models a pretend tool, "closed" begins with running programs turned off.
 
 use async_trait::async_trait;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event as Sse, KeepAlive, Sse as Stream};
 use axum::response::{IntoResponse, Response};
@@ -159,6 +159,7 @@ async fn main() {
         .route("/api/events", get(listen))
         .route("/{*path}", get(file))
         .route("/", get(|s| file(s, Path("index.html".into()))))
+        .layer(DefaultBodyLimit::disable())
         .with_state(bridge);
     let on = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     println!("http://{}", on.local_addr().unwrap());
@@ -225,7 +226,7 @@ async fn shell(State(b): Shared, Path(name): Path<String>, Json(args): Json<Valu
 
 async fn page(State(b): State<Arc<Bridge>>, Path(id): Path<String>) -> Response {
     match b.previews.get(&id) {
-        Some(p) => (preview::HEADERS, p).into_response(),
+        Some(p) => (preview::HEADERS, preview::with_libraries(&p, |file| std::fs::read(format!("{}/{file}", b.dist)).ok())).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
