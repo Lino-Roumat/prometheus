@@ -8,18 +8,22 @@
 .github-allowed li { padding: 10px 0; overflow-wrap: anywhere; }
 .github-allowed li + li { border-top: 1px solid var(--line); }
 
+.repository-ways { display: flex; flex-wrap: wrap; gap: 8px; }
 .repository .link { overflow-wrap: anywhere; }
 .repository progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: var(--soft); }
 .repository progress::-webkit-progress-bar { background: var(--soft); }
 .repository progress::-webkit-progress-value { background: var(--pri); transition: width .2s; }
 
 .ask-card .sent-words { max-height: 12rem; overflow-y: auto; white-space: pre-wrap; }
-.ask-card ul { list-style: none; margin: -14px 0 0; padding: 0; font-size: .875rem; }
-.ask-card li { border-bottom: 1px solid var(--line); }
-.ask-card li > p { margin: 0; padding: 0 0 12px 9rem; font-size: inherit; }
-.ask-card ul + .quiet { margin: -8px 0 0 -10px; align-self: flex-start; font-size: .875rem; color: var(--mu); }
-.ask-card .changed-file { width: 100%; }
-.ask-card .changed-file small { width: 8rem; }
+.going { display: flex; flex-direction: column; gap: 6px; font-size: .875rem; }
+.ask-card > .going { margin-top: -14px; }
+.going ul { list-style: none; margin: 0; padding: 0; }
+.going li { border-bottom: 1px solid var(--line); }
+.going li > p { margin: 0; padding: 0 0 12px 9rem; font-size: inherit; }
+.going.going > p { margin: 0; padding: 4px 0 0; font-size: inherit; }
+.going > .quiet { margin-left: -10px; align-self: flex-start; font-size: inherit; color: var(--mu); }
+.going .changed-file { width: 100%; }
+.going .changed-file small { width: 8rem; }
 .changed-file .amount.amount { width: auto; }
 .amount ins, .amount del { text-decoration: none; }
 .amount ins { color: var(--add); }
@@ -31,3 +35,5 @@
 .sent > div > div { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .sent svg { color: var(--mu); }
 .sent .button { font-size: .875rem; }
+
+.seen .pick { align-self: flex-start; }

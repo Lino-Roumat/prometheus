@@ -11,7 +11,14 @@ const t = text.github
 
 export function Wrong({ problem }: { problem: Problem }) {
   const said = explain(problem)
-  return <div className="problem" role="alert"><p>{said.text}</p>{said.detail && <small>{said.detail}</small>}</div>
+  // the page where the person can solve it
+  const page = problem.code === 'github_permission' ? said.detail : null
+  return (
+    <div className="problem" role="alert">
+      <p>{said.text}</p>
+      {page ? <div className="actions"><Button onClick={() => openLink(page)}>{t.make.accept}</Button></div> : said.detail && <small>{said.detail}</small>}
+    </div>
+  )
 }
 
 /** A code to type on GitHub. This app never sees the person's password. */

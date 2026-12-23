@@ -8,6 +8,7 @@ import type { GitHubStatus, Problem, Project, Repo, RepoState } from '../types'
 import { Icon } from '../ui/Icon'
 import { Button, IconButton, OnPc, Popover } from '../ui/parts'
 import { ConnectGitHub } from './Connect'
+import { NewRepo } from './NewRepo'
 import { PickRepo } from './PickRepo'
 import { openLink, useGitHub, useReturning } from './state'
 
@@ -68,6 +69,7 @@ function Linked({ project: p, repo: r, status, onPick }: { project: Project; rep
       </Title>
       <button type="button" className="link" title={t.open} onClick={() => openLink(url)}>{r.name}</button>
       {problem && <p className="muted">{explain(problem).text}</p>}
+      {r.archived && <p>{t.archived}</p>}
       {state && !problem && <p>{place(r, state)}</p>}
       {state && !problem && <p className="muted" role="status">{brought === null ? t.unsent(state.changed ?? 0, state.unsent ?? 0) : t.brought(brought)}</p>}
       <Button disabled={getting || working || !!problem} onClick={() => void latest()}>{getting ? t.getting : t.latest}</Button>
@@ -75,7 +77,7 @@ function Linked({ project: p, repo: r, status, onPick }: { project: Project; rep
   )
 }
 
-function Unlinked({ project: p, onPick }: { project: Project; onPick: () => void }) {
+function Unlinked({ project: p, onPick, onMake }: { project: Project; onPick: () => void; onMake: () => void }) {
   const { state } = useRepoState(p)
   const found = p.folder && state?.found
   const use = async () => {
@@ -85,9 +87,14 @@ function Unlinked({ project: p, onPick }: { project: Project; onPick: () => void
   return (
     <>
       <Title />
-      <p className="muted">{found ? t.found(found) : t.none}</p>
+      <p className="muted">{found ? t.found(found) : p.folder ? t.noneYet : t.none}</p>
       {found && <Button onClick={() => void use()}>{t.use}</Button>}
-      {onPhone ? <OnPc>{text.phone.project.download}</OnPc> : <Button onClick={onPick}>{found ? t.change : t.choose}</Button>}
+      {onPhone ? <OnPc>{text.phone.project.download}</OnPc> : (
+        <div className="repository-ways">
+          {!found && <Button onClick={onMake}>{t.make}</Button>}
+          <Button onClick={onPick}>{found ? t.change : t.choose}</Button>
+        </div>
+      )}
     </>
   )
 }
@@ -96,7 +103,7 @@ function Unlinked({ project: p, onPick }: { project: Project; onPick: () => void
 export function Repository({ project: p }: { project: Project }) {
   const status = useGitHub()
   const download = useApp((s) => s.downloads[p.id])
-  const [open, setOpen] = useState<'connect' | 'pick' | null>(null)
+  const [open, setOpen] = useState<'connect' | 'pick' | 'make' | null>(null)
   if (!status) return null
   const pick = () => setOpen('pick')
   const inside = () => {
@@ -111,12 +118,13 @@ export function Repository({ project: p }: { project: Project }) {
       )
     }
     if (!status.login) return <><Title /><p className="muted">{p.repo ? t.lost : t.off}</p><Button onClick={() => setOpen('connect')}>{text.github.connect}</Button></>
-    return p.repo ? <Linked project={p} repo={p.repo} status={status} onPick={pick} /> : <Unlinked project={p} onPick={pick} />
+    return p.repo ? <Linked project={p} repo={p.repo} status={status} onPick={pick} /> : <Unlinked project={p} onPick={pick} onMake={() => setOpen('make')} />
   }
   return (
     <section aria-label={t.title} className="repository">
       {inside()}
       {open === 'connect' && <ConnectGitHub onClose={() => setOpen(null)} />}
+      {open === 'make' && <NewRepo project={p} onClose={() => setOpen(null)} />}
       {open === 'pick' && <PickRepo project={p} status={status} onClose={() => setOpen(null)} />}
     </section>
   )

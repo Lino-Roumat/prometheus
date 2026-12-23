@@ -6,12 +6,17 @@ mod api;
 mod bring;
 mod bundle;
 mod calls;
+mod first;
 mod folder;
+mod keeper;
 mod look;
+mod manage;
+mod merge;
 mod pull;
 mod say;
 mod sign_in;
 mod tools;
+mod why;
 mod wire;
 
 pub use folder::is_name;
@@ -134,7 +139,7 @@ impl GitHub {
         for i in self.api.list("/user/installations", Some("installations"), MOST_REPOS).await? {
             let path = format!("/user/installations/{}/repositories", i["id"]);
             for r in self.api.list(&path, Some("repositories"), MOST_REPOS).await? {
-                out.push(json!({ "name": r["full_name"], "about": r["description"].as_str().unwrap_or(""), "private": r["private"], "changedAt": r["pushed_at"].as_str().unwrap_or("") }));
+                out.push(json!({ "name": r["full_name"], "about": r["description"].as_str().unwrap_or(""), "private": r["private"], "archived": r["archived"] == true, "changedAt": r["pushed_at"].as_str().unwrap_or("") }));
             }
         }
         out.sort_by(|a, b| b["changedAt"].as_str().cmp(&a["changedAt"].as_str()));
@@ -147,7 +152,7 @@ impl GitHub {
         }
         let r = self.api.get(&format!("/repos/{name}")).await?;
         let word = |key: &str| r[key].as_str().map(String::from).ok_or_else(|| Problem::new("github_trouble"));
-        Ok(Repo { name: word("full_name")?, main: word("default_branch")?, private: r["private"] != false, pull: None })
+        Ok(Repo { name: word("full_name")?, main: word("default_branch")?, private: r["private"] != false, archived: r["archived"] == true, pull: None })
     }
 
     async fn door(&self, stop: CancellationToken) -> Result<Door> {
@@ -227,5 +232,10 @@ impl GitHub {
             Some(repo) if self.sign_in.has_key() => tools::all(self, project, repo, session),
             _ => vec![],
         }
+    }
+
+    /// The tools for whole repositories, in every chat.
+    pub fn keeping(self: &Arc<Self>, place: Option<(&Project, &Arc<Session>)>) -> Tools {
+        if self.sign_in.has_key() { keeper::all(self, place) } else { vec![] }
     }
 }

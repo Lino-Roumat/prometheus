@@ -11,6 +11,9 @@ pub struct Repo {
     /// The branch everything comes together in.
     pub main: String,
     pub private: bool,
+    /// Nothing in it can change until the person opens it again.
+    #[serde(default)]
+    pub archived: bool,
     /// The pull request the folder was last on.
     pub pull: Option<Pull>,
 }

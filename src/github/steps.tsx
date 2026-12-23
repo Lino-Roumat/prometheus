@@ -23,12 +23,14 @@ function line(done: (s: Step) => string) {
     const said = (s.state === 'failed' ? t.failed : s.state === 'refused' ? t.no : {}) as Record<string, string>
     const code = (value(s, 'problem') as Problem | undefined)?.code
     if (code === 'github_pushed' || code === 'github_half') return t.pushed
+    if (code === 'github_made') return t.created(field(s, 'repo') ?? '')
     return said[s.tool] ?? done(s)
   }
 }
 
 type Listed = keyof typeof t.listed
 const kind = (s: Step) => (field(s, 'kind') ?? 'issues') as Listed
+type Changed = keyof typeof t.changed
 type Part = 'talk' | 'changes' | 'checks'
 const part = (s: Step) => (field(s, 'part') ?? 'talk') as Part
 
@@ -67,5 +69,29 @@ export const githubKinds: Record<string, Kind> = {
     now: () => t.commenting,
     line: line((s) => (value(s, 'new') === true ? t.issue(number(s, 'number')) : t.commented(pull(s), number(s, 'number')))),
     more: more((s) => field(s, 'title')),
+  },
+  merge_pull_request: {
+    mood: 'run',
+    now: () => t.lookingMerge,
+    line: line((s) => t.merged(number(s, 'number'))),
+    more: more((s) => field(s, 'title')),
+  },
+  list_repositories: {
+    mood: 'think',
+    now: () => t.lookingRepos,
+    line: line(() => t.lookedRepos),
+    more: more((s) => t.found(number(s, 'count'))),
+  },
+  create_repository: {
+    mood: 'run',
+    now: (s) => copying(s, t.creating),
+    line: line((s) => t.created(field(s, 'repo') ?? '')),
+    more: more((s) => field(s, 'title')),
+  },
+  change_repository: {
+    mood: 'run',
+    now: () => t.changing,
+    line: line((s) => t.changed[(field(s, 'change') ?? 'archive') as Changed](field(s, 'repo') ?? '')),
+    more: more(() => null),
   },
 }

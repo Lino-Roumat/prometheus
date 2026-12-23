@@ -35,7 +35,7 @@ async fn sending_asks_first_and_opens_one_pull_request() {
     assert_eq!(harbour.read("lino/boat", branch, "src/old.js").unwrap(), "export const oars = 4\n");
     assert_eq!((harbour.read("lino/boat", branch, ".env"), harbour.read("lino/boat", branch, "test/sail.test.js")), (None, None));
     assert_eq!(harbour.log("lino/boat", branch, "%an <%ae> %s")[0], "lino <42+lino@users.noreply.github.com> More oars");
-    assert_eq!(b.state().await, json!({ "branch": branch, "changed": 1, "unsent": 0 }), "only the file with passwords");
+    assert_eq!(b.state().await, json!({ "branch": branch, "changed": 0, "unsent": 0 }), "the file with passwords waits for nothing");
     assert_eq!(b.project().await["repo"]["pull"], json!({ "number": 9, "title": "More oars", "branch": branch }));
 
     // what comes next is added to it
@@ -44,13 +44,13 @@ async fn sending_asks_first_and_opens_one_pull_request() {
     assert_eq!((&asked[0]["adds"], asked.len(), states(&m)), (&json!(9), 1, vec!["done", "failed"]), "the second time there is nothing left to send");
     assert_eq!(b.written(), 1);
     assert_eq!(harbour.read("lino/boat", branch, "src/old.js").unwrap(), "export const oars = 6\n");
-    assert_eq!(b.state().await["changed"], 1);
+    assert_eq!(b.state().await["changed"], 0);
 
     // undo brings the folder back, not GitHub
     let undone = b.t.call("undo_changes", json!({ "id": m["id"], "edited": "ask" })).await;
     assert_eq!(undone["is"], "done", "{undone}");
     assert_eq!(b.read("src/old.js"), "export const oars = 6\n", "it was the person who wrote this");
-    assert_eq!(b.state().await["changed"], 2, "but not that it was sent");
+    assert_eq!(b.state().await["changed"], 1, "but not that it was sent");
 }
 
 #[tokio::test]
@@ -73,7 +73,7 @@ async fn only_what_the_person_saw_goes_to_github() {
     assert_eq!(harbour.log("lino/boat", "prometheus/more-oars", "%s"), ["More oars", "Add the tests", "Begin"]);
     let there = harbour.everything("lino/boat");
     assert!(there.contains("oars = 4") && !there.contains("tuna"), "{there}");
-    assert_eq!((b.read(".env").as_str(), b.state().await), ("WORD=tuna\n", json!({ "branch": "prometheus/more-oars", "changed": 1, "unsent": 0 })));
+    assert_eq!((b.read(".env").as_str(), b.state().await), ("WORD=tuna\n", json!({ "branch": "prometheus/more-oars", "changed": 0, "unsent": 0 })));
 
     // the newest main version, brought in by hand, is still known as such
     harbour.push("lino/boat", "main", "A flag", &[("flag.txt", "blue\n")]);
