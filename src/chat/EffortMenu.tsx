@@ -18,7 +18,7 @@ export function EffortMenu() {
       button={(p) => (
         <button type="button" className="box-button" aria-label={text.box.effort} title={text.box.effort} {...p}>
           <Bars level={LEVEL[effort]} />
-          <span className="muted">{text.efforts[effort][0]}</span>
+          <span className="muted bars-word">{text.efforts[effort][0]}</span>
         </button>
       )}
     >

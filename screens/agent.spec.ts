@@ -44,9 +44,20 @@ test('the agent changes files, says what changed, and all of it can be undone', 
   await answer(page).getByRole('button', { name: 'Bring them back' }).click()
   await expect(changed.getByRole('listitem')).toHaveCount(2)
 
+  // the side panel lists the files the chat changed
+  const panel = page.getByRole('complementary', { name: 'Side panel' })
+  await page.getByRole('button', { name: 'Open side panel' }).click()
+  const files = panel.getByRole('region', { name: 'Changed in the project' })
+  await expect(files.getByRole('button')).toHaveText(['sail.jsChanged', 'how.mdNew'])
+  await files.getByRole('button', { name: 'sail.js' }).click()
+  await expect(panel.locator('.diff .added')).toHaveText('+export const height = 6\n')
+
   // a later answer changed the same file, so undoing the first one asks
   await ask(page, uses(['edit_file', { ...sail, old_text: 'height = 6', new_text: 'height = 9' }]))
   await expect(answer(page).getByRole('region', { name: 'What changed' })).toBeVisible({ timeout: 15_000 })
+  await expect(panel.locator('.diff .added')).toHaveText('+export const height = 9\n')
+  await panel.getByRole('button', { name: 'The change before' }).click()
+  await expect(panel.locator('.diff .added')).toHaveText('+export const height = 6\n')
   await page.getByRole('article').first().getByRole('button', { name: 'Undo all changes' }).click()
   const question = page.getByRole('dialog')
   await expect(question.getByRole('listitem')).toHaveText(['src/sail.js'])

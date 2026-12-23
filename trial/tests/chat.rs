@@ -146,6 +146,7 @@ async fn files_and_pictures_reach_the_model() {
     assert_eq!(sent["content"], "<file name=\"a.rs\">\nfn a() {}\n</file>\n\nlook");
     assert_eq!(sent["images"], json!(["AAAA"]));
     assert_eq!(t.call("picture", json!({ "id": picture["id"] })).await, "data:image/png;base64,AAAA");
+    assert_eq!(t.call("file_words", json!({ "id": code["id"] })).await, "fn a() {}");
 
     // a model that cannot see refuses a new picture, and is told about an old one
     let other = t.call("add_file", json!({ "name": "q.png", "mime": "image/png", "size": 3, "data": "AAAA" })).await;

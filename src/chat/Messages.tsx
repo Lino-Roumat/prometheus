@@ -64,7 +64,7 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
       if ((words.trim() || m.files.length) && (await again(m.id, words))) setEditing(false)
     }
     return (
-      <div className="question editing">
+      <div className="question editing" data-message={m.id}>
         {files}
         <textarea
           autoFocus aria-label={t.edit} value={words} rows={Math.min(14, words.split('\n').length + 1)} onChange={(e) => setWords(e.target.value)}
@@ -83,7 +83,7 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
     )
   }
   return (
-    <div className="question" onContextMenu={menu.open}>
+    <div className="question" data-message={m.id} onContextMenu={menu.open}>
       {menu.render(<>
         <button className="item" onClick={() => void navigator.clipboard.writeText(window.getSelection()?.toString() || m.body)}>{text.copy}</button>
         <button className="item" disabled={busy} onClick={() => { setWords(m.body); setEditing(true) }}>{t.edit}</button>
