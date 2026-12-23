@@ -26,9 +26,17 @@
 .speed { color: var(--mu); flex: none; }
 .usage-card { position: fixed; z-index: 15; width: min(20rem, 95vw); max-height: 90vh; overflow: auto; overflow-wrap: anywhere; padding: 1rem; border-radius: 12px; background: var(--card); border: 1px solid var(--line2); box-shadow: var(--shadow); }
 .usage-card b { color: var(--tx); }
-.usage-card small { display: block; margin: 4px 0 8px; line-height: 1.4; }
-.usage-card div { display: flex; justify-content: space-between; gap: .75rem; }
-.usage-card progress { width: 100%; height: 6px; accent-color: var(--kw); }
+.usage-card small { display: block; margin: 4px 0 8px; line-height: 1.4; color: var(--mu); }
+.usage-card > b { font-size: 1rem; }
+.usage-rate { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 10px; }
+.usage-rate b { font: 500 1.375rem/1 var(--head); }
+.usage-rate span { color: var(--mu); font-size: .8125rem; }
+.usage-row { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.usage-row > div:first-child { display: flex; justify-content: space-between; gap: .75rem; }
+.usage-bar { position: relative; display: flex; height: 6px; border-radius: 4px; background: var(--soft); overflow: hidden; }
+.usage-bar > i { height: 100%; border-radius: 4px; }
+.usage-time { display: flex; justify-content: space-between; margin-top: 8px; color: var(--mu); font-size: .8125rem; }
+.usage-time b { font-weight: 400; color: var(--tx); }
 .versions { display: flex; align-items: center; height: 2rem; margin: 0 6px; border-radius: 8px; background: var(--soft); }
 .versions .icon-button { width: 2rem; height: 2rem; color: var(--tx); }
 .versions .icon-button:hover:enabled { background: var(--soft2); }
@@ -39,7 +47,10 @@
 /* Nano sits a little low in its grid, so it is lifted to line up with the words */
 .status .nano { transform: translateY(-5px); }
 .status [data-live='true'] { color: var(--tx); font-weight: 500; }
-.status .quiet { margin-left: -10px; min-height: 2.25rem; }
+/* the "Worked for" chip opens its steps, with the look of a step row */
+.status .step-line { display: flex; align-items: center; gap: 6px; margin-left: -10px; min-height: 2.25rem; padding: 0 .625rem; border-radius: 6px; color: inherit; }
+.status .step-line:hover { color: var(--tx); }
+.status .step-line:hover svg { color: var(--tx); }
 .note { font-size: .875rem; color: var(--mu); }
 .answer .problem { font-size: .9375rem; }
 

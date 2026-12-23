@@ -22,6 +22,8 @@ export function UsageCard({ m }: { m: Message }) {
   const rate = ms && output ? (output * 1000 / ms).toFixed(1) : null
   const limit = stats?.limit ?? model?.memory
   const prefix = stats && !stats.estimated ? '' : '≈'
+  const input = stats?.input
+  const total = input != null ? input + output : null
   useLayoutEffect(() => {
     const box = card.current
     if (!box) return
@@ -48,14 +50,23 @@ export function UsageCard({ m }: { m: Message }) {
       {shown && <div ref={card} id={id} role="tooltip" className="usage-card">
         <b>{alias || m.modelName}</b>
         <small>{[model?.sourceName, m.place && text.place[m.place], model?.id ?? (alias && m.modelName)].filter(Boolean).join(' · ')}</small>
-        <div>Context used <b>{stats ? prefix + stats.context.toLocaleString() : 'Unknown'}{limit ? ' / ' + limit.toLocaleString() : ''}</b></div>
-        {!!limit && stats && <progress max={limit} value={stats.context} aria-label="Context used" />}
-        <div>Input tokens <b>{stats ? prefix + stats.input.toLocaleString() : 'Unknown'}</b></div>
-        <div>Output tokens <b>{prefix}{output.toLocaleString()}</b></div>
-        {stats && <div>Total tokens <b>{prefix}{(stats.input + output).toLocaleString()}</b></div>}
-        {m.totalMs != null && <div>Elapsed <b>{(m.totalMs / 1000).toFixed(1)} s</b></div>}
-        <small>{stats ? 'Context shows the last request. Counts cover all rounds. Speed includes prompt processing.' : 'Estimated from saved text and total time. Request counts unavailable.'}
-          {stats?.estimated && ' ≈ Estimated counts.'}</small>
+        {rate && <div className="usage-rate"><b>{prefix}{rate}</b><span>tokens per second</span></div>}
+        {!!limit && stats && <div className="usage-row">
+          <div><span>Context used</span><b>{prefix}{stats.context.toLocaleString()} / {limit.toLocaleString()}</b></div>
+          <div className="usage-bar"><i style={{ width: `${Math.min(100, (stats.context / limit) * 100).toFixed(1)}%` }} /></div>
+          <small>{stats.context / limit > .8 ? 'The memory is nearly full. Older rounds are shortened from here on.' : 'There is room for a longer conversation.'}</small>
+        </div>}
+        {total != null && <div className="usage-row">
+          <div><span>Tokens used</span><b>{prefix}{total.toLocaleString()}</b></div>
+          <div className="usage-bar">
+            <i style={{ width: `${((input! / total) * 100).toFixed(1)}%`, background: 'var(--mu)' }} />
+            <i style={{ width: `${((output / total) * 100).toFixed(1)}%`, background: 'var(--kw)' }} />
+          </div>
+          <small>Grey is what you and the project gave. Blue is what the model wrote.</small>
+        </div>}
+        {(!total || !limit) && <small>{stats ? 'Counts cover all rounds. Speed includes prompt processing. Context shows the last request.' : 'Estimated from saved text and total time. Request counts unavailable.'}
+          {stats?.estimated && ' ≈ Estimated counts.'}</small>}
+        {ms != null && <div className="usage-time"><span>Worked for</span><b>{(ms / 1000).toFixed(1)} s</b></div>}
       </div>}
     </div>
   )
