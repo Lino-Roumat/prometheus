@@ -19,7 +19,7 @@ export function useProjectPopup() {
   }
   const content = p && <>
     {menu.render(<>
-      <button className="item" onClick={() => openProject(p.id)}>Open project</button>
+      <button className="item" onClick={() => openProject(p.id)}>{t.open}</button>
       <button className="item" onClick={() => show('rename')}>{t.rename}</button>
       <button className="item" onClick={() => void saveProject(p.id, { pinned: !p.pinned })}>{p.pinned ? t.unpin : t.pin}</button>
       <button className="item danger" onClick={() => show('delete')}>{t.remove}</button>

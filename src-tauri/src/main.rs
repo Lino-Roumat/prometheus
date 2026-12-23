@@ -166,6 +166,32 @@ fn open_copies(app: AppHandle, core_: State<'_, Core>) -> Result<()> {
     app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| Problem::new("files").detail(e.to_string()))
 }
 
+/// Shows the folder with everything Prometheus saved, also when it could not be opened.
+#[tauri::command]
+fn open_data(app: AppHandle) -> Result<()> {
+    let folder = app.path().app_data_dir().map_err(|_| Problem::new("files"))?;
+    app.opener().open_path(folder.to_string_lossy(), None::<&str>).map_err(|e| Problem::new("files").detail(e.to_string()))
+}
+
+/// Puts damaged data that no copy could replace into a folder of its own, and starts again with nothing.
+/// Data that can be opened, or that only waits for a newer Prometheus, is never touched.
+#[tauri::command]
+fn start_fresh(app: AppHandle, core_: State<'_, Core>) -> Result<()> {
+    if !matches!(core_.inner(), Err(p) if p.code == "nothing_to_restore") {
+        return Err(Problem::new("not_damaged"));
+    }
+    let folder = app.path().app_data_dir().map_err(|_| Problem::new("files"))?;
+    prometheus_core::backup::put_aside(&folder)?;
+    app.request_restart();
+    Ok(())
+}
+
+/// Closes Prometheus and opens it again, to try once more after the data could not be opened.
+#[tauri::command]
+fn start_again(app: AppHandle) {
+    app.request_restart();
+}
+
 /// Links come from what a model wrote, so only web and mail addresses are ever opened.
 #[tauri::command]
 fn open_link(app: AppHandle, url: String) -> Result<()> {
@@ -247,7 +273,7 @@ fn main() {
             app.manage(core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, check_update, install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
+        .invoke_handler(tauri::generate_handler![call, check_update, install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_data, start_fresh, start_again, open_link, ready, minimize, maximize, close])
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {

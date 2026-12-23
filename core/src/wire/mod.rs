@@ -11,6 +11,7 @@ pub use tools::{call_id, ToolCall, ToolSpec};
 use crate::problem::{Problem, Result};
 use futures_util::StreamExt;
 use serde_json::Value;
+use std::time::Instant;
 
 /// A bit of an answer, in the order it was written.
 #[derive(Debug, PartialEq)]
@@ -93,6 +94,33 @@ pub struct Ended {
     /// How many tokens it read, when its app says so.
     pub read: Option<u64>,
     pub written: Option<u64>,
+    /// How many of those were thinking that the app counts but does not show.
+    pub unseen: u64,
+    /// How long it wrote, without the time it read before.
+    pub writing_ms: Option<u64>,
+}
+
+/// Times the writing for apps that don't, from the first bit to the last.
+#[derive(Default)]
+struct Clock {
+    bits: u64,
+    first: Option<Instant>,
+    last: Option<Instant>,
+}
+
+impl Clock {
+    fn heard(&mut self, now: Instant) {
+        self.bits += 1;
+        self.first.get_or_insert(now);
+        self.last = Some(now);
+    }
+
+    /// None when it came in so few bits that this says nothing.
+    fn ms(&self) -> Option<u64> {
+        let time = self.last?.duration_since(self.first?).as_millis() as u64;
+        // the time before the first bit is not known, so it gets as much as the others
+        (self.bits >= 4 && time > 0).then(|| time * self.bits / (self.bits - 1))
+    }
 }
 
 /// Dropping the returned future closes the connection, which is how an answer is stopped.
@@ -126,4 +154,25 @@ async fn lines(reply: reqwest::Response, mut line: impl FnMut(&str) -> Result<bo
 
 fn text<'a>(v: &'a Value, path: &str) -> &'a str {
     v.pointer(path).and_then(Value::as_str).unwrap_or("")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn the_clock_starts_with_the_first_word() {
+        let mut c = Clock::default();
+        let start = Instant::now();
+        assert_eq!(c.ms(), None);
+        for n in 0..5 {
+            c.heard(start + Duration::from_millis(60_000 + n * 100));
+        }
+        assert_eq!(c.ms(), Some(500), "a minute of reading is no part of it");
+        let mut whole = Clock::default();
+        whole.heard(start);
+        whole.heard(start + Duration::from_millis(3));
+        assert_eq!(whole.ms(), None, "an answer that comes in one piece can't be timed");
+    }
 }

@@ -51,7 +51,7 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<E
     let mut calls = Calls::default();
     let mut cut = false;
     let mut read = None;
-    let mut written = None;
+    let (mut written, mut writing_ms) = (None, None);
     let result = lines(reply, |line| {
         let Ok(v) = serde_json::from_str::<Value>(line) else { return Ok(false) };
         if let Some(e) = v.get("error").and_then(Value::as_str) {
@@ -64,6 +64,7 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<E
         split.push(text(&v, "/message/content"), on);
         calls.add(&v["message"]);
         written = v["eval_count"].as_u64().or(written);
+        writing_ms = v["eval_duration"].as_u64().map(|ns| ns / 1_000_000).or(writing_ms);
         read = v.get("prompt_eval_count").and_then(Value::as_u64);
         cut = text(&v, "/done_reason") == "length";
         Ok(v.get("done").and_then(Value::as_bool).unwrap_or(false))
@@ -71,5 +72,5 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<E
     .await;
     split.end(on);
     result?;
-    Ok(Ended { cut_short: cut, during: calls.end(cut, on), read, written })
+    Ok(Ended { cut_short: cut, during: calls.end(cut, on), read, written, unseen: 0, writing_ms })
 }

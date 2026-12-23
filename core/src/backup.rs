@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const KEEP: usize = 7;
+/// Copies made before an update are kept apart, so they never push out a day.
+const KEEP_UPDATES: usize = 2;
 
 pub fn today() -> String {
     time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc()).date().to_string()
@@ -26,6 +28,15 @@ pub fn copies(dir: &Path) -> Vec<PathBuf> {
 
 /// Makes the copy of the day, unless there is one, and keeps the last seven.
 pub fn daily(store: &Store, dir: &Path, day: &str) -> Result<bool> {
+    make(store, dir, day)
+}
+
+/// One more copy of today, right before an update.
+pub fn before_update(store: &Store, dir: &Path) -> Result<bool> {
+    make(store, dir, &format!("{}T{}", today(), crate::store::now()))
+}
+
+fn make(store: &Store, dir: &Path, day: &str) -> Result<bool> {
     let to = dir.join(format!("prometheus-{day}.db"));
     if to.exists() {
         return Ok(false);
@@ -36,11 +47,34 @@ pub fn daily(store: &Store, dir: &Path, day: &str) -> Result<bool> {
     store.copy_to(&part)?;
     Store::verify(&part)?;
     fs::rename(&part, &to)?;
-    let all = copies(dir);
-    for old in &all[..all.len().saturating_sub(KEEP)] {
-        fs::remove_file(old)?;
+    let for_update = |p: &PathBuf| p.file_name().is_some_and(|n| n.to_string_lossy().contains('T'));
+    let (updates, days): (Vec<_>, Vec<_>) = copies(dir).into_iter().partition(for_update);
+    for (all, keep) in [(updates, KEEP_UPDATES), (days, KEEP)] {
+        for old in &all[..all.len().saturating_sub(keep)] {
+            fs::remove_file(old)?;
+        }
     }
     Ok(true)
+}
+
+/// Moves the data and its copies into a folder of their own, so that the next start begins empty. Nothing is
+/// deleted. Only for data that could not be opened.
+pub fn put_aside(folder: &Path) -> Result<PathBuf> {
+    let kept = folder.join(format!("kept-{}-{}", today(), crate::store::now()));
+    fs::create_dir(&kept)?;
+    let mut moved: Vec<(PathBuf, PathBuf)> = vec![];
+    for name in ["prometheus.db", "prometheus.db-wal", "prometheus.db-shm", "prometheus.db-journal", "copies"] {
+        let (from, to) = (folder.join(name), kept.join(name));
+        let done = from.try_exists().and_then(|there| if there { fs::rename(&from, &to).map(|()| moved.push((from, to))) } else { Ok(()) });
+        if let Err(e) = done {
+            for (from, to) in moved.into_iter().rev() {
+                fs::rename(to, from)?;
+            }
+            let _ = fs::remove_dir(&kept);
+            return Err(e.into());
+        }
+    }
+    Ok(kept)
 }
 
 fn side(path: &Path, suffix: &str) -> PathBuf {
@@ -166,5 +200,36 @@ mod tests {
         let original = fs::read(&db).unwrap();
         assert!(install(&db, &root.path().join("missing")).is_err());
         assert_eq!(fs::read(&db).unwrap(), original);
+    }
+
+    #[test]
+    fn copies_before_an_update_leave_the_seven_days_alone() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("copies");
+        let (store, _) = open_or_restore(&root.path().join("prometheus.db"), &dir).unwrap();
+        for day in 1..=8 {
+            daily(&store, &dir, &format!("2026-01-0{day}")).unwrap();
+        }
+        for n in 1..=5 {
+            make(&store, &dir, &format!("2026-01-08T{n}")).unwrap();
+        }
+        let names: Vec<String> = copies(&dir).iter().map(|p| p.file_stem().unwrap().to_string_lossy()["prometheus-2026-01-0".len()..].into()).collect();
+        assert_eq!(names, ["2", "3", "4", "5", "6", "7", "8", "8T4", "8T5"]);
+    }
+
+    #[test]
+    fn data_that_can_not_be_opened_is_put_aside_whole() {
+        let root = tempfile::tempdir().unwrap();
+        let (db, dir) = (root.path().join("prometheus.db"), root.path().join("copies"));
+        fs::write(&db, "no database").unwrap();
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("prometheus-2026-01-01.db"), "no copy").unwrap();
+        fs::write(root.path().join("other.txt"), "stays").unwrap();
+        assert!(open_or_restore(&db, &dir).is_err());
+        let kept = put_aside(root.path()).unwrap();
+        assert_eq!(fs::read_to_string(kept.join("prometheus.db")).unwrap(), "no database");
+        assert_eq!(fs::read_to_string(kept.join("copies/prometheus-2026-01-01.db")).unwrap(), "no copy");
+        assert!(root.path().join("other.txt").exists());
+        assert_eq!(open_or_restore(&db, &dir).unwrap().1, None, "the next start begins empty");
     }
 }

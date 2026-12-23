@@ -87,6 +87,7 @@ export const github = {
     to: (repo: string, closed: boolean) => (closed ? `${repo}, private` : `${repo}, public, so anyone can read it`),
     kept: (paths: string[]) => `${paths.join(', ')}. ${paths.length === 1 ? 'It' : 'They'} may hold passwords`,
     passwords: (paths: string[]) => `Look first: ${paths.join(', ')} may hold passwords`,
+    passwordsGone: (paths: string[]) => `${paths.join(', ')} will be removed, but older versions on GitHub still show what was in ${paths.length === 1 ? 'it' : 'them'}. Change those passwords`,
     undoSend: 'You can close it on GitHub, but what was sent can still be found there',
     undoSay: 'You can delete or close it on GitHub',
     kinds: { new: 'New', changed: 'Changed', deleted: 'Deleted', moved: 'Moved' },

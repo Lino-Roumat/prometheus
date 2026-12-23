@@ -15,7 +15,7 @@ mod steps;
 pub use chats::{Chat, ChatChange};
 pub use files::{FileInfo, NewFile};
 pub use memory::{Fact, Kind, Lesson, Memory, MemoryStep};
-pub use messages::{FilesLeft, Finish, Message, NewAnswer, State};
+pub use messages::{FilesLeft, Finish, Message, NewAnswer, State, Usage};
 pub use projects::{Project, ProjectChange, Pull, Repo};
 pub use services::Service;
 pub use steps::{NewStep, Step, StepState, Used};
@@ -27,7 +27,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Each entry upgrades the data by one version. Only ever add to the end.
-const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql"), include_str!("steps.sql"), include_str!("web.sql"), include_str!("agent.sql"), include_str!("github.sql")];
+const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql"), include_str!("steps.sql"), include_str!("web.sql"), include_str!("agent.sql"), include_str!("github.sql"), include_str!("usage.sql")];
 
 /// Settings the app keeps for itself, such as the models last seen in a closed app.
 pub const PRIVATE: &str = "seen:";
@@ -119,7 +119,7 @@ fn validate(db: &Connection) -> Result<()> {
     if have < 1 || health != "ok" {
         return Err(Problem::new("damaged"));
     }
-    let required = [
+    let required: [&str; UPGRADES.len()] = [
         "SELECT chats.id, chats.title, messages.body, messages.state, settings.key, files.id, message_files.file_id,
          services.id, chosen_models.model_id, favourites.model, words.body FROM chats, messages, settings, files,
          message_files, services, chosen_models, favourites, words",
@@ -129,6 +129,7 @@ fn validate(db: &Connection) -> Result<()> {
         "SELECT web FROM chats",
         "SELECT projects.folder, changes.task FROM projects, changes",
         "SELECT repo FROM projects",
+        "SELECT usage FROM messages",
     ];
     for sql in required.iter().take(have as usize) {
         if let Err(e) = db.prepare(sql) {

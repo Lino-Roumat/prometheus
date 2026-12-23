@@ -7,6 +7,7 @@ import { panel } from './panel'
 import { projects } from './projects'
 import { web } from './web'
 import { steps } from './steps'
+import { stuck } from './stuck'
 
 const seconds = (ms: number) => {
   const s = Math.max(1, Math.round(ms / 1000))
@@ -24,12 +25,15 @@ export const en = {
   projects,
   web,
   steps,
+  stuck,
   app: 'Prometheus',
   close: 'Close',
   cancel: 'Cancel',
   save: 'Save',
   copy: 'Copy',
   copied: 'Copied',
+  openLink: 'Open link',
+  copyLink: 'Copy link',
   minimize: 'Minimize',
   maximize: 'Maximize',
 
@@ -100,6 +104,10 @@ export const en = {
     emptyAbout: 'Install Strata, Ollama, LM Studio or llama.cpp, or connect an online service.',
     openSettings: 'Open settings',
     looking: 'Looking for your models',
+    rename: (name: string) => `Rename ${name}`,
+    renameTitle: 'Rename model',
+    shownAs: 'Display name',
+    restore: 'Leave blank to restore the original name.',
   },
 
   chat: {
@@ -115,6 +123,8 @@ export const en = {
     worked: (ms: number) => `Worked for ${seconds(ms)}`,
     thought: (ms: number) => `Thought for ${seconds(ms)}`,
     thoughtsNow: 'See its thoughts',
+    showSteps: 'Show steps',
+    hideSteps: 'Hide steps',
     stopped: 'Stopped',
     interrupted: 'Interrupted when Prometheus closed',
     failed: 'Something went wrong',
@@ -132,6 +142,22 @@ export const en = {
     less: 'Show less',
   },
 
+  usage: {
+    title: 'Token usage',
+    speed: (n: string) => `${n} tokens/s`,
+    perSecond: 'tokens per second',
+    amount: (n: number, guessed: boolean) => `${guessed ? '≈' : ''}${n.toLocaleString('en')}`,
+    of: (part: string, whole: number) => `${part} / ${whole.toLocaleString('en')}`,
+    context: 'Context used',
+    room: 'There is room for a longer conversation.',
+    full: 'The memory is nearly full. Older rounds are shortened from here on.',
+    used: 'Tokens used',
+    usedAbout: (given: string, written: string) => `Grey is what you and the project gave: ${given}. Blue is what the model wrote: ${written}.`,
+    worked: 'Worked for',
+    seconds: (ms: number) => `${(ms / 1000).toFixed(1)} s`,
+    estimated: '≈ means estimated, because the model app did not say.',
+  },
+
   settings: {
     title: 'Settings',
     look: 'Look',
@@ -144,6 +170,8 @@ export const en = {
     sizes: { small: 'Small', medium: 'Medium', large: 'Large' },
     animate: 'Animate Nano',
     animateAbout: 'Turn off to keep it still.',
+    showWork: 'Show work while answering',
+    showWorkAbout: 'Expand the steps as the model works. Click its status to show or hide them anytime.',
     models: 'Models',
     modelsAbout: 'Prometheus finds the model apps on this PC by itself.',
     noApps: 'No model app found',

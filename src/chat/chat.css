@@ -34,7 +34,9 @@
 .usage-row { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
 .usage-row > div:first-child { display: flex; justify-content: space-between; gap: .75rem; }
 .usage-bar { position: relative; display: flex; height: 6px; border-radius: 4px; background: var(--soft); overflow: hidden; }
-.usage-bar > i { height: 100%; border-radius: 4px; }
+.usage-bar > i { height: 100%; background: var(--kw); }
+/* of two parts, the first is what the model was given */
+.usage-bar > i:first-child:not(:last-child) { background: var(--mu); }
 .usage-time { display: flex; justify-content: space-between; margin-top: 8px; color: var(--mu); font-size: .8125rem; }
 .usage-time b { font-weight: 400; color: var(--tx); }
 .versions { display: flex; align-items: center; height: 2rem; margin: 0 6px; border-radius: 8px; background: var(--soft); }

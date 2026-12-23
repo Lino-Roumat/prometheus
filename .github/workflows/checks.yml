@@ -14,6 +14,8 @@ on:
 permissions:
   contents: read
 
+# Tools from outside GitHub are named by their exact version, so that nobody can swap them for something else.
+
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
@@ -28,8 +30,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+        shell: bash
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm ci
       - run: npm run check
       - run: npm test
@@ -48,8 +51,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+        shell: bash
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo test --locked --no-fail-fast -p prometheus-core -p prometheus-trial
 
   fence:
@@ -59,8 +63,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+        shell: bash
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --locked -p prometheus-fence --examples
       - shell: powershell
         run: ./fence/trial/trial.ps1
@@ -76,8 +81,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+        shell: bash
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm ci
       - run: npx tauri build --ci --bundles nsis -- --locked
       - name: Install it over the published version, open it, close it, remove it

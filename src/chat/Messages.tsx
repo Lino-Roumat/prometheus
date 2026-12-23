@@ -145,11 +145,11 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
   return (
     <article className="answer" aria-label={alias || m.modelName || undefined}
       onContextMenu={e => {
-        if (!(e.target as Element).closest('textarea,input,dialog')) menu.open(e)
+        if (!(e.target as Element).closest('dialog')) menu.open(e)
       }}>
       {menu.render(<>
         <button className="item" onClick={() => void navigator.clipboard.writeText(window.getSelection()?.toString() || withSources(answer, sources))} disabled={!answer && menu.shown && !window.getSelection()?.toString()}>{text.copy}</button>
-        {steps && <button className="item" onClick={() => setOpen(!open)}>{open ? 'Hide steps' : 'Show steps'}</button>}
+        {steps && <button className="item" onClick={() => setOpen(!open)}>{open ? t.hideSteps : t.showSteps}</button>}
         {!live && <button className="item" disabled={busy} onClick={() => void again(m.id)}>{t.again}</button>}
       </>)}
       <div className="status" role="status">

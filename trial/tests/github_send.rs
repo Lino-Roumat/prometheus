@@ -241,7 +241,7 @@ async fn changed_and_renamed_tracked_credentials_never_reach_approval() {
         if rename { b.git(&["mv", ".env", "notes.txt"]); }
         let (m, asked) = b.agree(&[send("Config")]).await;
         assert!(asked.is_empty());
-        assert_eq!(m["steps"][0]["shown"]["problem"]["code"], "github_sensitive", "{m}");
+        assert_eq!(m["steps"][0]["shown"]["problem"]["code"], if rename { "github_sensitive_new" } else { "github_sensitive" }, "{m}");
         assert!(!m.to_string().contains("mock12345") && !hub.everything("lino/boat").contains("mock12345"));
         assert_eq!(b.written(), 0);
     }
@@ -287,4 +287,66 @@ async fn partially_staged_changes_and_oversized_previews_stay_local() {
     assert!(asked.is_empty());
     assert_eq!(m["steps"][0]["shown"]["problem"]["code"], "github_review_size", "{m}");
     assert_eq!(b.written(), 0);
+}
+
+#[tokio::test]
+async fn work_saved_in_main_does_not_block_what_comes_after_the_merge() {
+    let b = Boat::new().await;
+    b.write("src/old.js", "export const oars = 4\n");
+    b.git(&["commit", "-q", "-a", "-m", "Saved in main"]);
+    let mine = b.git(&["rev-parse", "main"]);
+    // and changed once more, so GitHub never sees the version that was saved
+    b.write("src/old.js", "export const oars = 6\n");
+    b.agree(&[send("More oars")]).await;
+    assert_eq!(b.git(&["rev-parse", "main"]), b.git(&["rev-parse", "origin/main"]));
+    assert_eq!(b.git(&["for-each-ref", "--format=%(objectname)", "refs/prometheus/saved"]), mine, "nothing is thrown away");
+    b.hub.merge(9);
+    b.write("README.md", "# My boat\n");
+    let (m, _) = b.agree(&[latest("main"), send("My boat")]).await;
+    assert_eq!(states(&m), ["done", "done"], "{m}");
+    assert_eq!((b.read("src/old.js").as_str(), b.hub.harbour.log("lino/boat", "prometheus/my-boat", "%s")[0].as_str()), ("export const oars = 6\n", "My boat"));
+}
+
+#[tokio::test]
+async fn a_main_version_left_behind_by_an_older_prometheus_catches_up() {
+    let b = Boat::new().await;
+    b.write("src/old.js", "export const oars = 4\n");
+    b.git(&["commit", "-q", "-a", "-m", "Saved in main"]);
+    let mine = b.git(&["rev-parse", "main"]);
+    b.agree(&[send("More oars")]).await;
+    b.git(&["branch", "-f", "main", &mine]);
+    b.hub.merge(9);
+    assert_eq!(states(&b.all(&[latest("main")]).await), ["done"]);
+
+    // but never when it holds something GitHub does not have
+    b.write("README.md", "# Only here\n");
+    b.git(&["commit", "-q", "-a", "-m", "Not sent"]);
+    let mine = b.git(&["rev-parse", "main"]);
+    b.hub.harbour.push("lino/boat", "main", "A flag", &[("flag.txt", "blue\n")]);
+    let m = b.all(&[latest("main")]).await;
+    assert_eq!(m["steps"][0]["shown"]["problem"]["code"], "folder_apart", "{m}");
+    assert_eq!((b.git(&["rev-parse", "main"]), b.read("README.md")), (mine, "# Only here\n".into()));
+}
+
+#[tokio::test]
+async fn a_file_with_passwords_can_be_taken_out() {
+    let b = Boat::new().await;
+    b.hub.harbour.push("lino/boat", "main", "Oops", &[(".env", "KEY=mock12345\n")]);
+    b.all(&[latest("main")]).await;
+    fs::remove_file(b.at.join(".env")).unwrap();
+    // the same words under another name
+    b.write("notes.txt", "KEY=mock12345\n");
+    let (m, asked) = b.agree(&[send("Out")]).await;
+    assert!(asked.is_empty());
+    assert_eq!(m["steps"][0]["shown"]["problem"]["code"], "github_sensitive_new", "{m}");
+    fs::remove_file(b.at.join("notes.txt")).unwrap();
+    b.write(".env.example", "KEY=\n");
+    b.write(".gitignore", ".env\n");
+    let (m, asked) = b.agree(&[send("Out")]).await;
+    assert_eq!(states(&m), ["done"], "{m}");
+    let files = asked[0]["ask"]["files"].as_array().unwrap();
+    assert_eq!(files.iter().map(|f| f["path"].as_str().unwrap()).collect::<Vec<_>>(), [".env", ".env.example", ".gitignore"]);
+    assert_eq!(files[0], json!({ "kind": "deleted", "path": ".env", "added": 0, "removed": 0, "secret": true }));
+    assert!(!asked[0].to_string().contains("mock12345"));
+    assert_eq!(b.hub.harbour.read("lino/boat", "prometheus/out", ".env"), None);
 }

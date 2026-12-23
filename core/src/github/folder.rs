@@ -182,6 +182,11 @@ impl Folder {
                 (0, _) => there,
                 // saved here and never sent, and nothing new on GitHub
                 (_, 0) => mine,
+                // sent and merged since, so GitHub's version has it under another name
+                _ if self.adds_nothing(mine, there) => {
+                    self.put_by(mine)?;
+                    there
+                }
                 _ => return Err(Problem::new("folder_apart").detail(branch)),
             },
         };
@@ -190,6 +195,22 @@ impl Folder {
         let after = self.git.find_commit(to).and_then(|c| c.tree()).map_err(broken)?;
         let new = self.git.diff_tree_to_tree(before.as_ref(), Some(&after), None).map_err(broken)?;
         Ok(new.deltas().len())
+    }
+
+    /// Whether putting a version from this PC together with GitHub's would change nothing in GitHub's.
+    fn adds_nothing(&self, mine: Oid, there: Oid) -> bool {
+        let both = || -> std::result::Result<bool, git2::Error> {
+            let (mine, there) = (self.git.find_commit(mine)?, self.git.find_commit(there)?);
+            let mut together = self.git.merge_commits(&mine, &there, None)?;
+            Ok(!together.has_conflicts() && together.write_tree_to(&self.git)? == there.tree_id())
+        };
+        both().unwrap_or(false)
+    }
+
+    /// Keeps a version that no branch leads to any more, so that git never throws it away.
+    pub(super) fn put_by(&self, version: Oid) -> Result<()> {
+        self.git.reference(&format!("refs/prometheus/saved/{version}"), version, true, "Prometheus").map_err(broken)?;
+        Ok(())
     }
 
     fn go(&self, branch: &str, to: Oid) -> Result<()> {

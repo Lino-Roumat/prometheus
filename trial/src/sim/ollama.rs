@@ -47,8 +47,8 @@ async fn chat(State(s): State<Shared>, Json(b): Json<Value>) -> Response {
             Line::Think(t) => json!({ "message": { "content": "", "thinking": t }, "done": false }),
             Line::Text(t) => json!({ "message": { "content": t }, "done": false }),
             Line::Call(_, name, inputs) => json!({ "message": { "content": "", "tool_calls": [{ "function": { "name": name, "arguments": serde_json::from_str::<Value>(&inputs).unwrap_or(json!({})) } }] }, "done": false }),
-            Line::End("tool_calls") => json!({ "message": { "content": "" }, "done": true, "done_reason": "stop" }),
-            Line::End(why) => json!({ "message": { "content": "" }, "done": true, "done_reason": why }),
+            // it says how much it wrote and how long that took, in billionths of a second
+            Line::End(why) => json!({ "message": { "content": "" }, "done": true, "done_reason": if why == "tool_calls" { "stop" } else { why }, "eval_count": 60, "eval_duration": 1_500_000_000 }),
             Line::Lost => unreachable!(),
         };
         format!("{v}\n")

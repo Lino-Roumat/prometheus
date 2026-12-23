@@ -80,8 +80,8 @@ export function SettingsPage() {
         <Row name={t.theme} about={t.themeAbout}><Pick label={t.theme} value={theme} options={options(t.themes)} onPick={(theme) => void saveSetting({ theme })} /></Row>
         <Row name={t.size} about={t.sizeAbout}><Pick label={t.size} value={size} options={options(t.sizes)} onPick={(size) => void saveSetting({ size })} /></Row>
         <Row name={t.animate} about={t.animateAbout}><Switch label={t.animate} on={animate} onChange={(animate) => void saveSetting({ animate })} /></Row>
-        <Row name="Show work while answering" about="Expand the steps as the model works. Click its status to show or hide them anytime.">
-          <Switch label="Show work while answering" on={expandWork} onChange={(expandWork) => void saveSetting({ expandWork })} />
+        <Row name={t.showWork} about={t.showWorkAbout}>
+          <Switch label={t.showWork} on={expandWork} onChange={(expandWork) => void saveSetting({ expandWork })} />
         </Row>
       </Section>
       <Section name={t.models} about={t.modelsAbout}><Sources /><NewChats /></Section>

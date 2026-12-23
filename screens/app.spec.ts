@@ -120,3 +120,38 @@ test('links in answers open outside, never here', async ({ page, open }) => {
   expect(log).toContainEqual({ name: 'open_link', args: { url: 'https://example.com/a' } })
   expect(page.url()).toBe(`${address}/`)
 })
+
+test('data that cannot be opened is explained, with a way on', async ({ page, open }) => {
+  const address = await open('')
+  let problem: object = { code: 'nothing_to_restore' }
+  await page.route('**/api/call/start', (route) => route.fulfill({ status: 400, json: problem }))
+  await page.reload()
+  const done = async () => (await (await page.request.get(`${address}/api/shell/any`)).json()).map((s: { name: string }) => s.name)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await expect(page.getByRole('heading')).toHaveText('Your data can’t be opened')
+  await button('Open the data folder').click()
+  await expect.poll(done).toContain('open_data')
+  await button('Start fresh').click()
+  await expect(page.getByRole('dialog')).toContainText('nothing is deleted')
+  await button('Cancel').click()
+  expect(await done()).not.toContain('start_fresh')
+  await button('Start fresh').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Start fresh' }).click()
+  await expect.poll(done).toContain('start_fresh')
+  await button('Try again').click()
+  await expect.poll(done).toContain('start_again')
+
+  // data of a newer version is fine, so throwing it out of the way is never offered
+  problem = { code: 'newer_data' }
+  await page.reload()
+  await expect(page.getByRole('heading')).toHaveText('Prometheus needs an update')
+  await expect(button('Start fresh')).toHaveCount(0)
+  await button('Get the latest version').click()
+  await expect.poll(done).toContain('open_link')
+  // and a full disk is no damage either
+  problem = { code: 'storage', detail: 'database or disk is full' }
+  await page.reload()
+  await expect(page.getByText('database or disk is full')).toBeVisible()
+  await expect(button('Start fresh')).toHaveCount(0)
+  await expect(button('Try again')).toBeVisible()
+})

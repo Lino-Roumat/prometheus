@@ -46,6 +46,7 @@ fn why(p: &Problem) -> String {
         "github_review_size" => "The full text preview exceeds the 2 MB limit. Split the changes into smaller pull requests.",
         "github_staging" => "A staged edit differs from the working file. Resolve the staging difference in Git first.",
         "github_sensitive" => "A tracked file that may contain passwords changed. Review it locally and exclude the change before sending.",
+        "github_sensitive_new" => "A file that may contain passwords is taken out, and there are new files beside it. Send the removal in a pull request of its own. Only .gitignore and files like .env.example may come along.",
         "github_changed" => "The project changed while the person was deciding, so nothing was sent. Look at what is different, then try again.",
         "folder_behind" => "Someone added to this pull request on GitHub. Use get_latest first, then send again.",
         "folder_apart" => "This branch has changes here and other changes on GitHub, and they were not put together. Tell the person. Do not try to repair it by force.",

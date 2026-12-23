@@ -70,7 +70,7 @@ export function ModelList({ current, onPick }: { current?: string; onPick: (m: M
                     <small>{m.sourceName}</small>
                     {m.key === current ? <Icon name="check" /> : <i />}
                   </button>
-                  <IconButton className="rename-model" icon="pen" size={15} label={'Rename ' + (aliases?.[m.key] || m.name)} onClick={() => edit(m)} />
+                  <IconButton className="rename-model" icon="pen" size={15} label={t.rename(aliases?.[m.key] || m.name)} onClick={() => edit(m)} />
                   <IconButton icon="star" size={15} filled={loved} data-on={loved} label={(loved ? t.unfavourite : t.favourite)(m.name)} onClick={() => void favourite(m.key, !loved)} />
                 </div>
               )
@@ -78,7 +78,7 @@ export function ModelList({ current, onPick }: { current?: string; onPick: (m: M
           </section>
         ))}
       </div>
-      {editing && <Dialog title="Rename model" onClose={() => edit(null)}>
+      {editing && <Dialog title={t.renameTitle} onClose={() => edit(null)}>
         <form onSubmit={e => {
           e.preventDefault()
           const name = String(new FormData(e.currentTarget).get('alias') ?? '').trim()
@@ -88,12 +88,12 @@ export function ModelList({ current, onPick }: { current?: string; onPick: (m: M
           void saveSetting({ aliases: next })
           edit(null)
         }}>
-          <h2>Rename model</h2>
+          <h2>{t.renameTitle}</h2>
           <p className="muted">{editing.name} · {editing.sourceName}</p>
-          <label className="field">Display name
+          <label className="field">{t.shownAs}
             <input name="alias" autoFocus maxLength={60} placeholder={editing.name} defaultValue={aliases?.[editing.key] ?? ''} />
           </label>
-          <small className="muted">Leave blank to restore the original name.</small>
+          <small className="muted">{t.restore}</small>
           <div className="actions">
             <Button onClick={() => edit(null)}>{text.cancel}</Button>
             <Button type="submit" kind="main">{text.save}</Button>

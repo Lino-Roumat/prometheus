@@ -49,6 +49,7 @@ export const projects = {
   reading: 'Reading the file',
   side: 'About this project',
   more: (name: string) => `Options for ${name}`,
+  open: 'Open project',
   rename: 'Edit name',
   pin: 'Pin',
   unpin: 'Unpin',

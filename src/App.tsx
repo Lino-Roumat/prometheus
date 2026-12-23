@@ -10,6 +10,7 @@ import { ProjectsPage } from './projects/ProjectsPage'
 import { projectOf } from './projects/state'
 import { Search } from './sidebar/Search'
 import { Sidebar } from './sidebar/Sidebar'
+import { Stuck } from './Stuck'
 import { goTo, lookForModels, openProject, set, useApp } from './store'
 import { explain, text } from './text'
 import { Icon } from './ui/Icon'
@@ -87,6 +88,7 @@ export function App() {
   useLook()
   const view = useApp((s) => s.view)
   const ready = useApp((s) => s.ready)
+  const stuck = useApp((s) => s.stuck)
   const [searching, setSearching] = useState(false)
 
   useEffect(() => {
@@ -114,7 +116,7 @@ export function App() {
   }, [])
 
   // the window can always be moved and closed, even when the saved data could not be opened
-  if (!ready) return <main><TopBar /><Notice /></main>
+  if (!ready) return <div className="app"><main><TopBar />{stuck && <Stuck problem={stuck} />}</main><Notice /></div>
   return (
     <div className="app">
       <Sidebar onSearch={() => setSearching(true)} />

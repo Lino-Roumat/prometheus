@@ -149,6 +149,8 @@ export interface Message {
   place: Place | null
   thinkingMs: number | null
   totalMs: number | null
+  /** What it took. null when it is not known, such as for an answer that was stopped. */
+  usage: Usage | null
   leftOut: number
   filesLeft: FilesLeft | null
   /** How many remembered facts did not fit. */
@@ -279,18 +281,18 @@ export interface Words {
 }
 
 export interface Usage {
-  type: 'usage'
-  messageId: string
   input: number
   output: number
   context: number
   limit: number | null
-  elapsed: number
-  estimated: boolean
+  /** Tokens written each second. */
+  speed: number | null
+  /** The model app did not say how much it read, so Prometheus estimated it. The same for what it wrote. */
+  inputGuessed: boolean
+  outputGuessed: boolean
 }
 
 export type CoreEvent =
-  | Usage
   | Words
   | ({ type: 'phase'; chatId: string } & Progress)
   | { type: 'step'; chatId: string; messageId: string; step: Step }

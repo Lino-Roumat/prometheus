@@ -24,10 +24,17 @@ pub struct One {
     pub path: String,
     pub added: usize,
     pub removed: usize,
-    /// None for a binary file or text that is not UTF-8.
+    /// None for a binary file, text that is not UTF-8, or a file that may hold passwords.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diff: Option<String>,
     pub secret: bool,
+}
+
+/// New files that may come along when a file with passwords is taken out. Any other new file could be the
+/// same passwords under another name.
+fn comes_along(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    name == ".gitignore" || [".example", ".sample", ".template"].iter().any(|e| name.ends_with(e))
 }
 
 /// Ready to be sent.
@@ -109,12 +116,19 @@ impl Folder {
         let base = git.find_commit(from).and_then(|c| c.tree()).map_err(broken)?;
         for parent in old.iter().chain([&base]) {
             let changes = git.diff_tree_to_tree(Some(parent), Some(&proposed), None).map_err(broken)?;
+            let secret = |f: git2::DiffFile| f.path().filter(|p| is_secret(&p.to_string_lossy())).map(|p| p.to_string_lossy().into_owned());
+            let mut out = None;
             for d in changes.deltas() {
-                for f in [d.old_file(), d.new_file()] {
-                    if let Some(path) = f.path().filter(|p| is_secret(&p.to_string_lossy())) {
-                        return Err(Problem::new("github_sensitive").detail(path.to_string_lossy()));
-                    }
+                match secret(d.old_file()).or(secret(d.new_file())) {
+                    // taking it out of the repository shows nobody what is in it
+                    Some(path) if d.status() == Delta::Deleted => out = Some(path),
+                    Some(path) => return Err(Problem::new("github_sensitive").detail(path)),
+                    None => {}
                 }
+            }
+            let new = |d: git2::DiffDelta| d.status() == Delta::Added && !d.new_file().path().is_some_and(comes_along);
+            if let Some(path) = out.filter(|_| changes.deltas().any(new)) {
+                return Err(Problem::new("github_sensitive_new").detail(path));
             }
         }
         // A partially staged file may have a version that exists only in the index.
@@ -137,7 +151,7 @@ impl Folder {
     }
 
     /// Whether everything of an older version is in a newer one.
-    fn holds(&self, newer: Oid, older: Oid) -> bool {
+    pub(super) fn holds(&self, newer: Oid, older: Oid) -> bool {
         newer == older || self.git.graph_descendant_of(newer, older).unwrap_or(false)
     }
 
@@ -148,7 +162,10 @@ impl Folder {
         if diff.deltas().len() > MOST {
             return Err(Problem::new("github_too_many").detail(diff.deltas().len().to_string()));
         }
-        diff.find_similar(Some(DiffFindOptions::new().renames(true))).map_err(broken)?;
+        // a file with passwords that goes stays apart, so that none of it is shown as part of another
+        if !diff.deltas().any(|d| d.old_file().path().is_some_and(|p| is_secret(&p.to_string_lossy()))) {
+            diff.find_similar(Some(DiffFindOptions::new().renames(true))).map_err(broken)?;
+        }
         let words = |id: Oid| -> Result<Option<String>> {
             if id.is_zero() {
                 return Ok(Some(String::new()));
@@ -173,9 +190,11 @@ impl Folder {
                 Delta::Renamed => ("moved", format!("{before} → {after}")),
                 _ => ("changed", after),
             };
-            let secret = false; // Sensitive paths are rejected before formatting.
+            // only one that goes gets this far
+            let secret = is_secret(&path);
             let (mut diff, mut added, mut removed) = (None, 0, 0);
-            if let (Some(a), Some(b)) = (words(d.old_file().id())?, words(d.new_file().id())?) {
+            let sides = if secret { (None, None) } else { (words(d.old_file().id())?, words(d.new_file().id())?) };
+            if let (Some(a), Some(b)) = sides {
                 let (text, plus, minus) = full_difference(&a, &b);
                 room = room.checked_sub(text.len()).ok_or_else(|| Problem::new("github_review_size"))?;
                 (added, removed, diff) = (plus, minus, Some(text));
@@ -218,7 +237,7 @@ impl Folder {
             let code = if why.contains("workflow") { "github_workflow" } else if why.contains("fast-forward") || why.contains("fetch first") { "folder_apart" } else { "github_refused" };
             return Err(Problem::new(code).detail(why));
         }
-        self.follow_push(b, branch, tip).map_err(|_| Problem::new("github_pushed").detail(branch))
+        self.follow_push(b, branch, tip, &repo.main).map_err(|_| Problem::new("github_pushed").detail(branch))
     }
 
     fn unchanged(&self, b: &Bundle, target: &str) -> Result<()> {
@@ -232,11 +251,11 @@ impl Folder {
         Ok(())
     }
 
-    fn follow_push(&self, b: &Bundle, branch: &str, tip: Oid) -> Result<()> {
+    fn follow_push(&self, b: &Bundle, branch: &str, tip: Oid, main: &str) -> Result<()> {
         let git = &self.git;
         git.reference(&format!("refs/remotes/origin/{branch}"), tip, true, "Prometheus").map_err(broken)?;
         // The network may have taken minutes. Hold Git's index lock across the second
-        // check and replacement. Never reset main or an unrelated branch.
+        // check and replacement. Never touch a branch that holds something that was not sent.
         let work = tempfile::tempdir_in(git.path())?;
         let next = work.path().join("next");
         let mut index = git2::Index::open(&next).map_err(broken)?;
@@ -249,7 +268,7 @@ impl Folder {
             let name = format!("refs/heads/{branch}");
             if b.branch.as_deref() == Some(branch) {
                 if !self.holds(tip, b.head) {
-                    git.reference(&format!("refs/prometheus/saved/{}", b.head), b.head, true, "Before publishing").map_err(broken)?;
+                    self.put_by(b.head)?;
                 }
                 git.reference_matching(&name, tip, true, b.head, "Prometheus").map_err(broken)?;
             } else {
@@ -257,6 +276,13 @@ impl Folder {
             }
             self.track(branch)?;
             std::fs::rename(next, git.path().join("index"))?;
+            // What was saved in the main version here is in the new branch now. Left there, it would keep
+            // GitHub's newer versions out later. When someone changed it just now, it stays as it is.
+            if let (Some(mine), Some(there)) = (self.mine(main), self.there(main)) {
+                if self.holds(b.head, mine) && !self.holds(there, mine) && self.put_by(mine).is_ok() {
+                    let _ = git.reference_matching(&format!("refs/heads/{main}"), there, true, mine, "Prometheus");
+                }
+            }
             Ok(())
         })();
         drop(guard);

@@ -79,6 +79,7 @@ const said: Record<string, Say> = {
   github_review_size: () => 'The full text preview exceeds the 2 MB limit. Split the changes into smaller pull requests.',
   github_staging: () => 'A staged edit differs from the working file. Resolve the staging difference in Git first.',
   github_sensitive: () => 'A tracked file that may contain passwords changed. Review it locally and exclude the change before sending.',
+  github_sensitive_new: () => 'A file that may contain passwords is being removed together with new files. Send the removal on its own, so that no password can slip through under another name.',
   github_changed: () => 'The project changed while you were deciding, so nothing was sent.',
   folder_taken: () => 'There is already something with this name in that place. Choose another place.',
   folder_locked: () => 'Another program is using git in the project’s folder. Try again in a moment.',
@@ -103,7 +104,8 @@ const said: Record<string, Say> = {
   update_backup: () => 'The backup could not be verified. Nothing was installed. Check your free disk space.',
   update_launch: () => 'Windows could not start the installer. Your backup is safe.',
   newer_data: () => 'Your data was saved by a newer Prometheus. Install the latest version to open it.',
-  nothing_to_restore: () => 'No usable backup was found. Prometheus stopped to protect your data. Keep the original database and copies folder for recovery.',
+  nothing_to_restore: () => 'The saved data is damaged, and no daily copy could take its place. Nothing was changed or deleted.',
+  not_damaged: () => 'Your data is fine, so nothing was changed.',
 }
 
 export function explain(p: Problem): { text: string; detail: string | null } {

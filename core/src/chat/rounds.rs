@@ -2,8 +2,9 @@
 //! and goes on until it asks for nothing more. Long tasks take many rounds, so this also keeps the
 //! conversation small enough and gets a model going again that was cut off.
 
+use super::count::Count;
 use super::draft::{held, Draft};
-use super::fit::{fit, Hold};
+use super::fit::{cost, described, fit, Hold};
 use super::job::{Desk, Job};
 use super::prompt;
 use crate::events::{Event, Phase};
@@ -47,7 +48,7 @@ fn is_lost(turns: &[Turn], calls: &[ToolCall], tools: &Tools) -> bool {
 
 impl Job {
     pub async fn write(&self, draft: &Mutex<Draft>, mut tools: Tools) -> Result<(Ended, Desk)> {
-        let (mut input, mut output, mut elapsed, mut estimated) = (0u64, 0u64, 0u64, false);
+        let mut count = Count::default();
         let mut desk = self.sit_down().await?;
         let mut hold = Hold::new(desk.route.memory, &tools);
         let mut turns = self.read(&hold, &tools)?;
@@ -68,9 +69,7 @@ impl Job {
                 tools: tools.iter().map(|t| t.spec()).collect(),
                 no_more_tools: round >= limit || silent > 1 || lost,
             };
-            let started = Instant::now();
             let end = self.listen(&request, draft).await;
-            let ms = started.elapsed().as_millis() as u64;
             let last = request.no_more_tools;
             turns = request.turns;
             let end = match end {
@@ -97,20 +96,7 @@ impl Job {
             };
             hold.counted(&turns, &tools, end.read);
             let mut wrote = held(draft).end_round();
-            // Only count model requests, excluding tool execution and time waiting for approval.
-            let read = end.read.unwrap_or_else(|| turns.iter().map(super::fit::cost).sum::<u64>() + super::fit::described(&tools));
-            let written = end.written.unwrap_or_else(|| {
-                let count = |s: &str| if s.is_empty() { 0 } else { (super::fit::tokens(s) - 4).max(1) };
-                count(&wrote.text) + count(&wrote.thinking) + wrote.calls.iter().map(|c| count(&c.name) + count(&c.inputs)).sum::<u64>()
-            });
-            estimated |= end.read.is_none() || end.written.is_none();
-            input = input.saturating_add(read);
-            output = output.saturating_add(written);
-            elapsed += ms;
-            (self.all.tell)(Event::Usage {
-                message_id: self.answer.clone(), input, output, context: read.saturating_add(written),
-                limit: desk.route.memory, elapsed, estimated,
-            });
+            held(draft).usage = count.add(&end, &wrote, desk.route.memory, || turns.iter().map(cost).sum::<u64>() + described(&tools));
             if last {
                 wrote.calls.clear();
             }
