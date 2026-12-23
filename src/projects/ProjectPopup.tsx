@@ -23,7 +23,7 @@ export function useProjectPopup() {
       <button className="item" onClick={() => show('rename')}>{t.rename}</button>
       <button className="item" onClick={() => void saveProject(p.id, { pinned: !p.pinned })}>{p.pinned ? t.unpin : t.pin}</button>
       <button className="item danger" onClick={() => show('delete')}>{t.remove}</button>
-    </>)}
+    </>, p.name)}
     {dialog === 'rename' && <ProjectDialog old={p} onClose={() => show(undefined)} />}
     {dialog === 'delete' && <Ask title={t.removeAsk} about={t.removeAbout(p.name)} yes={t.remove} onYes={() => void deleteProject(p.id)} onClose={() => show(undefined)} />}
   </>

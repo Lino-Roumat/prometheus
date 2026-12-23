@@ -4,33 +4,21 @@ import { Home } from './Home'
 import { shell } from './host'
 import { SettingsPage } from './settings/SettingsPage'
 import { MemoryPage } from './memory/MemoryPage'
+import { Notice } from './Notice'
 import { Panel, PanelButton } from './panel/Panel'
+import { onPhone } from './phone/on'
+import { PhoneApp } from './phone/PhoneApp'
 import { ProjectPage } from './projects/ProjectPage'
 import { ProjectsPage } from './projects/ProjectsPage'
 import { projectOf } from './projects/state'
 import { Search } from './sidebar/Search'
 import { Sidebar } from './sidebar/Sidebar'
 import { Stuck } from './Stuck'
-import { goTo, lookForModels, openProject, set, useApp } from './store'
-import { explain, text } from './text'
+import { goTo, lookForModels, openProject, useApp } from './store'
+import { text } from './text'
 import { Icon } from './ui/Icon'
 import { IconButton } from './ui/parts'
-
-function useLook() {
-  const { theme = 'windows', size = 'medium', animate = true } = useApp((s) => s.settings)
-  useEffect(() => {
-    const dark = matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => {
-      const root = document.documentElement.dataset
-      root.theme = theme === 'windows' ? (dark.matches ? 'dark' : 'light') : theme
-      root.size = size
-      root.still = String(!animate)
-    }
-    apply()
-    dark.addEventListener('change', apply)
-    return () => dark.removeEventListener('change', apply)
-  }, [theme, size, animate])
-}
+import { useLook } from './ui/look'
 
 function Title() {
   const title = useApp((s) => (s.view === 'chat' ? s.open?.chat.title : '')) ?? ''
@@ -72,20 +60,13 @@ function TopBar() {
   )
 }
 
-function Notice() {
-  const notice = useApp((s) => s.notice)
-  if (!notice) return null
-  const { text: words, detail } = explain(notice)
-  return (
-    <div className="notice" role="alert">
-      <div>{words}{detail && <small>{detail}</small>}</div>
-      <IconButton icon="close" size={16} label={text.close} onClick={() => set({ notice: null })} />
-    </div>
-  )
-}
-
 export function App() {
   useLook()
+  return onPhone ? <PhoneApp /> : <Window />
+}
+
+/** Prometheus in its own window, on the PC. */
+function Window() {
   const view = useApp((s) => s.view)
   const ready = useApp((s) => s.ready)
   const stuck = useApp((s) => s.stuck)

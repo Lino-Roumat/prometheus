@@ -62,7 +62,7 @@ async fn long_files_give_the_parts_that_fit_the_question_and_it_is_said() {
     add_text(&t, &p, "notes.md", &format!("{}The lighthouse keeper is Maren.\n{}", filler.repeat(1500), filler.repeat(1500))).await;
     add_text(&t, &p, "short.md", "Boats leave at nine.").await;
     let (chat, m) = ask_in(&t, &p, GEMMA, "Who keeps the lighthouse?").await;
-    assert_eq!(m["filesLeft"], json!({ "partial": 1, "pictures": 0 }));
+    assert_eq!(m["filesLeft"], json!({ "partial": 1, "attached": 0, "pictures": 0 }));
     let all = sent(&t).to_string();
     assert!(all.contains("keeper is Maren") && all.contains("notes.md, short.md"));
     assert!(all.len() < 40_000, "{}", all.len());
@@ -79,7 +79,7 @@ async fn pictures_go_to_models_that_see_and_others_say_so() {
     assert_eq!(m["filesLeft"], Value::Null);
     assert_eq!(sent(&t).as_array().unwrap().last().unwrap()["images"], json!(["AAAA"]));
     let (_, m) = ask_in(&t, &p, "ollama::qwen3:8b", "where?").await;
-    assert_eq!(m["filesLeft"], json!({ "partial": 0, "pictures": 1 }));
+    assert_eq!(m["filesLeft"], json!({ "partial": 0, "attached": 0, "pictures": 1 }));
     assert!(!sent(&t).to_string().contains("AAAA"));
 }
 

@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
+import { Attach } from '../phone/Attach'
+import { ModelButton } from '../phone/ModelButton'
+import { onPhone } from '../phone/on'
 import { attempt, chosenEffort, chosenModel, get, notify, refreshChats, show, useApp, webOn } from '../store'
 import { text } from '../text'
 import { projectOf } from '../projects/state'
@@ -7,6 +10,7 @@ import type { FileInfo, OpenChat } from '../types'
 import { IconButton } from '../ui/parts'
 import { EffortMenu } from './EffortMenu'
 import { FileChip } from './FileChip'
+import { useDrop } from './drop'
 import { addFile } from './files'
 import { ModelMenu } from './ModelMenu'
 import { Globe } from '../web/Globe'
@@ -25,7 +29,6 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
   const [draft, setDraft] = useState(drafts.get(id) ?? EMPTY)
   const [reading, setReading] = useState(0)
   const [sending, setSending] = useState(false)
-  const [over, setOver] = useState(false)
   const model = useApp(chosenModel)
   const busy = useApp((s) => !!chatId && s.busy.includes(chatId))
   const folder = useApp((s) => projectOf(s, projectId ?? s.open?.chat.projectId)?.folder)
@@ -38,7 +41,8 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
     drafts.set(id, n)
     return n
   })
-  useEffect(() => area.current?.focus(), [])
+  // on a phone that would bring up the keyboard before anything was read
+  useEffect(() => { if (!onPhone) area.current?.focus() }, [])
   useLayoutEffect(() => {
     const a = area.current!
     a.style.height = 'auto'
@@ -53,6 +57,8 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
         .finally(() => setReading((n) => n - 1))
     }
   }
+
+  const over = useDrop(attach)
 
   const question = useApp((s) => s.asking.find((q) => q.chat === chatId))
   /** While a step waits for a yes, what is typed is the answer to it. */
@@ -86,11 +92,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
   }
 
   return (
-    <div
-      className="composer" data-over={over}
-      onDragOver={() => setOver(true)} onDragLeave={() => setOver(false)}
-      onDrop={(e) => { setOver(false); attach(e.dataTransfer.files) }}
-    >
+    <div className="composer" data-over={over}>
       {(draft.files.length > 0 || reading > 0) && (
         <div className="chips">
           {draft.files.map((f) => <FileChip key={f.id} file={f} onRemove={() => change((d) => ({ ...d, files: d.files.filter((x) => x.id !== f.id) }))} />)}
@@ -102,8 +104,8 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
         ref={area} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : question ? text.agent.ask.instead : placeholder} value={draft.words}
         onChange={(e) => { const words = e.target.value; change((d) => ({ ...d, words })) }}
         onKeyDown={(e) => {
-          // while composing accents or Chinese characters, Enter belongs to the keyboard
-          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+          // while composing accents or Chinese characters, Enter belongs to the keyboard, and on a phone always
+          if (onPhone || e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
           e.preventDefault()
           void send()
         }}
@@ -114,12 +116,11 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
         }}
       />
       <div className="box-row">
-        <IconButton icon="plus" label={text.box.attach} onClick={() => picker.current!.click()} />
+        {onPhone ? <Attach picker={picker} /> : <IconButton icon="plus" label={text.box.attach} onClick={() => picker.current!.click()} />}
         <input ref={picker} type="file" multiple hidden onChange={(e) => { attach([...e.target.files!]); e.target.value = '' }} />
         <Globe />
         <span className="space" />
-        <EffortMenu />
-        <ModelMenu />
+        {onPhone ? <ModelButton /> : <><EffortMenu /><ModelMenu /></>}
         {busy && !(question && draft.words.trim())
           ? <IconButton className="send" icon="stop" label={text.box.stop} onClick={() => void call('stop', { id: chatId }).catch(notify)} />
           : <IconButton className="send" icon="up" label={text.box.send} disabled={question ? sending : !ready} onClick={() => void send()} />}

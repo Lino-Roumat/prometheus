@@ -12,6 +12,8 @@
 //!    from stopping the app too.
 //! 4. `NO_CALLS` takes WebRTC away from every frame, in case a later browser drops that argument.
 //!
+//! A phone has another third layer, see phone/src/seal.rs.
+//!
 //! screens/seal.spec.ts tries to get out, and screens/installed-seal.ts does so in the installed app.
 
 use crate::store::new_id;

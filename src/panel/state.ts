@@ -1,6 +1,7 @@
 // What the side panel shows, for each chat. Forgotten when Prometheus closes.
 
 import { useMemo, useSyncExternalStore } from 'react'
+import { onPhone } from '../phone/on'
 import { useApp } from '../store'
 import type { OpenChat } from '../types'
 import { contentsOf, type Contents } from './contents'
@@ -80,12 +81,13 @@ export function usePanel() {
     go,
     toVersion: (n: number) => place?.item.versions[n] && go(place.item.versions[n].ref),
     toggle: () => change(chatId, { on: !look.on, mine: look.watched }),
-    /** Shows something as soon as the model starts writing it, unless the person chose otherwise. */
+    /** Shows something as soon as the model starts writing it, unless the person chose otherwise.
+     *  On a phone it would cover the answer, so there the person opens it. */
     follow: () => {
       const watched = running ?? look.watched
       // a short piece can be finished before it was ever seen being written
       const newest = watched && found.items.flatMap((i) => i.versions).filter((v) => v.messageId === watched).sort((a, b) => b.at - a.at)[0]
-      if (newest && look.mine !== watched && look.followed !== newest.ref) change(chatId, { on: true, at: { is: 'piece', ref: newest.ref, latest: true }, watched, followed: newest.ref })
+      if (newest && look.mine !== watched && look.followed !== newest.ref) change(chatId, { on: look.on || !onPhone, at: { is: 'piece', ref: newest.ref, latest: true }, watched, followed: newest.ref })
       else if (watched !== look.watched) change(chatId, { watched })
     },
   }

@@ -4,6 +4,7 @@ import { agent } from './agent'
 import { github } from './github'
 import { memory } from './memory'
 import { panel } from './panel'
+import { phone } from './phone'
 import { projects } from './projects'
 import { web } from './web'
 import { steps } from './steps'
@@ -22,6 +23,7 @@ export const en = {
   github,
   memory,
   panel,
+  phone,
   projects,
   web,
   steps,
@@ -34,6 +36,8 @@ export const en = {
   copied: 'Copied',
   openLink: 'Open link',
   copyLink: 'Copy link',
+  /** Of a zip: the files that can be read, and all of them. */
+  inside: ([read, all]: [number, number]) => (read === all ? count(all, 'file') : `${read} of ${count(all, 'file')}`),
   minimize: 'Minimize',
   maximize: 'Maximize',
 

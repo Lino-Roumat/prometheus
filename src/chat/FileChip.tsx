@@ -13,7 +13,7 @@ export function FileChip({ file, onRemove }: { file: FileInfo; onRemove?: () => 
   }, [file])
   return (
     <span className={`chip ${file.kind}`} title={file.name}>
-      {src ? <img src={src} alt={file.name} /> : <><Icon name="file" /><span>{file.name}</span></>}
+      {src ? <img src={src} alt={file.name} /> : <><Icon name="file" /><span>{file.name}</span>{file.inside && <small>{text.inside(file.inside)}</small>}</>}
       {onRemove && <IconButton icon="close" size={14} label={text.box.remove(file.name)} onClick={onRemove} />}
     </span>
   )

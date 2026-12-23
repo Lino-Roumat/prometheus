@@ -1,0 +1,24 @@
+[package]
+name = "prometheus-phone"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Lets the phones a person added use the Prometheus on this PC."
+
+[dependencies]
+async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.22"
+futures-util = "0.3"
+getrandom = "0.4"
+prometheus-core.workspace = true
+qrcodegen = "1.8"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+tempfile = "3"
+tokio.workspace = true
+tokio-util = { version = "0.7", features = ["io"] }
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }

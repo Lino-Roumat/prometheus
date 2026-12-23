@@ -4,6 +4,7 @@
 
 mod fence;
 mod keys;
+mod phone;
 
 use fence::Fenced;
 use prometheus_core::agent::runner::Runner;
@@ -11,6 +12,7 @@ use prometheus_core::models::Addresses;
 use prometheus_core::preview::{Previews, HEADERS, NO_CALLS};
 use prometheus_core::problem::{Problem, Result};
 use prometheus_core::{update, App, Config};
+use prometheus_phone::{tailscale::Tailscale, Phones};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -57,9 +59,11 @@ async fn install_update(app: AppHandle, core_: State<'_, Core>, updates: State<'
 }
 
 #[tauri::command]
-async fn call(core_: State<'_, Core>, updates: State<'_, Updates>, name: String, args: Value) -> Result<Value> {
+async fn call(core_: State<'_, Core>, updates: State<'_, Updates>, phones: State<'_, Arc<Phones>>, name: String, args: Value) -> Result<Value> {
     let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
-    core(&core_)?.call(&name, args).await
+    let answer = core(&core_)?.call(&name, args).await?;
+    phones.called(&name);
+    Ok(answer)
 }
 
 /// Asks where to save, then writes everything there. None when the person changed their mind.
@@ -240,18 +244,15 @@ fn main() {
     open_to_checks(&mut context);
     tauri::Builder::default()
         // a second start brings the open window forward: two apps on the same data would disturb each other
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| phone::show(app)))
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED).build())
         .plugin(tauri::plugin::Builder::<_, ()>::new("no-calls").js_init_script_on_all_frames(NO_CALLS).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Updates::default())
         .manage(Previews::default())
+        .manage(phone::StaysOn::default())
+        .on_window_event(phone::closing)
         .register_uri_scheme_protocol("preview", |context, request| sealed_page(context.app_handle(), request.uri()))
         .setup(|app| {
             let handle = app.handle().clone();
@@ -261,23 +262,33 @@ fn main() {
             }
             let fenced = Arc::new(Fenced::new(Arc::new(keys::WindowsKeys), folder.clone()));
             app.manage(fenced.clone());
+            let phones = Phones::new(Arc::new(keys::WindowsKeys), Arc::new(Tailscale::default()), Arc::new(move |e| drop(handle.emit_to("main", "core", e))));
+            app.manage(phones.clone());
+            let hears = phones.clone();
             let config = Config {
                 folder,
                 secrets: Arc::new(keys::WindowsKeys),
                 addresses: Addresses::default(),
-                tell: Arc::new(move |e| drop(handle.emit_to("main", "core", e))),
+                tell: Arc::new(move |e| hears.heard(e)),
                 tools: vec![],
                 runner: Some(fenced),
             };
             let core: Core = tauri::async_runtime::block_on(async { App::open(config) });
+            let opened = core.is_ok();
             app.manage(core);
+            if opened {
+                let home = Arc::new(phone::Pc::new(app.handle().clone()));
+                // when the password store can't be read, no phone comes in, and everything else goes on
+                let _ = tauri::async_runtime::block_on(async { phones.open(home) });
+            }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, check_update, install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_data, start_fresh, start_again, open_link, ready, minimize, maximize, close])
+        .invoke_handler(tauri::generate_handler![call, check_update, install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_data, start_fresh, start_again, open_link, ready, minimize, maximize, close, phone::phones])
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                tauri::async_runtime::block_on(app.state::<Arc<Phones>>().close());
                 if let Ok(core) = app.state::<Core>().inner() {
                     tauri::async_runtime::block_on(core.close());
                 }

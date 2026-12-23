@@ -23,6 +23,7 @@
 .panel .versions span { min-width: 3rem; padding: 0; text-align: center; }
 .panel-note { flex: none; min-height: 3.5rem; display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--line); background: var(--act); }
 .panel-note span { flex: 1; }
+.panel-note .path { min-width: 0; overflow-wrap: anywhere; user-select: text; }
 
 .page { flex: 1; min-height: 0; margin: 16px 16px 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
 .page iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: light; }
@@ -50,7 +51,8 @@
 .panel-all h3 { padding: 0 20px 4px; font-size: .8125rem; font-weight: 400; color: var(--mu); }
 .panel-all .quiet { margin-left: 10px; color: var(--mu); }
 .panel-row { width: 100%; min-height: 2.5rem; padding: 6px 20px; display: flex; align-items: center; gap: 12px; }
-.panel-row:hover { background: var(--act); }
+p.panel-row { overflow-wrap: anywhere; }
+button.panel-row:hover { background: var(--act); }
 .panel-row svg:not(.project-icon) { color: var(--mu); }
 .panel-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
 .panel-row b, .panel-row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

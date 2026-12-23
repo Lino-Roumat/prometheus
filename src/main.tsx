@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client'
 import { TextMenu } from './ui/Popup'
 import { App } from './App'
 import { shell } from './host'
+import { begin } from './phone/begin'
+import { onPhone } from './phone/on'
 import { notify, start } from './store'
 import './ui/tokens.css'
 import './ui/parts.css'
@@ -14,7 +16,10 @@ import './chat/markdown.css'
 import './settings/settings.css'
 import './projects/projects.css'
 import './memory/memory.css'
+import './phone/phone.css'
+import './phone/pages.css'
 
 createRoot(document.getElementById('root')!).render(<><App /><TextMenu /></>)
 // the window stays hidden until there is something to see
-start().catch(notify).finally(() => void shell('ready'))
+const started = onPhone ? begin().then((goes) => (goes ? start() : undefined)) : start()
+started.catch(notify).finally(() => void shell('ready'))

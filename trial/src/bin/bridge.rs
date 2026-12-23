@@ -1,8 +1,11 @@
 //! Serves the built interface with the real core behind it and pretend model apps behind that.
 //! Usage: bridge <folder with the interface> <apps to open, separated by commas>. Prints its address.
 //! "github" among the apps opens the pretend GitHub, where no repository was chosen yet.
+//! "phone" among the apps begins with the private road to phones ready. Without it, the person first has to
+//! install it and allow it, which they do as soon as its pages are opened.
 //! "tool" among the apps gives the models a pretend tool, "closed" begins with running programs turned off.
 
+use async_trait::async_trait;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event as Sse, KeepAlive, Sse as Stream};
@@ -13,6 +16,8 @@ use futures_util::StreamExt;
 use prometheus_core::events::Event;
 use prometheus_core::preview::{self, Previews};
 use prometheus_core::{problem::Problem, secrets::InMemory, App, Config};
+use prometheus_phone::link::{Link, Reach};
+use prometheus_phone::{Home, Phones};
 use prometheus_trial::sim::{LookUp, Said, Unfenced, World};
 use serde_json::{json, Value};
 use std::convert::Infallible;
@@ -34,11 +39,57 @@ struct Bridge {
     boat: PathBuf,
     /// Pages run under an address of their own, as in the installed app.
     preview_address: String,
+    dist: String,
+    phones: Arc<Phones>,
+    road: Arc<Road>,
+}
+
+/// A pretend Tailscale, which is not there, not allowed yet, or ready.
+struct Road(Mutex<Reach>);
+const ALLOW: &str = "https://login.tailscale.com/f/serve?node=trial";
+
+#[async_trait]
+impl Link for Road {
+    async fn up(&self, port: u16, _: &(dyn Fn(Reach) + Send + Sync)) -> Reach {
+        match self.0.lock().unwrap().clone() {
+            Reach::Ready { .. } => Reach::Ready { address: format!("http://localhost:{port}") },
+            other => other,
+        }
+    }
+    async fn down(&self) {}
+}
+
+/// The same bridge, as the phones see it.
+struct ForPhones(Arc<Bridge>);
+
+#[async_trait]
+impl Home for ForPhones {
+    async fn call(&self, name: &str, args: Value) -> Result<Value, Problem> {
+        self.0.call(name, args).await
+    }
+    async fn export(&self, to: &std::path::Path) -> Result<usize, Problem> {
+        self.0.app.export(to).await
+    }
+    fn file_of(&self, message: &str, path: &str) -> Result<PathBuf, Problem> {
+        self.0.app.file_of(message, path)
+    }
+    async fn programs(&self) -> Result<bool, Problem> {
+        Ok(self.0.fence.on.load(Relaxed))
+    }
+    fn screen(&self, path: &str) -> Option<Vec<u8>> {
+        std::fs::read(format!("{}/{path}", self.0.dist)).ok()
+    }
 }
 
 impl Bridge {
     /// The person does what a page of GitHub asks: they type the code, and choose repositories.
     async fn visit(&self, url: &str) {
+        if url.starts_with("https://tailscale.com/download") {
+            *self.road.0.lock().unwrap() = Reach::Allow { url: ALLOW.into() };
+        }
+        if url == ALLOW {
+            *self.road.0.lock().unwrap() = Reach::Ready { address: String::new() };
+        }
         let Some(github) = &self.world.github else { return };
         if url.ends_with("/login/device") {
             tokio::time::sleep(std::time::Duration::from_millis(600)).await;
@@ -47,6 +98,14 @@ impl Bridge {
         if url.ends_with("/installations/new") {
             github.now.lock().unwrap().installed = true;
         }
+    }
+
+    async fn call(&self, name: &str, mut args: Value) -> Result<Value, Problem> {
+        // the pretend service answers in place of the real ones
+        if name == "connect" && args["url"].as_str().is_some_and(|u| u.starts_with("https://")) {
+            args["url"] = json!(format!("{}/v1", self.world.online));
+        }
+        self.app.call(name, args).await
     }
 }
 
@@ -62,12 +121,16 @@ async fn main() {
     let (events, _) = broadcast::channel(4096);
     let folder = tempfile::tempdir().unwrap();
     let send = events.clone();
+    let secrets = Arc::new(InMemory::default());
+    let road = Arc::new(Road(Mutex::new(if apps.contains("phone") { Reach::Ready { address: String::new() } } else { Reach::Missing })));
+    let phones = Phones::new(secrets.clone(), road.clone(), Arc::new(move |e| drop(send.send(e))));
+    let hears = phones.clone();
     let fence = Arc::new(Unfenced { on: (!apps.contains("closed")).into() });
     let config = Config {
         folder: folder.path().into(),
-        secrets: Arc::new(InMemory::default()),
+        secrets,
         addresses: world.addresses.clone(),
-        tell: Arc::new(move |e| drop(send.send(e))),
+        tell: Arc::new(move |e| hears.heard(e)),
         tools: if apps.contains("tool") { vec![Arc::new(LookUp::default())] } else { vec![] },
         runner: Some(fence.clone()),
     };
@@ -83,7 +146,11 @@ async fn main() {
         previews: Previews::default(),
         boat,
         preview_address: format!("http://preview.localhost:{}", pages.local_addr().unwrap().port()),
+        dist,
+        phones: phones.clone(),
+        road,
     });
+    phones.open(Arc::new(ForPhones(bridge.clone()))).unwrap();
     let page_routes = Router::new().route("/{id}", get(page)).with_state(bridge.clone());
     tokio::spawn(async move { axum::serve(pages, page_routes).await.unwrap() });
     let routes = Router::new()
@@ -92,7 +159,7 @@ async fn main() {
         .route("/api/events", get(listen))
         .route("/{*path}", get(file))
         .route("/", get(|s| file(s, Path("index.html".into()))))
-        .with_state((bridge, Arc::new(dist)));
+        .with_state(bridge);
     let on = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     println!("http://{}", on.local_addr().unwrap());
     axum::serve(on, routes).await.unwrap();
@@ -112,7 +179,7 @@ fn make_boat(at: &std::path::Path) {
     }
 }
 
-type Shared = State<(Arc<Bridge>, Arc<String>)>;
+type Shared = State<Arc<Bridge>>;
 
 fn reply(r: Result<Value, Problem>) -> Response {
     match r {
@@ -121,15 +188,15 @@ fn reply(r: Result<Value, Problem>) -> Response {
     }
 }
 
-async fn call(State((b, _)): Shared, Path(name): Path<String>, Json(mut args): Json<Value>) -> Response {
-    // the pretend service answers in place of the real ones
-    if name == "connect" && args["url"].as_str().is_some_and(|u| u.starts_with("https://")) {
-        args["url"] = json!(format!("{}/v1", b.world.online));
+async fn call(State(b): Shared, Path(name): Path<String>, Json(args): Json<Value>) -> Response {
+    let answer = b.call(&name, args).await;
+    if answer.is_ok() {
+        b.phones.called(&name);
     }
-    reply(b.app.call(&name, args).await)
+    reply(answer)
 }
 
-async fn shell(State((b, _)): Shared, Path(name): Path<String>, Json(args): Json<Value>) -> Response {
+async fn shell(State(b): Shared, Path(name): Path<String>, Json(args): Json<Value>) -> Response {
     b.shell.lock().unwrap().push(json!({ "name": name, "args": args }));
     if name == "export" {
         let to = tempfile::tempdir().unwrap();
@@ -143,6 +210,7 @@ async fn shell(State((b, _)): Shared, Path(name): Path<String>, Json(args): Json
             reply(Ok(Value::Null))
         }
         "open_file" => reply(b.app.file_of(args["id"].as_str().unwrap(), args["path"].as_str().unwrap()).map(|_| Value::Null)),
+        "phones" => reply(b.phones.ask(args["what"].clone()).await),
         "programs" => {
             if let Some(on) = args["turn"].as_bool() {
                 b.fence.on.store(on, Relaxed);
@@ -162,11 +230,11 @@ async fn page(State(b): State<Arc<Bridge>>, Path(id): Path<String>) -> Response 
     }
 }
 
-async fn shell_log(State((b, _)): Shared) -> Json<Value> {
+async fn shell_log(State(b): Shared) -> Json<Value> {
     Json(json!(*b.shell.lock().unwrap()))
 }
 
-async fn listen(State((b, _)): Shared) -> Stream<impl futures_util::Stream<Item = Result<Sse, Infallible>>> {
+async fn listen(State(b): Shared) -> Stream<impl futures_util::Stream<Item = Result<Sse, Infallible>>> {
     let events = BroadcastStream::new(b.events.subscribe()).filter_map(|e| async { Some(Ok(Sse::default().json_data(e.ok()?).ok()?)) });
     Stream::new(events).keep_alive(KeepAlive::default())
 }
@@ -179,7 +247,7 @@ fn app_rules(b: &Bridge) -> String {
     rules.replace("http://preview.localhost", &b.preview_address)
 }
 
-async fn file(State((b, dist)): Shared, Path(path): Path<String>) -> Response {
+async fn file(State(b): Shared, Path(path): Path<String>) -> Response {
     let kind = match path.rsplit('.').next() {
         Some("html") => "text/html",
         Some("js" | "mjs") => "text/javascript",
@@ -187,7 +255,7 @@ async fn file(State((b, dist)): Shared, Path(path): Path<String>) -> Response {
         Some("woff2") => "font/woff2",
         _ => "application/octet-stream",
     };
-    match std::fs::read(format!("{dist}/{path}")) {
+    match std::fs::read(format!("{}/{path}", b.dist)) {
         Ok(data) if !path.contains("..") => ([("content-type", kind.to_string()), ("content-security-policy", app_rules(&b))], data).into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }

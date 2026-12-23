@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { shell } from '../host'
+import { onPhone } from '../phone/on'
 import { attempt, notify } from '../store'
 import { text } from '../text'
+import { Sheet } from './parts'
 
 type Point = { x: number; y: number; owner: HTMLElement; link?: string }
 
@@ -54,8 +56,9 @@ function Popup({ point, close, children }: { point: Point; close: () => void; ch
   )
 }
 
-/** Windows' own menu is better here: it corrects spelling, pastes without asking, and saves pictures. */
-const leftToWindows = (at: Element) => !!at.closest('textarea, input, img')
+/** Windows' own menu is better here: it corrects spelling, pastes without asking, and saves pictures.
+ *  A phone selects words where it is held, so there everything to read is left to it. */
+const leftToWindows = (at: Element) => !!at.closest(onPhone ? 'textarea, input, img, .messages, .panel' : 'textarea, input, img')
 const linkAt = (at: Element) => at.closest('a')?.getAttribute('href') ?? undefined
 const selected = () => window.getSelection()?.toString() ?? ''
 const copy = (words: string) => void navigator.clipboard.writeText(words).catch(notify)
@@ -79,9 +82,10 @@ export function usePopup() {
     const r = owner.getBoundingClientRect()
     setPoint(e.type === 'click' ? { owner, x: r.right - 192, y: r.bottom + 2 } : { owner, x: e.clientX, y: e.clientY, link: linkAt(at) })
   }
-  const render = (items: ReactNode) => point && (
-    <Popup point={point} close={() => setPoint(null)}>{point.link && <LinkItems url={point.link} />}{items}</Popup>
-  )
+  const close = () => setPoint(null)
+  const render = (items: ReactNode, title = '', about?: string) => point && (onPhone
+    ? <Sheet title={title} about={about} onClose={close}><div onClick={close}>{items}</div></Sheet>
+    : <Popup point={point} close={close}>{point.link && <LinkItems url={point.link} />}{items}</Popup>)
   return { open, render, shown: !!point }
 }
 
@@ -89,6 +93,8 @@ export function usePopup() {
 export function TextMenu() {
   const [point, setPoint] = useState<Point | null>(null)
   useLayoutEffect(() => {
+    // the menu of a phone's browser knows how to share and to look up words
+    if (onPhone) return
     const menu = (e: globalThis.MouseEvent) => {
       const at = e.target
       if (at instanceof Element && leftToWindows(at)) return

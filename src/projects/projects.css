@@ -80,6 +80,7 @@
 .project-body > aside li { display: flex; align-items: center; gap: 12px; min-height: 2.25rem; }
 .project-body > aside li svg { color: var(--mu); }
 .project-body > aside li span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-body > aside li small { flex: none; color: var(--mu); }
 .project-body > aside li .icon-button { width: 1.875rem; height: 1.875rem; opacity: 0; }
 .project-body > aside li:hover .icon-button, .project-body > aside li .icon-button:focus-visible { opacity: 1; }
 /* too narrow for both: instructions and files go under the chats */

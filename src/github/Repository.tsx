@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { asProblem, call } from '../host'
 import { put } from '../projects/state'
+import { onPhone } from '../phone/on'
 import { attempt, useApp } from '../store'
 import { explain, text } from '../text'
 import type { GitHubStatus, Problem, Project, Repo, RepoState } from '../types'
 import { Icon } from '../ui/Icon'
-import { Button, IconButton, Popover } from '../ui/parts'
+import { Button, IconButton, OnPc, Popover } from '../ui/parts'
 import { ConnectGitHub } from './Connect'
 import { PickRepo } from './PickRepo'
 import { openLink, useGitHub, useReturning } from './state'
@@ -55,11 +56,11 @@ function Linked({ project: p, repo: r, status, onPick }: { project: Project; rep
   return (
     <>
       <Title>
-        <Popover className="folder-menu below" button={(b) => <IconButton icon="more" label={t.more} {...b} />}>
+        <Popover title={r.name} className="folder-menu below" button={(b) => <IconButton icon="more" label={t.more} {...b} />}>
           {(close) => (
             <>
               <button type="button" className="item" onClick={() => { close(); openLink(pull ? `${url}/pull/${pull.number}` : url) }}><Icon name="web" size={16} />{t.open}</button>
-              <button type="button" className="item" onClick={() => { close(); onPick() }}><Icon name="pen" size={16} />{t.change}</button>
+              {!onPhone && <button type="button" className="item" onClick={() => { close(); onPick() }}><Icon name="pen" size={16} />{t.change}</button>}
               <button type="button" className="item danger" onClick={() => { close(); void leave() }}><Icon name="close" size={16} />{t.leave}</button>
             </>
           )}
@@ -86,7 +87,7 @@ function Unlinked({ project: p, onPick }: { project: Project; onPick: () => void
       <Title />
       <p className="muted">{found ? t.found(found) : t.none}</p>
       {found && <Button onClick={() => void use()}>{t.use}</Button>}
-      <Button onClick={onPick}>{found ? t.change : t.choose}</Button>
+      {onPhone ? <OnPc>{text.phone.project.download}</OnPc> : <Button onClick={onPick}>{found ? t.change : t.choose}</Button>}
     </>
   )
 }

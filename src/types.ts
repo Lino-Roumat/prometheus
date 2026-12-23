@@ -23,9 +23,12 @@ export interface Chat {
   web: boolean
 }
 
-/** What the model could not read of the project's files. */
+/** What the model could not read of the files. */
 export interface FilesLeft {
+  /** Files of the project of which it only read parts. */
   partial: number
+  /** The same for files added to the questions. Answers from before 1.5.3 don't say. */
+  attached?: number
   pictures: number
 }
 
@@ -34,6 +37,15 @@ export interface FileInfo {
   name: string
   kind: 'image' | 'text'
   size: number
+  /** For a zip: how many of its files can be read, and how many there are. */
+  inside?: [number, number]
+}
+
+/** What was found in a zip. Of the last two only the names are kept. */
+export interface ZipFiles {
+  files: { name: string; text: string }[]
+  left: string[]
+  secret: string[]
 }
 
 export interface Project {
@@ -257,6 +269,41 @@ export interface WebStatus {
   againAt: number
 }
 
+/** A phone that may use this Prometheus. */
+export interface Phone {
+  id: string
+  name: string
+  since: number
+  /** It has Prometheus open right now. */
+  here: boolean
+}
+
+/** How far phones can get, see phone/src/link.rs. */
+export type Reach =
+  | { state: 'off' | 'starting' | 'missing' | 'signedOut' }
+  | { state: 'allow'; url: string }
+  | { state: 'ready'; address: string }
+  | { state: 'trouble'; problem: Problem }
+
+export interface Phones {
+  on: boolean
+  awake: boolean
+  running: boolean
+  reach: Reach
+  phones: Phone[]
+  /** A code is waiting to be scanned. */
+  adding: boolean
+}
+
+/** What a new phone scans, as a drawing. */
+export interface PhoneCode {
+  url: string
+  size: number
+  path: string
+  /** In seconds. */
+  lasts: number
+}
+
 export interface Start {
   chats: Chat[]
   projects: Project[]
@@ -302,4 +349,10 @@ export type CoreEvent =
   | { type: 'memory'; chatId: string; messageId: string }
   | { type: 'project'; project: Project }
   | { type: 'download'; projectId: string; percent: number }
+  | { type: 'elsewhere' }
+  | { type: 'phones' }
   | { type: 'problem'; problem: Problem }
+  // these three are said on the phone itself, by src/phone/door.ts
+  | { type: 'away' }
+  | { type: 'back' }
+  | { type: 'removed' }

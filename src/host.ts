@@ -1,6 +1,9 @@
 // The one door between the screen and the rest of the app. In the installed app it talks to Rust;
+// on a phone it talks to the Prometheus on the PC, see src/phone/door.ts;
 // in the tests it talks to the same Rust code through a small web server.
 
+import { door } from './phone/door'
+import { onPhone } from './phone/on'
 import type { CoreEvent, Problem } from './types'
 
 interface Host {
@@ -39,7 +42,7 @@ async function simulated(): Promise<Host> {
   }
 }
 
-const host = '__TAURI_INTERNALS__' in window ? installed() : simulated()
+const host: Promise<Host> = onPhone ? Promise.resolve(door) : '__TAURI_INTERNALS__' in window ? installed() : simulated()
 
 export const call = async <T = null>(name: string, args: object = {}): Promise<T> => (await host).call(name, args) as Promise<T>
 export const shell = async <T = null>(name: string, args: object = {}): Promise<T> => (await host).shell(name, args) as Promise<T>

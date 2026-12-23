@@ -1,47 +1,27 @@
 import { useState } from 'react'
-import { call } from '../host'
-import { attempt, goTo, openChat, openProject, putChat, refreshChats, set, useApp, get } from '../store'
+import { onPhone } from '../phone/on'
+import { goTo, openChat, openProject, useApp } from '../store'
 import { text } from '../text'
 import { useProjectPopup } from '../projects/ProjectPopup'
-import { MoveDialog } from '../projects/Dialogs'
 import { Picture } from '../projects/Picture'
 import { byName } from '../projects/state'
 import type { Chat } from '../types'
-import { Icon, type IconName } from '../ui/Icon'
+import { Icon } from '../ui/Icon'
 import { Logo } from '../ui/Nano'
+import { IconButton } from '../ui/parts'
 import { Busy } from './Busy'
-import { usePopup } from '../ui/Popup'
-import { Ask, IconButton } from '../ui/parts'
+import { changeChat, useChatMenu } from './ChatMenu'
 
 const t = text.side
 
-async function change(id: string, change: { title?: string; pinned?: boolean; projectId?: string }) {
-  const chat = await attempt(call<Chat>('change_chat', { id, ...change }))
-  if (chat) putChat(chat)
-}
-
-async function remove(id: string) {
-  if (get().open?.chat.id === id) goTo('home')
-  await attempt(call('delete_chat', { id }))
-  set({ busy: get().busy.filter((b) => b !== id) })
-  await refreshChats()
-}
-
 export function Row({ chat, when }: { chat: Chat; when?: string }) {
-  const menu = usePopup()
-  const current = useApp((s) => s.open?.chat.id === chat.id)
   const [naming, setNaming] = useState(false)
-  const [asking, setAsking] = useState(false)
-  const [moving, setMoving] = useState(false)
-  const canMove = useApp((s) => s.projects.length > 0)
-
-  const item = (name: string, icon: IconName, act: () => void, danger = false) => (
-    <button type="button" className={danger ? 'item danger' : 'item'} onClick={act}><Icon name={icon} size={16} />{name}</button>
-  )
+  const menu = useChatMenu(chat, () => setNaming(true))
+  const current = useApp((s) => s.open?.chat.id === chat.id)
   if (naming) {
     const done = (title: string) => {
       setNaming(false)
-      if (title.trim() && title !== chat.title) void change(chat.id, { title })
+      if (title.trim() && title !== chat.title) void changeChat(chat.id, { title })
     }
     return (
       <input
@@ -56,20 +36,13 @@ export function Row({ chat, when }: { chat: Chat; when?: string }) {
   }
   return (
     <div className={when ? 'project-chat-row' : 'chat-row'} data-current={current} onContextMenu={menu.open}>
-      <button type="button" className={when ? undefined : 'chat-link'} aria-current={current ? 'page' : undefined} onClick={() => void openChat(chat.id)} onDoubleClick={() => setNaming(true)}>
+      <button type="button" className={when ? undefined : 'chat-link'} aria-current={current ? 'page' : undefined} onClick={() => void openChat(chat.id)} onDoubleClick={() => !onPhone && setNaming(true)}>
         <span>{chat.title}</span>
         <Busy chat={chat.id} />
         {when && <small>{when}</small>}
       </button>
-      {!when && <div className="popover"><IconButton icon="more" size={16} label={t.more(chat.title)} aria-expanded={menu.shown} onClick={menu.open} /></div>}
-      {menu.shown && menu.render(<>
-        {item(t.rename, 'pen', () => setNaming(true))}
-        {item(chat.pinned ? t.unpin : t.pin, 'pin', () => void change(chat.id, { pinned: !chat.pinned }))}
-        {canMove && item(text.projects.move, 'projects', () => setMoving(true))}
-        {item(t.remove, 'close', () => setAsking(true), true)}
-      </>)}
-      {moving && <MoveDialog chat={chat} onMove={(projectId) => void change(chat.id, { projectId })} onClose={() => setMoving(false)} />}
-      {asking && <Ask title={t.removeAsk} about={t.removeAbout(chat.title)} yes={t.remove} onYes={() => void remove(chat.id)} onClose={() => setAsking(false)} />}
+      {!when && !onPhone && <div className="popover"><IconButton icon="more" size={16} label={t.more(chat.title)} aria-expanded={menu.shown} onClick={menu.open} /></div>}
+      {menu.content}
     </div>
   )
 }
@@ -114,6 +87,11 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         {!chats.length && <p className="muted">{t.empty}</p>}
       </div>
       <div className="side-links bottom">
+        {onPhone && (
+          <button type="button" className="this-pc" onClick={() => goTo('settings')}>
+            <Icon name="pc" /><span>{text.phone.pc}<small className="muted">{text.phone.connected}</small></span><i />
+          </button>
+        )}
         <button type="button" aria-current={view === 'settings' || view === 'memory' ? 'page' : undefined} onClick={() => goTo('settings')}><Icon name="gear" />{t.settings}</button>
       </div>
     </nav>

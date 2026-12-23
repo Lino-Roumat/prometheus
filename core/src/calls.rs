@@ -239,6 +239,7 @@ impl App {
             "add_file" => answer(store.add_file(given::<NewFile>(args)?)?),
             "picture" => answer(store.picture(&given::<Id>(args)?.id)?),
             "file_words" => answer(store.file(&given::<Id>(args)?.id)?.text),
+            "zip_files" => answer(store.file(&given::<Id>(args)?.id)?.zip),
             "sources" => {
                 let mut all = hub.sources().await?;
                 self.answers.correct(&mut all);

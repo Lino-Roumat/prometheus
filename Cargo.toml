@@ -1,15 +1,16 @@
 [workspace]
 resolver = "2"
-members = ["core", "fence", "trial", "src-tauri"]
+members = ["core", "fence", "phone", "trial", "src-tauri"]
 
 [workspace.package]
-version = "1.5.2"
+version = "1.6.0"
 edition = "2021"
 publish = false
 
 [workspace.dependencies]
 prometheus-core = { path = "core" }
 prometheus-fence = { path = "fence" }
+prometheus-phone = { path = "phone" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["process", "rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }

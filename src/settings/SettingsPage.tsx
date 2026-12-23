@@ -7,9 +7,12 @@ import type { Effort } from '../types'
 import { Icon } from '../ui/Icon'
 import { ProgramSettings } from '../agent/Programs'
 import { GitHubSettings } from '../github/GitHubSettings'
-import { Button, Pick, Popover, Switch } from '../ui/parts'
+import { Button, OnPc, Pick, Popover, Switch } from '../ui/parts'
 import { MemorySettings } from '../memory/MemorySettings'
 import { WebSettings } from '../web/WebSettings'
+import { onPhone } from '../phone/on'
+import { ThisPhone } from '../phone/ThisPhone'
+import { PhoneSettings } from './Phones'
 import { Updates } from './Updates'
 import { Sources } from './Sources'
 
@@ -42,7 +45,7 @@ function NewChats() {
   return (
     <>
       <Row name={t.model} about={t.modelAbout}>
-        <Popover className="model-menu below" button={(p) => <Button {...p}>{name ?? text.box.noModel}<Icon name="down" size={16} /></Button>}>
+        <Popover title={text.phone.modelTitle} className="model-menu below" button={(p) => <Button {...p}>{name ?? text.box.noModel}<Icon name="down" size={16} /></Button>}>
           {(close) => <ModelList current={model?.key} onPick={(m) => { close(); void saveSetting({ model: m.key }) }} />}
         </Popover>
       </Row>
@@ -61,7 +64,7 @@ function Data() {
   return (
     <>
       <Row name={t.copies} about={t.copiesAbout(nice)}>
-        <Button onClick={() => void attempt(shell('open_copies'))}>{t.openFolder}</Button>
+        {onPhone ? <OnPc>{text.phone.settings.copies}</OnPc> : <Button onClick={() => void attempt(shell('open_copies'))}>{t.openFolder}</Button>}
       </Row>
       <Row name={t.export} about={saved === null ? t.exportAbout : t.exported(saved)}>
         <Button onClick={() => void attempt(shell<number | null>('export')).then((n) => n !== null && setSaved(n))}>{t.exportDo}</Button>
@@ -70,27 +73,43 @@ function Data() {
   )
 }
 
-export function SettingsPage() {
+/** How it looks. A phone keeps its own, and has its own words for some of it. */
+export function Look() {
   const { theme = 'windows', size = 'medium', animate = true, expandWork = true } = useApp((s) => s.settings)
+  const own = text.phone.settings
   const options = <T extends string>(names: Record<T, string>) => Object.entries(names) as [T, string][]
+  return (
+    <>
+      <Row name={t.theme} about={onPhone ? own.themeAbout : t.themeAbout}><Pick label={t.theme} value={theme} options={options(onPhone ? own.themes : t.themes)} onPick={(theme) => void saveSetting({ theme })} /></Row>
+      <Row name={t.size} about={t.sizeAbout}><Pick label={t.size} value={size} options={options(t.sizes)} onPick={(size) => void saveSetting({ size })} /></Row>
+      <Row name={t.animate} about={t.animateAbout}><Switch label={t.animate} on={animate} onChange={(animate) => void saveSetting({ animate })} /></Row>
+      <Row name={t.showWork} about={onPhone ? own.showWorkAbout : t.showWorkAbout}>
+        <Switch label={t.showWork} on={expandWork} onChange={(expandWork) => void saveSetting({ expandWork })} />
+      </Row>
+    </>
+  )
+}
+
+export function SettingsPage() {
   return (
     <div className="settings">
       <h1>{t.title}</h1>
-      <Section name={t.look} about={t.lookAbout}>
-        <Row name={t.theme} about={t.themeAbout}><Pick label={t.theme} value={theme} options={options(t.themes)} onPick={(theme) => void saveSetting({ theme })} /></Row>
-        <Row name={t.size} about={t.sizeAbout}><Pick label={t.size} value={size} options={options(t.sizes)} onPick={(size) => void saveSetting({ size })} /></Row>
-        <Row name={t.animate} about={t.animateAbout}><Switch label={t.animate} on={animate} onChange={(animate) => void saveSetting({ animate })} /></Row>
-        <Row name={t.showWork} about={t.showWorkAbout}>
-          <Switch label={t.showWork} on={expandWork} onChange={(expandWork) => void saveSetting({ expandWork })} />
-        </Row>
-      </Section>
+      {onPhone
+        ? <Section name={text.phone.settings.title} about={text.phone.settings.about}><ThisPhone /><Look /></Section>
+        : <Section name={t.look} about={t.lookAbout}><Look /></Section>}
       <Section name={t.models} about={t.modelsAbout}><Sources /><NewChats /></Section>
       <Section name={text.web.title} about={text.web.about}><WebSettings /></Section>
       <Section name={text.memory.title} about={text.memory.about}><MemorySettings /></Section>
       <Section name={text.agent.programs.title} about={text.agent.programs.about}><ProgramSettings /></Section>
       <Section name={text.github.connectors} about={text.github.connectorsAbout}><GitHubSettings /></Section>
-      <Section name={t.data} about={t.dataAbout}><Data /></Section>
-      <Section name={t.about}><Updates /></Section>
+      {!onPhone && <Section name={text.phone.onPc.title} about={text.phone.onPc.about}><PhoneSettings /></Section>}
+      <Section name={t.data} about={onPhone ? text.phone.settings.dataAbout : t.dataAbout}><Data /></Section>
+      <Section name={t.about}>{onPhone ? <PcVersion /> : <Updates />}</Section>
     </div>
   )
+}
+
+function PcVersion() {
+  const version = useApp((s) => s.version)
+  return <Row name={t.version(version)} about={text.phone.settings.updates}><OnPc /></Row>
 }

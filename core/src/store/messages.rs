@@ -39,11 +39,14 @@ impl State {
     }
 }
 
-/// What the model could not read of the project's files.
+/// What the model could not read of the files.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
 pub struct FilesLeft {
-    /// Files of which only some parts were read, or none.
+    /// Files of the project of which only some parts were read, or none.
     pub partial: i64,
+    /// The same for files added to the questions.
+    #[serde(default)]
+    pub attached: i64,
     /// Pictures it cannot see, or that did not fit.
     pub pictures: i64,
 }

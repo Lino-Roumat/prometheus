@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react'
 import { call } from '../host'
-import { attempt, openChat } from '../store'
+import { onPhone } from '../phone/on'
+import { projectOf } from '../projects/state'
+import { attempt, openChat, useApp } from '../store'
 import { text } from '../text'
 import type { Found } from '../types'
-import { Dialog, FindBox } from '../ui/parts'
+import { Dialog, FindBox, IconButton } from '../ui/parts'
+
+/** The project of a chat that was found and when it was used, where there is room for it. */
+function Where({ id }: { id: string }) {
+  const chat = useApp((s) => s.chats.find((c) => c.id === id))
+  const project = useApp((s) => projectOf(s, chat?.projectId))
+  return chat ? <small className="where">{[project?.name, text.projects.when(chat.updatedAt)].filter(Boolean).join(', ')}</small> : null
+}
 
 export function Search({ onClose }: { onClose: () => void }) {
   const [words, setWords] = useState('')
@@ -25,15 +34,16 @@ export function Search({ onClose }: { onClose: () => void }) {
     void openChat(f.chatId)
   }
   return (
-    <Dialog title={text.search.title} onClose={onClose} className="search">
+    <Dialog title={text.search.title} onClose={onClose} className="search" typing>
       <form onSubmit={(e) => { e.preventDefault(); if (found?.[0]) go(found[0]) }}>
-        <FindBox label={text.search.placeholder} value={words} onChange={setWords} />
+        {onPhone && <IconButton icon="back" size={22} label={text.phone.back} onClick={onClose} />}
+        <FindBox typing label={text.search.placeholder} value={words} onChange={setWords} />
       </form>
       {found && (
         <div className="results">
           {found.map((f) => (
             <button key={f.chatId} type="button" className="item" onClick={() => go(f)}>
-              <span>{f.title}{f.excerpt && <small>{f.excerpt}</small>}</span>
+              <span>{f.title}{f.excerpt && <small>{f.excerpt}</small>}{onPhone && <Where id={f.chatId} />}</span>
             </button>
           ))}
           {!found.length && <p className="muted">{text.search.none}</p>}

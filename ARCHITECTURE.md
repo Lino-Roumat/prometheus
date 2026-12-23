@@ -4,6 +4,7 @@
 | --- | --- |
 | `core/` | Rust. Everything that is not on screen: saved data, model apps, answers being written, daily copies. Knows nothing about windows. |
 | `src-tauri/` | Rust. The Windows app around the core: the window, file dialogs, links, the password store. Thin on purpose. |
+| `phone/` | Rust. The door through which the person's own phone reaches the core: who may come in, and the private road to it. |
 | `fence/` | Rust, for Windows. Closes in the programs that the coding agent starts. Also the small helper program installed beside the app. |
 | `src/` | React and TypeScript. Shows what the core says and sends back what the person does. |
 | `trial/` | Rust, never shipped. Pretend model apps, and a small web server so the tests drive the real screens on the real core. |
@@ -22,6 +23,9 @@
 - **Data upgrades only add.** Never change `core/src/store/schema.sql` once released; add a new file to `UPGRADES` in `store/mod.rs`.
 - **Nothing about files, documents and pages is saved apart.** `src/panel/` finds them in the answers each time; the same name again is a new version. The panel opens in any chat with a list of what is in it, worked out the same way (`src/panel/contents.ts`).
 - **A project only adds to a question.** `core/src/chat/project.rs` puts its instructions and files in front of the conversation each time; nothing of it is copied into the chats. When the files are too long, the parts closest to the question are chosen and the answer says so.
+- **A file is its words.** The screen takes them out (`src/chat/files.ts`, and `src/chat/zip.ts` for zips), because only it can read PDFs. The core keeps those words, or the picture, never the file itself.
+  - A zip is one file with many inside (`core/src/store/zipped.rs`). Files that usually hold passwords are taken out before anything is saved, and what could not be read is named to the model and the person. Its limits count what really comes out of it, because a small zip can hold far too much.
+  - Files stay with their question while everything fits. When it doesn't, they come with the last question instead (`core/src/chat/attached.rs`), and `parts.rs` chooses the parts closest to it. The answer says so.
 - **Memory has one door in and one door out.** `core/src/chat/learn.rs` looks for something to remember after an answer, only with a local model and only in the person's own words, never in files or answers. `core/src/chat/lessons.rs` checks each line the model hands back, because small models invent. Try any change to these two on a real small model as well. `core/src/chat/recall.rs` is the only place that tells a model what is remembered, and it keeps it from cloud models unless the person allows that. Each change is a step under its answer that can be undone.
 - **A long task never outgrows the model.** `core/src/chat/fit.rs` shortens what was found, then puts old rounds in one line each with the question (`journal.rs`), and learns from what the model app counts and refuses. `rounds.rs` keeps a model going that was cut off. Nothing here is written by a model, so nothing is invented.
 - **A tool is one file.** It implements `Tool` from `core/src/tools/mod.rs`, is offered in `Toolbox::offered` there, and says how its steps look in `src/steps/kinds.tsx`. The core does the rest: `core/src/chat/rounds.rs` goes on until the model stops asking, `using.rs` runs the tools and saves each step, `fit.rs` shortens long results. A tool that fails tells the model why, and the answer goes on.
@@ -40,7 +44,16 @@
   - After sending, the PC's own main version steps back to GitHub's when everything in it was sent. What stood there before stays under `refs/prometheus/saved`.
   - Whatever changes the folder goes through `Session::change`, so undo covers it. What was sent stays on GitHub.
   - The pretend GitHub, `trial/src/sim/github.rs`, uses real git repositories. The tests need git installed.
-- **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
+- **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`, and `phone/src/seal.rs` for a phone.
+- **A phone shows the Prometheus on the PC.** Nothing is copied to it: the same screens talk to the same core, through `phone/src/door.rs` instead of the window. `src/phone/door.ts` is the third way behind `src/host.ts`.
+  - It is off until the person turns it on. The door only listens on this PC itself. Tailscale brings the person's own devices to it (`tailscale.rs`, always `serve`, never `funnel`, which would be public), with encryption. Requests that came from the public internet or from another website are refused.
+  - A phone is added with a code that works once, for five minutes, and ends after five wrong tries. It then has a key of its own in a cookie that pages can't read. The PC keeps only a mark of each key, in the password store. Removing a phone cuts it off at once.
+  - What only the person at the PC can do is not in the door at all: choosing a folder, turning programs on, installing updates, adding a phone, opening folders, starting fresh. The phone shows these with a small sign, `OnPc`.
+  - After a change on one screen the others hear `elsewhere` and read everything again. A phone that lost its connection does the same.
+  - What is different on a phone hangs on `onPhone` in the code and `[data-on='phone']` in the styles, so the PC never changes with it. Theme and text size belong to each phone. The styles are in `src/phone/`.
+  - `phone/src/screen/worker.js` keeps the empty screens on the phone, so it can say that the PC is off. It never keeps anything the person wrote.
+  - A model's web page is sealed twice there (`seal.rs`): Chrome 152 and newer let it connect to nothing, and in any browser it can't make frames or calls. Known to get out in an older Chrome: the name of a website, when the page tries to leave. `screens/phone-seal.spec.ts` tries the ways out, `screens/frame-ways.ts` the ways to a frame.
+  - The few words of Windows itself, such as the icon beside the clock, are in `src-tauri/src/phone.rs`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.
 - **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.
 - **No file over 400 lines.** The checks fail beyond that: split it.
@@ -51,7 +64,7 @@
 ```
 npm run check                        # types, file sizes, and words outside src/text
 npm test                             # small parts of the interface
-cargo test -p prometheus-core -p prometheus-trial
+cargo test -p prometheus-core -p prometheus-phone -p prometheus-trial
 npm run screens                      # the real screens, with pretend models
 ```
 

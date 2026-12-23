@@ -10,13 +10,16 @@ default-run = "prometheus"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+async-trait = "0.1"
 keyring = { version = "3", features = ["windows-native"] }
 prometheus-core.workspace = true
 prometheus-fence.workspace = true
+prometheus-phone.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 tokio.workspace = true
+windows-sys = { version = "0.59", features = ["Win32_System_Power"] }
