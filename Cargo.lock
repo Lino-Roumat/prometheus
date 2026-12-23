@@ -2741,7 +2741,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "keyring",
  "prometheus-core",
@@ -2758,7 +2758,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-core"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2785,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-fence"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -2795,7 +2795,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-trial"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "async-trait",
  "axum",
