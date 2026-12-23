@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "fence", "line", "phone", "trial", "src-tauri"]
+members = ["core", "fence", "line", "phone", "trial", "src-tauri", "android/line"]
 
 [workspace.package]
 version = "1.6.0"

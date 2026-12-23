@@ -1,0 +1,17 @@
+[package]
+name = "prometheus-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "The phone's end of the line, for the Android app written in Kotlin."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+prometheus-line.workspace = true
+tokio.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+iroh = { version = "1.7", default-features = false }
+jni = "0.21"

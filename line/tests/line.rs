@@ -142,3 +142,33 @@ async fn the_address_on_the_phone_stays_the_same() {
     };
     tokio::time::timeout(Duration::from_secs(5), again).await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_that_slept_calls_again() {
+    let t = begin(Ways::Nearby).await;
+    let mut open = TcpStream::connect(("127.0.0.1", t.phone.port())).await.unwrap();
+    open.write_all(b"a").await.unwrap();
+    open.read_exact(&mut [0; NAME + 1]).await.unwrap();
+    t.phone.afresh().await;
+    let mut rest = vec![];
+    let _ = open.read_to_end(&mut rest).await;
+    assert_eq!(t.phone.state(), State::Away);
+    assert_eq!(&call(t.phone.port(), b"here").await[NAME..], b"here");
+    assert_eq!(t.phone.state(), State::Connected { direct: true });
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_pc_is_chosen_while_the_first_one_does_not_answer() {
+    let (gone, t) = (begin(Ways::Nearby).await, begin(Ways::Nearby).await);
+    let (old, new) = (gone.host.place(), t.host.place());
+    gone.host.close().await;
+    t.phone.go_to(Some(old)).await;
+    let port = t.phone.port();
+    let waiting = tokio::spawn(async move { call(port, b"POST").await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let before = Instant::now();
+    t.phone.go_to(Some(new)).await;
+    assert!(before.elapsed() < Duration::from_secs(1), "{:?}", before.elapsed());
+    assert_eq!(&call(port, b"here").await[NAME..], b"here");
+    let _ = waiting.await;
+}

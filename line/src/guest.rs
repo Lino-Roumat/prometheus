@@ -7,11 +7,13 @@
 use crate::{broken, builder, Place, Ways, PROTOCOL, UNKNOWN};
 use iroh::endpoint::{Connection, ConnectionError};
 use iroh::Endpoint;
+use std::future::Future;
 use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{copy_bidirectional, AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 /// How long the PC gets to answer. The screens have their own patience, which is shorter.
@@ -45,6 +47,8 @@ struct Line {
     call: tokio::sync::Mutex<Option<Connection>>,
     /// The same call, to look at without waiting for one that is being made.
     last: Mutex<Option<Connection>>,
+    /// Ends a call that is only being made.
+    never_mind: Notify,
 }
 
 enum Failed {
@@ -60,7 +64,7 @@ impl Guest {
             Err(_) => TcpListener::bind(("127.0.0.1", 0)).await?,
         };
         let endpoint = builder(ways, secret).bind().await.map_err(broken)?;
-        let line = Arc::new(Line { endpoint, to: Mutex::default(), call: Default::default(), last: Mutex::default() });
+        let line = Arc::new(Line { endpoint, to: Mutex::default(), call: Default::default(), last: Mutex::default(), never_mind: Notify::new() });
         Ok(Guest { port: listener.local_addr()?.port(), listening: tokio::spawn(listen(listener, line.clone())), line })
     }
 
@@ -71,10 +75,7 @@ impl Guest {
     /// Chooses the PC to call, or none.
     pub async fn go_to(&self, place: Option<Place>) {
         *lock(&self.line.to) = place.map(|p| (p, false));
-        lock(&self.line.last).take();
-        if let Some(call) = self.line.call.lock().await.take() {
-            call.close(0u32.into(), b"bye");
-        }
+        self.line.hang_up().await;
     }
 
     pub fn state(&self) -> State {
@@ -90,8 +91,16 @@ impl Guest {
     }
 
     /// The phone went from Wi-Fi to mobile data or back.
-    pub async fn moved(&self) {
-        self.line.endpoint.network_change().await;
+    pub fn moved(&self) -> impl Future<Output = ()> + Send + 'static {
+        let line = self.line.clone();
+        async move { line.endpoint.network_change().await }
+    }
+
+    /// Ends the call, so that the next question makes a new one. For a phone that slept: its call may be long
+    /// over, and it would take a while to notice, because the clock that measures the silence slept too.
+    pub fn afresh(&self) -> impl Future<Output = ()> + Send + 'static {
+        let line = self.line.clone();
+        async move { line.hang_up().await }
     }
 
     pub async fn close(self) {
@@ -118,6 +127,14 @@ async fn listen(listener: TcpListener, line: Arc<Line>) {
 }
 
 impl Line {
+    async fn hang_up(&self) {
+        lock(&self.last).take();
+        self.never_mind.notify_waiters();
+        if let Some(call) = self.call.lock().await.take() {
+            call.close(0u32.into(), b"bye");
+        }
+    }
+
     async fn pass_on(&self, mut browser: TcpStream) {
         let _ = browser.set_nodelay(true);
         // a browser opens some connections before it needs them, and a line nobody uses would only cost power
@@ -156,12 +173,19 @@ impl Line {
                 Some(_) => *now = None,
             }
         }
+        let never_mind = self.never_mind.notified();
+        tokio::pin!(never_mind);
+        // from here on nothing is missed
+        never_mind.as_mut().enable();
         let place = match &*lock(&self.to) {
             None => return Err(Failed::Away),
             Some((_, true)) => return Err(Failed::Unknown),
             Some((place, false)) => place.clone(),
         };
-        let call = self.endpoint.connect(place.0, PROTOCOL).await.map_err(|_| Failed::Away)?;
+        let call = tokio::select! {
+            call = self.endpoint.connect(place.0, PROTOCOL) => call.map_err(|_| Failed::Away)?,
+            _ = never_mind => return Err(Failed::Away),
+        };
         let welcome = async { call.accept_uni().await.ok()?.read_u8().await.ok() };
         if welcome.await.is_none() {
             return Err(if call.close_reason().is_some_and(|e| refused(&e)) { self.unknown() } else { Failed::Away });
