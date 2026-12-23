@@ -52,6 +52,7 @@
   - After a change on one screen the others hear `elsewhere` and read everything again. A phone that lost its connection does the same.
   - What is different on a phone hangs on `onPhone` in the code and `[data-on='phone']` in the styles, so the PC never changes with it. Theme and text size belong to each phone. The styles are in `src/phone/`.
   - `phone/src/screen/worker.js` keeps the empty screens on the phone, so it can say that the PC is off. It never keeps anything the person wrote.
+  - A model's web page is sealed twice there (`seal.rs`): Chrome 152 and newer let it connect to nothing, and in any browser it can't make frames or calls. Known to get out in an older Chrome: the name of a website, when the page tries to leave. `screens/phone-seal.spec.ts` tries the ways out, `screens/frame-ways.ts` the ways to a frame.
   - The few words of Windows itself, such as the icon beside the clock, are in `src-tauri/src/phone.rs`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.
 - **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.
