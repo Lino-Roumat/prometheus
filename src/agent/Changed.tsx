@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { call, shell } from '../host'
 import { attempt, refreshOpen } from '../store'
 import { text } from '../text'
@@ -22,26 +22,41 @@ interface Seen {
   secret?: boolean
 }
 
+/** The lines one answer changed in a file. */
+export function Lines({ messageId, path }: { messageId: string; path: string }) {
+  const [seen, setSeen] = useState<Seen | null>(null)
+  useEffect(() => {
+    let here = true
+    void attempt(call<Seen>('see_change', { id: messageId, path })).then((s) => here && setSeen(s))
+    return () => {
+      here = false
+    }
+  }, [messageId, path])
+  if (!seen) return null
+  return seen.diff ? <Diff text={seen.diff} /> : <p className="muted">{seen.secret ? t.secret : t.noWords}</p>
+}
+
+/** Opens a file in the program Windows has for it, when it is one to look at. */
+export function OpenFile({ messageId, path }: { messageId: string; path: string }) {
+  if (!LOOKED_AT.test(path)) return null
+  return <button type="button" className="quiet" aria-label={t.openIt(path)} onClick={() => void attempt(shell('open_file', { id: messageId, path }))}>{t.open}</button>
+}
+
 function Row({ m, one, there }: { m: Message; one: One; there: boolean }) {
   const [open, setOpen] = useState(false)
-  const [seen, setSeen] = useState<Seen | null>(null)
   const git = one.path === '.git' || one.path.endsWith('/.git')
   const inside = <><small>{t.kinds[one.kind]}</small><span>{git ? t.git : one.path}</span></>
   if (git) return <li><div className="changed-file">{inside}</div></li>
-  const look = async () => {
-    setOpen(!open)
-    if (!open && !seen) setSeen(await attempt(call<Seen>('see_change', { id: m.id, path: one.path })))
-  }
   return (
     <li>
       <div>
-        <button type="button" className="changed-file" aria-expanded={open} onClick={() => void look()}>
+        <button type="button" className="changed-file" aria-expanded={open} onClick={() => setOpen(!open)}>
           {inside}
           <Icon name={open ? 'down' : 'right'} size={16} />
         </button>
-        {there && LOOKED_AT.test(one.path) && one.kind !== 'deleted' && <button type="button" className="quiet" aria-label={t.openIt(one.path)} onClick={() => void attempt(shell('open_file', { id: m.id, path: one.path }))}>{t.open}</button>}
+        {there && one.kind !== 'deleted' && <OpenFile messageId={m.id} path={one.path} />}
       </div>
-      {open && seen && (seen.diff ? <Diff text={seen.diff} /> : <p className="muted">{seen.secret ? t.secret : t.noWords}</p>)}
+      {open && <Lines messageId={m.id} path={one.path} />}
     </li>
   )
 }

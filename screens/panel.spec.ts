@@ -1,4 +1,4 @@
-import { answer, ask, expect, test } from './run'
+import { answer, ask, box, expect, test } from './run'
 import type { Page } from 'playwright/test'
 import { CALMER, GUIDE, PLAYGROUND, WATER } from './pieces'
 
@@ -62,7 +62,7 @@ test('closing it is respected, and each chat keeps its own', async ({ page, open
   await expect(page.getByRole('button', { name: 'Open side panel' })).toHaveCount(0)
   await ask(page, 'hello')
   await finished(page)
-  await expect(page.getByRole('button', { name: 'Code, documents and web pages will open here' })).toBeDisabled()
+  await expect(panel(page)).toHaveCount(0)
   await write(page, WATER + '\nword'.repeat(150))
   await expect(panel(page)).toBeVisible()
   await panel(page).getByRole('button', { name: 'Close the panel' }).click()
@@ -122,4 +122,68 @@ test('in a small window the panel covers the chat', async ({ page, open }) => {
   await expect(page.getByRole('textbox', { name: 'Your message' })).toBeHidden()
   await panel(page).getByRole('button', { name: 'Close the panel' }).click()
   await expect(page.getByRole('textbox', { name: 'Your message' })).toBeVisible()
+})
+
+const list = (page: Page, name: string) => panel(page).getByRole('region', { name })
+
+test('it opens in any chat and leads back to each question', async ({ page, open }) => {
+  await open('strata')
+  await ask(page, 'About rivers' + '\nmore'.repeat(60))
+  await finished(page)
+  await page.getByRole('button', { name: 'Open side panel' }).click()
+  await expect(panel(page).getByRole('heading', { name: 'In this chat' })).toBeVisible()
+  await expect(panel(page).getByRole('region')).toHaveCount(1)
+  await ask(page, 'About mountains' + '\nmore'.repeat(60))
+  await finished(page)
+  await expect(list(page, 'Your questions').getByRole('button')).toHaveText(['About rivers', 'About mountains'])
+  await expect(page.locator('.bubble').first()).not.toBeInViewport()
+  await list(page, 'Your questions').getByRole('button', { name: 'About rivers' }).click()
+  await expect(page.locator('.bubble').first()).toBeInViewport()
+
+  // in a small window it lies over the chat, so it makes way
+  await page.setViewportSize({ width: 960, height: 640 })
+  await expect(box(page)).toBeHidden()
+  await list(page, 'Your questions').getByRole('button', { name: 'About mountains' }).click()
+  await expect(box(page)).toBeVisible()
+  await expect(page.locator('.bubble').last()).toBeInViewport()
+  await page.getByRole('button', { name: 'Open side panel' }).click()
+  await list(page, 'Your questions').getByRole('button', { name: 'About rivers' }).click()
+  await expect(page.locator('.bubble').first()).toBeInViewport()
+})
+
+test('it lists what was written and added, and opens each', async ({ page, open }) => {
+  await open('strata')
+  await page.locator('input[type=file]').setInputFiles([
+    { name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('# Tides\n\nTwice a day.') },
+    { name: 'plain.txt', mimeType: 'text/plain', buffer: Buffer.from('Only words') },
+  ])
+  await write(page, WATER)
+  await finished(page)
+  await write(page, CALMER)
+  await finished(page)
+  await panel(page).getByRole('button', { name: 'Show everything in this chat' }).click()
+  await expect(list(page, 'Written here').getByRole('button')).toHaveText(['water.glslCode, 2 versions'])
+  await list(page, 'Files you added').getByRole('button', { name: 'notes.md' }).click()
+  await expect(panel(page).getByRole('heading', { name: 'Tides' })).toBeVisible()
+  await panel(page).getByRole('button', { name: 'Show everything in this chat' }).click()
+  await list(page, 'Files you added').getByRole('button', { name: 'plain.txt' }).click()
+  await expect(panel(page)).toContainText('Only words')
+  // closed and opened again, it is where it was
+  await panel(page).getByRole('button', { name: 'Close the panel' }).click()
+  await page.getByRole('button', { name: 'Open side panel' }).click()
+  await expect(panel(page)).toContainText('Only words')
+  await panel(page).getByRole('button', { name: 'Show everything in this chat' }).click()
+  await list(page, 'Written here').getByRole('button').click()
+  await expect(panel(page)).toContainText('2 of 2')
+})
+
+test('the message box keeps its buttons inside beside the panel', async ({ page, open }) => {
+  await open('strata')
+  await write(page, WATER)
+  await finished(page)
+  for (const width of [1060, 1120, 1200]) {
+    await page.setViewportSize({ width, height: 700 })
+    const [outer, send] = [await page.locator('.dock .composer').boundingBox(), await page.getByRole('button', { name: 'Send', exact: true }).boundingBox()]
+    expect(send!.x + send!.width).toBeLessThanOrEqual(outer!.x + outer!.width)
+  }
 })

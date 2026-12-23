@@ -14,7 +14,10 @@
 .card small { color: var(--mu); }
 
 .panel { flex: 0 0 54%; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); }
+/* a list needs less room than a page */
+.panel.all { flex-basis: 21rem; }
 .panel > header { height: 56px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 20px; border-bottom: 1px solid var(--line); }
+.panel > header > .icon-button:first-child { margin-left: -12px; }
 .panel > header h2 { flex: 1; min-width: 0; font: 500 .9375rem 'Inter Variable', sans-serif; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel .versions { margin: 0 8px 0 0; height: 2.25rem; }
 .panel .versions span { min-width: 3rem; padding: 0; text-align: center; }
@@ -35,8 +38,30 @@
 .panel-document > * { max-width: 45rem; margin: 0 auto; }
 .panel-document .markdown h1 { font-size: 2rem; line-height: 1.15; letter-spacing: -.02em; }
 
+.panel-picture { flex: 1; min-height: 0; overflow: auto; padding: 20px; display: flex; }
+.panel-picture img { margin: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+.panel-words { flex: 1; min-height: 0; margin: 0; overflow-y: auto; padding: 24px 28px; font: inherit; font-size: .9375rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.panel-change { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 20px; }
+.panel-change p { overflow-wrap: anywhere; }
+.panel-change .diff { max-height: none; margin-top: 12px; }
+
+.panel-all { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0 20px; }
+.panel-all section { padding: 14px 0 0; }
+.panel-all h3 { padding: 0 20px 4px; font-size: .8125rem; font-weight: 400; color: var(--mu); }
+.panel-all .quiet { margin-left: 10px; color: var(--mu); }
+.panel-row { width: 100%; min-height: 2.5rem; padding: 6px 20px; display: flex; align-items: center; gap: 12px; }
+.panel-row:hover { background: var(--act); }
+.panel-row svg:not(.project-icon) { color: var(--mu); }
+.panel-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
+.panel-row b, .panel-row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-row b { font-weight: 400; }
+.panel-row small { color: var(--mu); }
+
 /* too narrow for both: the panel covers the chat until it is closed */
 @container beside (max-width: 760px) {
-  .panel { flex-basis: 100%; border-left: 0; }
+  .panel, .panel.all { flex-basis: 100%; border-left: 0; }
   .talk:has(+ .panel) { display: none; }
 }
+/* a little wider than that, the effort is shown by its bars alone, so the model keeps its name */
+@container beside (max-width: 1060px) { .talk:has(+ .panel:not(.all)) .bars-word { display: none; } }
+@container beside (max-width: 860px) { .talk:has(+ .panel) .bars-word { display: none; } }

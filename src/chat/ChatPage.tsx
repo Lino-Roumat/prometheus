@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { text } from '../text'
 import { IconButton } from '../ui/parts'
+import { talk } from './talk'
 import { Composer } from './Composer'
 import { Answer, Question } from './Messages'
 
@@ -36,14 +37,24 @@ function useFollow(key: string, count: number) {
       b.removeEventListener('scroll', scrolled)
     }
   }, [])
-  return { box, inside, away, toEnd }
+  const toMessage = (id: string) => {
+    const b = box.current!
+    // off while it moves, or a growing answer would pull it back
+    follow.current = false
+    b.querySelector(`[data-message="${id}"]`)?.scrollIntoView({ block: 'start' })
+    follow.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40
+  }
+  return { box, inside, away, toEnd, toMessage }
 }
 
 export function ChatPage() {
   const open = useApp((s) => s.open)!
   const id = open.chat.id
   const busy = useApp((s) => s.busy.includes(id))
-  const { box, inside, away, toEnd } = useFollow(id, open.messages.length)
+  const { box, inside, away, toEnd, toMessage } = useFollow(id, open.messages.length)
+  useEffect(() => {
+    talk.toMessage = toMessage
+  })
   return (
     <>
       <div className="messages" ref={box} tabIndex={-1}>
