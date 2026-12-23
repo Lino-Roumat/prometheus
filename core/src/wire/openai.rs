@@ -101,6 +101,7 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<E
     let mut sealed: Vec<Value> = vec![];
     let mut finished: Option<String> = None;
     let mut read = None;
+    let mut written = None;
     let result = lines(reply, |line| {
         let Some(data) = line.strip_prefix("data:").map(str::trim) else { return Ok(false) };
         if data == "[DONE]" {
@@ -121,6 +122,7 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<E
         }
         // llama.cpp counts what it still remembered apart
         let timed = v.pointer("/timings/prompt_n").and_then(Value::as_u64).map(|n| n + v.pointer("/timings/cache_n").and_then(Value::as_u64).unwrap_or(0));
+        written = v.pointer("/usage/completion_tokens").or_else(|| v.pointer("/timings/predicted_n")).and_then(Value::as_u64).or(written);
         read = v.pointer("/usage/prompt_tokens").and_then(Value::as_u64).or(timed).or(read);
         let reason = text(&v, "/choices/0/finish_reason");
         if !reason.is_empty() {
@@ -141,5 +143,5 @@ pub async fn stream(r: &Request, on: &mut (dyn FnMut(Piece) + Send)) -> Result<E
     if !cut_short && !sealed.is_empty() {
         on(Piece::Sealed(sealed));
     }
-    Ok(Ended { cut_short, during: calls.end(cut_short, on), read })
+    Ok(Ended { cut_short, during: calls.end(cut_short, on), read, written })
 }

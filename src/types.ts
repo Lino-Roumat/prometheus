@@ -217,6 +217,8 @@ export interface Found {
 }
 
 export interface Settings {
+  aliases?: Record<string, string>
+  expandWork?: boolean
   theme?: 'light' | 'dark' | 'windows'
   size?: 'small' | 'medium' | 'large'
   animate?: boolean
@@ -276,7 +278,19 @@ export interface Words {
   thinkingMs: number | null
 }
 
+export interface Usage {
+  type: 'usage'
+  messageId: string
+  input: number
+  output: number
+  context: number
+  limit: number | null
+  elapsed: number
+  estimated: boolean
+}
+
 export type CoreEvent =
+  | Usage
   | Words
   | ({ type: 'phase'; chatId: string } & Progress)
   | { type: 'step'; chatId: string; messageId: string; step: Step }

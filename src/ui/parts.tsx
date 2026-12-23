@@ -57,7 +57,7 @@ export function useAway(onAway: () => void) {
       if (!ref.current?.contains(e.target as Node)) away.current()
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || ref.current?.querySelector('dialog[open]')) return
       e.stopPropagation()
       away.current()
     }

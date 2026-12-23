@@ -17,6 +17,8 @@ import { Button, CopyButton, IconButton } from '../ui/parts'
 import { Sources, WebNote } from '../web/SourceList'
 import { withSources } from '../web/sources'
 import { useSources } from '../web/state'
+import { usePopup } from '../ui/Popup'
+import { UsageCard } from './UsageCard'
 import { FileChip } from './FileChip'
 
 const t = text.chat
@@ -46,6 +48,7 @@ function Versions({ m, busy }: { m: Message; busy: boolean }) {
 }
 
 export function Question({ m, busy }: { m: Message; busy: boolean }) {
+  const menu = usePopup()
   const [editing, setEditing] = useState(false)
   const [words, setWords] = useState('')
   const [whole, setWhole] = useState(false)
@@ -80,7 +83,11 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
     )
   }
   return (
-    <div className="question">
+    <div className="question" onContextMenu={menu.open}>
+      {menu.render(<>
+        <button className="item" onClick={() => void navigator.clipboard.writeText(window.getSelection()?.toString() || m.body)}>{text.copy}</button>
+        <button className="item" disabled={busy} onClick={() => { setWords(m.body); setEditing(true) }}>{t.edit}</button>
+      </>)}
       {files}
       {m.body && (
         <div className="bubble">
@@ -90,7 +97,7 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
       )}
       <div className="under">
         <Versions m={m} busy={busy} />
-        <span className="on-hover">
+        <span className="question-actions">
           <CopyButton value={m.body} label={t.copyQuestion} />
           <IconButton icon="pen" label={t.edit} disabled={busy} onClick={() => { setWords(m.body); setEditing(true) }} />
         </span>
@@ -124,23 +131,34 @@ function useStatus(m: Message, running: Progress | null): { mood: Mood; words: s
 }
 
 export function Answer({ m, running, last, busy }: { m: Message; running: Progress | null; last: boolean; busy: boolean }) {
-  const [open, setOpen] = useState(false)
+  const menu = usePopup()
+  const expand = useApp(s => s.settings.expandWork ?? true)
+  const [choice, setOpen] = useState<boolean>()
+  const open = choice ?? (!!running && expand)
+  const alias = useApp(s => m.model && s.settings.aliases?.[m.model])
   const status = useStatus(m, running)
   const live = !!running
   const steps = !!m.thinking.trim() || m.steps.length > 0
   const answer = told(m).answer
   const sources = useSources(m)
-  const fold = steps && !live
   const problem = m.problem && explain(m.problem)
   return (
-    <article className="answer" aria-label={m.modelName ?? undefined}>
+    <article className="answer" aria-label={alias || m.modelName || undefined}
+      onContextMenu={e => {
+        if (!(e.target as Element).closest('textarea,input,dialog')) menu.open(e)
+      }}>
+      {menu.render(<>
+        <button className="item" onClick={() => void navigator.clipboard.writeText(window.getSelection()?.toString() || withSources(answer, sources))} disabled={!answer && menu.shown && !window.getSelection()?.toString()}>{text.copy}</button>
+        {steps && <button className="item" onClick={() => setOpen(!open)}>{open ? 'Hide steps' : 'Show steps'}</button>}
+        {!live && <button className="item" disabled={busy} onClick={() => void again(m.id)}>{t.again}</button>}
+      </>)}
       <div className="status" role="status">
         <Nano mood={status.mood} size={52} place={m.place ?? 'local'} />
-        {fold
-          ? <button type="button" className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{status.words}<Icon name={open ? 'down' : 'right'} size={16} /></button>
+        {steps
+          ? <button type="button" className="quiet" data-live={live} aria-expanded={open} onClick={() => setOpen(!open)}>{status.words}<Icon name={open ? 'down' : 'right'} size={16} /></button>
           : <span data-live={live}>{status.words}</span>}
       </div>
-      {steps && (live || open) && <Steps m={m} live={live} thinking={live && status.words === t.thinking} />}
+      {steps && open && <Steps m={m} live={live} thinking={live && status.words === t.thinking} />}
       {live && m.steps.filter((s) => s.state === 'asking').map((s) => <AskCard key={s.id} step={s} m={m} />)}
       {m.memory && <MemoryNote m={m} step={m.memory} />}
       {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}
@@ -166,7 +184,8 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
           {answer.trim() && <CopyButton value={withSources(answer, sources)} label={t.copyAnswer} />}
           <IconButton icon="redo" label={t.again} disabled={busy} onClick={() => void again(m.id)} />
           <Versions m={m} busy={busy} />
-          <small className="muted">{m.modelName}</small>
+          <UsageCard m={m} />
+          <small className="muted">{alias || m.modelName}</small>
         </div>
       )}
     </article>

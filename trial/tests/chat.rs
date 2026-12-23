@@ -13,12 +13,20 @@ async fn an_answer_arrives_in_order_and_is_saved() {
     assert_eq!((m["state"].as_str(), m["body"].as_str()), (Some("done"), Some("You said: How do tides work?")));
     assert_eq!(m["place"], "local");
     let mut seen = String::new();
+    let mut counted = false;
     for e in t.events.lock().unwrap().iter() {
+        if let Event::Usage { message_id, input, output, context, estimated, .. } = e {
+            assert_eq!(message_id, m["id"].as_str().unwrap());
+            assert!(*input > 0 && *output > 0 && *estimated);
+            assert_eq!(*context, input + output);
+            counted = true;
+        }
         if let Event::Words { body_at, body, .. } = e {
             assert_eq!(*body_at, seen.encode_utf16().count());
             seen.push_str(body);
         }
     }
+    assert!(counted);
     assert_eq!(seen, "You said: How do tides work?");
 }
 

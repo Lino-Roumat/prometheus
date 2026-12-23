@@ -36,11 +36,12 @@ function Section({ name, about, children }: { name: string; about?: string; chil
 function NewChats() {
   const settings = useApp((s) => s.settings)
   const model = useApp(usualModel)
+  const name = model && (settings.aliases?.[model.key] || model.name)
   const efforts: Effort[] = ['off', 'low', 'medium', 'high']
   return (
     <>
       <Row name={t.model} about={t.modelAbout}>
-        <Popover className="model-menu below" button={(p) => <Button {...p}>{model?.name ?? text.box.noModel}<Icon name="down" size={16} /></Button>}>
+        <Popover className="model-menu below" button={(p) => <Button {...p}>{name ?? text.box.noModel}<Icon name="down" size={16} /></Button>}>
           {(close) => <ModelList current={model?.key} onPick={(m) => { close(); void saveSetting({ model: m.key }) }} />}
         </Popover>
       </Row>
@@ -69,7 +70,7 @@ function Data() {
 }
 
 export function SettingsPage() {
-  const { theme = 'windows', size = 'medium', animate = true } = useApp((s) => s.settings)
+  const { theme = 'windows', size = 'medium', animate = true, expandWork = true } = useApp((s) => s.settings)
   const version = useApp((s) => s.version)
   const options = <T extends string>(names: Record<T, string>) => Object.entries(names) as [T, string][]
   return (
@@ -79,6 +80,9 @@ export function SettingsPage() {
         <Row name={t.theme} about={t.themeAbout}><Pick label={t.theme} value={theme} options={options(t.themes)} onPick={(theme) => void saveSetting({ theme })} /></Row>
         <Row name={t.size} about={t.sizeAbout}><Pick label={t.size} value={size} options={options(t.sizes)} onPick={(size) => void saveSetting({ size })} /></Row>
         <Row name={t.animate} about={t.animateAbout}><Switch label={t.animate} on={animate} onChange={(animate) => void saveSetting({ animate })} /></Row>
+        <Row name="Show work while answering" about="Expand the steps as the model works. Click its status to show or hide them anytime.">
+          <Switch label="Show work while answering" on={expandWork} onChange={(expandWork) => void saveSetting({ expandWork })} />
+        </Row>
       </Section>
       <Section name={t.models} about={t.modelsAbout}><Sources /><NewChats /></Section>
       <Section name={text.web.title} about={text.web.about}><WebSettings /></Section>

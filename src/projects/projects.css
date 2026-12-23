@@ -60,9 +60,9 @@
 .project-chats { border-top: 1px solid var(--line); }
 .project-chats h2, .aside-title h2 { font: 500 .9375rem 'Inter Variable', sans-serif; letter-spacing: 0; }
 .project-chats h2 { padding: 20px 28px 12px; border-bottom: 1px solid var(--line); }
-.project-chats > button { width: 100%; min-height: 3rem; padding: 0 28px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); font-size: .9375rem; }
-.project-chats > button:hover { background: var(--act); }
-.project-chats > button span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-chat-row > button { width: 100%; min-height: 3rem; padding: 0 28px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); font-size: .9375rem; }
+.project-chat-row > button:hover { background: var(--act); }
+.project-chat-row > button span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-chats small { color: var(--mu); }
 .project-chats > p { padding: 20px 28px; }
 
