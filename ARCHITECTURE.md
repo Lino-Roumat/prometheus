@@ -33,7 +33,7 @@
 - **GitHub has one door too**, `core/src/github/`. Reading is free. Whatever is sent there is asked first, every time, and what is sent is exactly what the person saw: it is worked out before the question (`bundle.rs`), and goes as one new version. Older versions that were saved in git on this PC stay there, because they may hold things nobody was shown. Models can't merge.
   - The person signs in with a short code on GitHub (`sign_in.rs`). The app holds no secret of its own, only the public name of the GitHub App it signs in as, in `Site::default`. That GitHub App may read and write code, issues and pull requests, read test results, and nothing else, and only in the repositories the person chose there.
   - Git is built in (`folder.rs`), so nobody needs to install it. Programs of the agent can write in a project's `.git`, so its settings are not believed, and git reaches GitHub through our own web requests (`wire.rs`), which know one address. The key never comes near a project or a program.
-  - The tools only reach the repository of their project. New files that may hold passwords are never sent.
+  - The tools only reach the repository of their project. New files matching sensitive names are excluded. A change to a tracked sensitive path blocks the upload. This filename filter cannot recognize every credential.
   - Whatever changes the folder goes through `Session::change`, so undo covers it. What was sent stays on GitHub.
   - The pretend GitHub, `trial/src/sim/github.rs`, uses real git repositories. The tests need git installed.
 - **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
@@ -58,3 +58,11 @@ npm run screens                      # the real screens, with pretend models
 3. Merge to `main`, then open Actions, Release on GitHub and choose "Run workflow".
 
 This starts `.github/workflows/release.yml`: it runs every check above, tries the installer on Windows as an update over the version published now, and publishes that same installer with its tag. Nothing is published when a check fails.
+
+## Manual updates
+
+The About section calls two desktop commands. The first keeps a stable release offer in Rust. The second accepts only the version that was offered. The model and the renderer cannot supply an installer path or URL. No background polling or GitHub connector token is involved.
+
+The Windows job hashes the tested installer. The release job checks the downloaded artifact against that hash and records it in the job name `Publish v<version> SHA256 <digest>`. Keep this name and the x64 NSIS filename stable. The updater requires a successful Release run on main for the target commit, a matching publish job, a GitHub Actions release and asset, and matching SHA-256 values before and after the backup. The trust boundary is GitHub and this repository's release workflow. The installer remains unsigned. If the workflow record is unavailable, the in-app install stops.
+
+For an upgrade test, install the previous release, keep a project, and run the Windows installer with the update flag as in `scripts/try-installer.ps1`. After the first release with this button, also test the complete Settings flow on a disposable Windows profile. Verify the backup has the project and that cancelling a prompt leaves the app running. To roll back this patch, close Prometheus, keep a copy of the data directory and reinstall v1.5.0. Both use schema 7.

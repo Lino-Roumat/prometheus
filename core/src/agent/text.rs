@@ -163,6 +163,14 @@ fn closest(lines: &[&str], wanted: &[&str]) -> String {
 
 /// The changed lines with a little around them, for the person.
 pub fn difference(old: &str, new: &str) -> (String, usize, usize) {
+    format_changes(old, new, 20_000)
+}
+
+pub(crate) fn full_difference(old: &str, new: &str) -> (String, usize, usize) {
+    format_changes(old, new, usize::MAX)
+}
+
+fn format_changes(old: &str, new: &str, limit: usize) -> (String, usize, usize) {
     let diff = similar::TextDiff::configure().timeout(std::time::Duration::from_millis(500)).diff_lines(old, new);
     let (mut added, mut removed) = (0, 0);
     let mut out = String::new();
@@ -176,7 +184,7 @@ pub fn difference(old: &str, new: &str) -> (String, usize, usize) {
                 similar::ChangeTag::Insert => { added += 1; '+' }
                 similar::ChangeTag::Equal => ' ',
             };
-            if out.len() < 20_000 {
+            if out.len() < limit {
                 out.push(sign);
                 out.push_str(change.value().trim_end_matches('\n'));
                 out.push('\n');

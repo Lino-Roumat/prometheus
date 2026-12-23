@@ -14,6 +14,7 @@ pub mod secrets;
 mod store;
 mod web;
 pub mod tools;
+pub mod update;
 mod wire;
 
 use events::Tell;
@@ -71,6 +72,20 @@ impl App {
 
     pub fn copies_dir(&self) -> &Path {
         &self.copies_dir
+    }
+
+    /// Called only by the desktop installer, once the download has been verified.
+    pub async fn backup_for_update(&self) -> Result<()> {
+        let idle = || if self.answers.busy_chats().is_empty() { Ok(()) } else { Err(Problem::new("update_busy")) };
+        idle()?;
+        let (store, dir) = (self.store.clone(), self.copies_dir.clone());
+        let made = tokio::task::spawn_blocking(move || {
+            backup::daily(&store, &dir, &format!("{}T{}", backup::today(), store::now()))
+        }).await;
+        if !matches!(made, Ok(Ok(true))) {
+            return Err(Problem::new("update_backup"));
+        }
+        idle()
     }
 
     /// Stops every answer and saves its text. Called when the app closes.

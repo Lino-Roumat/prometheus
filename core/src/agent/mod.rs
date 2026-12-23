@@ -16,7 +16,7 @@ pub mod undo;
 pub use look::{number, spec, word, ROUNDS};
 pub use place::is_secret;
 pub use session::Session;
-pub use text::difference;
+pub(crate) use text::full_difference;
 
 use crate::events::{Event, Tell};
 use crate::problem::{Problem, Result};

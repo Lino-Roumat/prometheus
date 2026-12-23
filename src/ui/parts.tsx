@@ -85,13 +85,13 @@ export function Popover({ button, children, className = '' }: { button: (p: { on
 }
 
 /** The browser keeps the keyboard inside, closes it on Escape and dims the rest. */
-export function Dialog({ title, onClose, children, className = '' }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
+export function Dialog({ title, onClose, children, className = '', locked = false }: { locked?: boolean; title: string; onClose: () => void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     ref.current?.showModal()
   }, [])
   return (
-    <dialog ref={ref} className={className} aria-label={title} onCancel={onClose} onClose={onClose} onPointerDown={(e) => e.target === ref.current && onClose()}>
+    <dialog ref={ref} className={className} aria-label={title} onCancel={(e) => locked ? e.preventDefault() : onClose()} onClose={onClose} onPointerDown={(e) => !locked && e.target === ref.current && onClose()}>
       <div className="dialog">{children}</div>
     </dialog>
   )

@@ -283,7 +283,7 @@ impl App {
             }
             "web" => answer(self.web.status()?),
             "copies" => {
-                let days: Vec<String> = backup::copies(&self.copies_dir).iter().filter_map(|p| Some(p.file_stem()?.to_str()?.trim_start_matches("prometheus-").to_string())).collect();
+                let days: Vec<String> = backup::copies(&self.copies_dir).iter().filter_map(|p| Some(p.file_stem()?.to_str()?.trim_start_matches("prometheus-").chars().take(10).collect())).collect();
                 answer(days)
             }
             _ => self.github_call(name, args).await,

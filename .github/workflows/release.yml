@@ -35,7 +35,8 @@ jobs:
     uses: ./.github/workflows/checks.yml
 
   publish:
-    name: Publish
+    # The desktop updater checks this completed job against the downloaded asset.
+    name: Publish v${{ needs.ready.outputs.version }} SHA256 ${{ needs.checks.outputs.installer_sha }}
     needs: [ready, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -44,6 +45,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.ready.outputs.version }}
+      EXPECTED: ${{ needs.checks.outputs.installer_sha }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -55,5 +57,7 @@ jobs:
           shopt -s globstar nullglob
           setup=(installer/**/*-setup.exe)
           if [ "${#setup[@]}" -ne 1 ]; then echo "Expected one installer, found ${#setup[@]}"; exit 1; fi
+          test "$(basename "${setup[0]}")" = "Prometheus_${VERSION}_x64-setup.exe"
+          echo "$EXPECTED  ${setup[0]}" | sha256sum --check
           gh release create "v$VERSION" "${setup[0]}" --target "$GITHUB_SHA" \
             --title "Prometheus $VERSION" --notes-file "releases/v$VERSION.md"

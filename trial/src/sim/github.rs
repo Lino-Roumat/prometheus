@@ -234,7 +234,9 @@ async fn look(State(s): State<Shared>, h: HeaderMap, Path(what): Path<String>, Q
     match parts[..] {
         ["issues"] => {
             let open = |i: &&Value| q["state"] == "all" || i["state"] == q["state"].as_str();
-            give(s.now.lock().unwrap().issues.iter().filter(open).cloned().collect())
+            let size = q["per_page"].parse::<usize>().unwrap();
+            let skip = (q["page"].parse::<usize>().unwrap() - 1) * size;
+            give(s.now.lock().unwrap().issues.iter().filter(open).skip(skip).take(size).cloned().collect())
         }
         ["issues", n] => give(s.find(number(n)?)?),
         ["issues", n, "comments"] => {

@@ -6,6 +6,10 @@ on:
     branches: [main]
   # release.yml runs the same checks before it publishes
   workflow_call:
+    outputs:
+      installer_sha:
+        description: SHA256 of the installer tested on Windows
+        value: ${{ jobs.windows.outputs.installer_sha }}
 
 permissions:
   contents: read
@@ -63,6 +67,8 @@ jobs:
 
   windows:
     name: Windows installer
+    outputs:
+      installer_sha: ${{ steps.hash.outputs.sha }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -78,6 +84,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/try-installer.ps1
+      - id: hash
+        name: Record the tested installer's checksum
+        run: |
+          $setup = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($setup.Count -ne 1) { throw 'Expected one installer' }
+          $hash = (Get-FileHash $setup[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha=$hash" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         if: always()
         with:
