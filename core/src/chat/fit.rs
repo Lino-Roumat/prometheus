@@ -33,7 +33,7 @@ pub fn room(memory: u64) -> u64 {
 }
 
 /// What the descriptions of the tools cost.
-fn described(tools: &Tools) -> u64 {
+pub(super) fn described(tools: &Tools) -> u64 {
     tools.iter().map(|t| t.spec()).map(|s| tokens(&s.about) + tokens(&s.inputs.to_string()) + 20).sum()
 }
 

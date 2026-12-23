@@ -52,3 +52,5 @@ dialog::backdrop { background: rgb(0 0 0 / 32%); }
 .notice { position: fixed; right: 24px; bottom: 24px; z-index: 20; max-width: 26rem; display: flex; align-items: flex-start; gap: .5rem; padding: .75rem .5rem .75rem 1rem; background: var(--card); border: 1px solid var(--line2); border-radius: 10px; box-shadow: var(--shadow); line-height: 1.5; }
 .notice > div { padding: .375rem 0; }
 .notice small { display: block; margin-top: .25rem; }
+
+.menu.popup { position: fixed; inset: auto; margin: 0; width: 12rem; max-height: calc(100vh - 12px); overflow: auto; color: var(--tx); }

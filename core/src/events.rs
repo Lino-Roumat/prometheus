@@ -27,6 +27,8 @@ pub enum Event {
     Words { chat_id: String, message_id: String, body_at: usize, body: String, thinking_at: usize, thinking: String, thinking_ms: Option<i64> },
     /// A step that began, went on or ended.
     Step { chat_id: String, message_id: String, step: Step },
+    /// Cumulative counts and the most recent context window for this answer.
+    Usage { message_id: String, input: u64, output: u64, context: u64, limit: Option<u64>, elapsed: u64, estimated: bool },
     Finished { chat_id: String, message_id: String },
     Chat { chat: Chat },
     /// Something new is known about the models, so the screen should ask for them again.
