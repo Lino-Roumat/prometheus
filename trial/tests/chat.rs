@@ -13,21 +13,31 @@ async fn an_answer_arrives_in_order_and_is_saved() {
     assert_eq!((m["state"].as_str(), m["body"].as_str()), (Some("done"), Some("You said: How do tides work?")));
     assert_eq!(m["place"], "local");
     let mut seen = String::new();
-    let mut counted = false;
     for e in t.events.lock().unwrap().iter() {
-        if let Event::Usage { message_id, input, output, context, estimated, .. } = e {
-            assert_eq!(message_id, m["id"].as_str().unwrap());
-            assert!(*input > 0 && *output > 0 && *estimated);
-            assert_eq!(*context, input + output);
-            counted = true;
-        }
         if let Event::Words { body_at, body, .. } = e {
             assert_eq!(*body_at, seen.encode_utf16().count());
             seen.push_str(body);
         }
     }
-    assert!(counted);
     assert_eq!(seen, "You said: How do tides work?");
+}
+
+#[tokio::test]
+async fn what_an_answer_took_is_kept() {
+    let t = Trial::new(&["ollama", "strata"]).await;
+    let id = t.ask(None, GEMMA, "How do tides work?").await;
+    let m = t.done(&id).await;
+    let usage = &m["usage"];
+    // the app's own count of 60 tokens in one and a half seconds, however long everything else took
+    assert_eq!((&usage["output"], &usage["speed"], &usage["outputGuessed"], &usage["inputGuessed"]), (&json!(60), &json!(40.0), &json!(false), &json!(true)), "{m}");
+    assert_eq!(usage["context"].as_u64().unwrap(), usage["input"].as_u64().unwrap() + 60);
+    let again = open(t.folder.path(), &t.world, &Default::default());
+    assert_eq!(again.call("chat", json!({ "id": id })).await.unwrap()["messages"][1]["usage"], *usage, "also after a restart");
+
+    // an app that says nothing about it is timed while it writes
+    let id = t.ask(None, QWEN, "write slowly").await;
+    let usage = t.done(&id).await["usage"].clone();
+    assert!(usage["speed"].as_f64().is_some_and(|s| s > 1.0) && usage["output"].as_u64().unwrap() > 60, "{usage}");
 }
 
 #[tokio::test]
@@ -53,6 +63,7 @@ async fn stopping_keeps_what_was_written() {
     t.call("stop", json!({ "id": id })).await;
     let m = t.done(&id).await;
     assert_eq!(m["state"], "stopped");
+    assert_eq!(m["usage"], Value::Null, "what a broken off answer took is not known");
     assert!(m["body"].as_str().unwrap().starts_with("word1 word2 word3") && !m["body"].as_str().unwrap().contains("word60"));
     // the model app was told too, it is not still writing for nobody
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;

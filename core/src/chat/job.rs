@@ -59,10 +59,10 @@ impl Job {
         for t in &tools {
             t.ended(&self.answer).await;
         }
-        let (body, thinking, thinking_ms) = {
+        let (body, thinking, thinking_ms, usage) = {
             let mut d = held(draft);
             d.stop_thinking();
-            (d.body.clone(), d.thinking.clone(), d.thinking_ms)
+            (d.body.clone(), d.thinking.clone(), d.thinking_ms, d.usage.clone())
         };
         let (state, problem, written) = match end {
             None => (State::Stopped, None, None),
@@ -70,7 +70,9 @@ impl Job {
             Some(Ok(_)) if body.trim().is_empty() => (State::Failed, Some(Problem::new("empty_answer").app(&self.model.source_name)), None),
             Some(Ok(w)) => (State::Done, w.0.cut_short.then(|| Problem::new("cut_short")), Some(w)),
         };
-        let finish = Finish { state, problem: problem.as_ref(), body: &body, thinking: &thinking, thinking_ms, total_ms: started.elapsed().as_millis() as i64 };
+        // what a round took is only known at its end, so an answer that broke off has no true count
+        let usage = (state == State::Done).then_some(&usage);
+        let finish = Finish { state, problem: problem.as_ref(), body: &body, thinking: &thinking, thinking_ms, total_ms: started.elapsed().as_millis() as i64, usage };
         if let Err(p) = self.all.store.finish(&self.answer, &finish) {
             (self.all.tell)(Event::Problem { problem: p });
         }

@@ -76,6 +76,17 @@ if (-not (Get-ChildItem "$env:APPDATA\app.prometheus.desktop\copies\*.db")) { th
 
 Close-App $run
 
+# damaged data that no copy can replace: the app says so, starts fresh when asked, and throws nothing away
+$data = "$env:APPDATA\app.prometheus.desktop"
+Remove-Item "$data\prometheus.db-*"
+Get-ChildItem "$data\prometheus.db", "$data\copies\*.db" | ForEach-Object { Set-Content $_.FullName 'not a database' }
+$run = Open-App
+node screens/installed-damaged.ts
+if ($LASTEXITCODE -ne 0) { throw 'Prometheus could not start fresh after its data was damaged' }
+if (-not $run.WaitForExit(15000)) { throw 'The app that could not open the data is still running' }
+if (-not (Select-String -Quiet 'not a database' "$data\kept-*\prometheus.db")) { throw 'The damaged data was not kept' }
+Close-App (Get-Process prometheus | Select-Object -First 1)
+
 Start-Process "$env:LOCALAPPDATA\Prometheus\uninstall.exe" '/S' -Wait
 Start-Sleep 5
 if (Test-Path $app) { throw 'It was not removed' }

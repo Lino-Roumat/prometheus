@@ -1,3 +1,4 @@
+import type { Locator } from 'playwright/test'
 import { answer, ask, box, expect, test } from './run'
 
 test('chat menus, contextual actions and usage details', async ({ page, open }) => {
@@ -8,13 +9,14 @@ test('chat menus, contextual actions and usage details', async ({ page, open }) 
   await expect(answer(page).locator('.under')).toHaveCSS('opacity', '0')
   await answer(page).hover()
   await expect(answer(page).locator('.under')).toHaveCSS('opacity', '1')
-  await answer(page).getByRole('button', { name: /tokens\/s/ }).hover()
+  // the pretend model app says 60 words' worth in 1.5 seconds, however long the whole answer took
+  const speed = answer(page).getByRole('button', { name: /tokens\/s/ })
+  await expect(speed).toHaveText('40.0 tokens/s')
+  await speed.hover()
   await expect(page.getByRole('tooltip')).toContainText('Total tokens')
+  const said = await page.getByRole('tooltip').textContent()
   await page.locator('.bubble').click({ button: 'right' })
   await expect(page.locator('.popup')).toContainText('Edit question')
-  await page.keyboard.press('Escape')
-  await box(page).click({ button: 'right' })
-  await expect(page.locator('.popup')).toContainText('Paste')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'New chat' }).click()
   await ask(page, 'About mountains')
@@ -23,6 +25,40 @@ test('chat menus, contextual actions and usage details', async ({ page, open }) 
   await page.locator('.popup').getByRole('button', { name: 'Pin', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Pinned' }).locator('.chat-link')).toHaveCount(1)
   expect(await page.locator('.brand').evaluate(el => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))).toBe(false)
+  // what an answer took is part of it: nothing changes when Prometheus is opened again
+  await page.reload()
+  await page.locator('.chat-link').last().click()
+  await expect(page.locator('.bubble')).toHaveText('About rivers')
+  await speed.hover()
+  await expect(speed).toHaveText('40.0 tokens/s')
+  await expect(page.getByRole('tooltip')).toHaveText(said!)
+})
+
+test('right-click: Windows helps with writing and pictures, Prometheus with links and words', async ({ page, open }) => {
+  const address = await open('ollama')
+  /** Whether the menu of Windows opens there. */
+  const windows = (at: Locator) => at.evaluate((el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+  const items = page.locator('.popup .item')
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  await page.locator('input[type=file]').setInputFiles({ name: 'sea.png', mimeType: 'image/png', buffer: png })
+  await expect(page.getByRole('img', { name: 'sea.png' })).toBeVisible()
+  expect(await windows(page.getByRole('img', { name: 'sea.png' }))).toBe(true)
+  await page.getByRole('button', { name: 'Remove sea.png' }).click()
+  expect(await windows(box(page))).toBe(true)
+  await expect(items).toHaveCount(0)
+
+  await ask(page, 'see [this page](https://example.com/a)')
+  await expect(answer(page).getByText(/Worked for/)).toBeVisible()
+  await answer(page).getByRole('link').click({ button: 'right' })
+  await expect(items).toHaveText(['Open link', 'Copy link', 'Copy', 'Try again'])
+  await items.getByText('Copy link').click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('https://example.com/a')
+  await answer(page).getByRole('link').click({ button: 'right' })
+  await items.getByText('Open link').click()
+  await expect.poll(async () => (await page.request.get(`${address}/api/shell/any`)).json()).toContainEqual({ name: 'open_link', args: { url: 'https://example.com/a' } })
+  // beside the link there is nothing to open
+  await answer(page).locator('.status').click({ button: 'right' })
+  await expect(items).toHaveText(['Copy', 'Try again'])
 })
 
 test('model aliases and work display are remembered', async ({ page, open }) => {

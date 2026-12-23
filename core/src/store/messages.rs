@@ -48,6 +48,22 @@ pub struct FilesLeft {
     pub pictures: i64,
 }
 
+/// What an answer took, all its rounds together. Tokens are the small pieces models read and write.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    pub input: u64,
+    pub output: u64,
+    /// How full the model's memory was in the last round.
+    pub context: u64,
+    pub limit: Option<u64>,
+    /// Tokens per second while it wrote. Loading, reading, tools and waiting for the person don't count.
+    pub speed: Option<f64>,
+    /// The model app did not say how much it read, so Prometheus estimated it. The same for what it wrote.
+    pub input_guessed: bool,
+    pub output_guessed: bool,
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
@@ -64,6 +80,8 @@ pub struct Message {
     pub place: Option<Place>,
     pub thinking_ms: Option<i64>,
     pub total_ms: Option<i64>,
+    /// None for a question, an answer that was not finished, and answers from before this was kept.
+    pub usage: Option<Usage>,
     pub left_out: i64,
     pub files_left: Option<FilesLeft>,
     /// How many remembered facts did not fit.
@@ -96,9 +114,10 @@ pub struct Finish<'a> {
     pub thinking: &'a str,
     pub thinking_ms: Option<i64>,
     pub total_ms: i64,
+    pub usage: Option<&'a Usage>,
 }
 
-const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at, files_left, facts_left";
+const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at, files_left, facts_left, usage";
 
 fn read(r: &Row) -> rusqlite::Result<Message> {
     Ok(Message {
@@ -119,6 +138,7 @@ fn read(r: &Row) -> rusqlite::Result<Message> {
         created_at: r.get(14)?,
         files_left: r.get::<_, Option<String>>(15)?.and_then(|t| serde_json::from_str(&t).ok()),
         facts_left: r.get(16)?,
+        usage: r.get::<_, Option<String>>(17)?.and_then(|t| serde_json::from_str(&t).ok()),
         memory: None,
         steps: vec![],
         changes: None,
@@ -291,8 +311,8 @@ impl Store {
         let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute(
-            "UPDATE messages SET state = ?2, problem = ?3, body = ?4, thinking = ?5, thinking_ms = ?6, total_ms = ?7 WHERE id = ?1",
-            params![id, f.state.text(), f.problem.map(serde_json::to_string).transpose()?, f.body, f.thinking, f.thinking_ms, f.total_ms],
+            "UPDATE messages SET state = ?2, problem = ?3, body = ?4, thinking = ?5, thinking_ms = ?6, total_ms = ?7, usage = ?8 WHERE id = ?1",
+            params![id, f.state.text(), f.problem.map(serde_json::to_string).transpose()?, f.body, f.thinking, f.thinking_ms, f.total_ms, f.usage.map(serde_json::to_string).transpose()?],
         )?;
         tx.execute("UPDATE chats SET updated_at = ?2 WHERE id = (SELECT chat_id FROM messages WHERE id = ?1)", params![id, now()])?;
         steps::stop(&tx, id)?;

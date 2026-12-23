@@ -43,6 +43,10 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .home { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 24px; padding: 24px; overflow-y: auto; }
 .home h1 { margin-bottom: 16px; font-size: 3.75rem; line-height: 1.12; letter-spacing: -.03em; text-align: center; }
 .home .composer { width: 100%; max-width: 45rem; }
+.stuck { gap: 16px; text-align: center; }
+.home.stuck h1 { margin: 8px 0 0; font-size: 2.25rem; letter-spacing: -.02em; }
+.stuck > p, .stuck > small { max-width: 34rem; overflow-wrap: anywhere; }
+.stuck > .actions { margin-top: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .recent-cells { flex: none; display: flex; border-top: 1px solid var(--line); }
 .recent-cells button { flex: 1 1 0; min-width: 0; padding: 20px 24px 22px; display: flex; flex-direction: column; gap: 8px; }
 .recent-cells button + button { border-left: 1px solid var(--line); }

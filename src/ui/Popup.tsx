@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { notify } from '../store'
+import { shell } from '../host'
+import { attempt, notify } from '../store'
+import { text } from '../text'
 
-type Point = { x: number; y: number; owner: HTMLElement }
+type Point = { x: number; y: number; owner: HTMLElement; link?: string }
 
 // The browser's top layer keeps the menu above later rows and outside scrolling containers.
 function Popup({ point, close, children }: { point: Point; close: () => void; children: ReactNode }) {
@@ -52,49 +54,56 @@ function Popup({ point, close, children }: { point: Point; close: () => void; ch
   )
 }
 
+/** Windows' own menu is better here: it corrects spelling, pastes without asking, and saves pictures. */
+const leftToWindows = (at: Element) => !!at.closest('textarea, input, img')
+const linkAt = (at: Element) => at.closest('a')?.getAttribute('href') ?? undefined
+const selected = () => window.getSelection()?.toString() ?? ''
+const copy = (words: string) => void navigator.clipboard.writeText(words).catch(notify)
+
+function LinkItems({ url }: { url: string }) {
+  return <>
+    <button className="item" onClick={() => void attempt(shell('open_link', { url }))}>{text.openLink}</button>
+    <button className="item" onClick={() => copy(url)}>{text.copyLink}</button>
+  </>
+}
+
+/** The menu of one thing on the screen. On a link inside it, what can be done with the link comes first. */
 export function usePopup() {
   const [point, setPoint] = useState<Point | null>(null)
   const open = (e: MouseEvent<HTMLElement>) => {
+    const at = e.target as Element
+    if (e.type !== 'click' && leftToWindows(at)) return
     e.preventDefault()
     e.stopPropagation()
     const owner = e.currentTarget
     const r = owner.getBoundingClientRect()
-    setPoint(e.type === 'click' ? { owner, x: r.right - 192, y: r.bottom + 2 } : { owner, x: e.clientX, y: e.clientY })
+    setPoint(e.type === 'click' ? { owner, x: r.right - 192, y: r.bottom + 2 } : { owner, x: e.clientX, y: e.clientY, link: linkAt(at) })
   }
-  const render = (items: ReactNode) => point && <Popup point={point} close={() => setPoint(null)}>{items}</Popup>
+  const render = (items: ReactNode) => point && (
+    <Popup point={point} close={() => setPoint(null)}>{point.link && <LinkItems url={point.link} />}{items}</Popup>
+  )
   return { open, render, shown: !!point }
 }
 
+/** Everywhere else: links and selected words. The rest of the browser's menu, such as Reload, has no place in an app. */
 export function TextMenu() {
   const [point, setPoint] = useState<Point | null>(null)
   useLayoutEffect(() => {
     const menu = (e: globalThis.MouseEvent) => {
+      const at = e.target
+      if (at instanceof Element && leftToWindows(at)) return
       e.preventDefault()
-      const owner = e.target
-      if (!(owner instanceof HTMLElement)) return
-      if (owner instanceof HTMLTextAreaElement || (owner instanceof HTMLInputElement && owner.selectionStart !== null) || window.getSelection()?.toString()) {
-        setPoint({ owner, x: e.clientX, y: e.clientY })
-      }
+      if (!(at instanceof HTMLElement)) return
+      const link = linkAt(at)
+      if (link || selected()) setPoint({ owner: at, x: e.clientX, y: e.clientY, link })
     }
     document.addEventListener('contextmenu', menu)
     return () => document.removeEventListener('contextmenu', menu)
   }, [])
   if (!point) return null
-  const el = point.owner
-  const field = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement ? el : null
-  const secret = field?.type === 'password'
-  const selected = field ? field.value.slice(field.selectionStart!, field.selectionEnd!) : window.getSelection()?.toString()
-  const insert = (words: string) => {
-    if (!field?.isConnected) return
-    field.focus()
-    document.execCommand(words ? 'insertText' : 'delete', false, words)
-  }
+  const words = selected()
   return <Popup point={point} close={() => setPoint(null)}>
-    {selected && !secret && <button className="item" onClick={() => void navigator.clipboard.writeText(selected).catch(notify)}>Copy</button>}
-    {field && !field.readOnly && <>
-      {selected && !secret && <button className="item" onClick={() => document.execCommand('cut')}>Cut</button>}
-      <button className="item" onClick={() => void navigator.clipboard.readText().then(s => s && insert(s)).catch(notify)}>Paste</button>
-    </>}
-    {field && <button className="item" onClick={() => field.select()}>Select all</button>}
+    {point.link && <LinkItems url={point.link} />}
+    {words && <button className="item" onClick={() => copy(words)}>{text.copy}</button>}
   </Popup>
 }

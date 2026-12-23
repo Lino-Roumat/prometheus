@@ -64,12 +64,14 @@ export function lookOfSending(s: Step, a: Asked): Look {
     }
   }
   const files = (a.files ?? []) as One[]
-  const secret = files.filter((one) => one.secret).map((one) => one.path)
+  const secret = files.filter((one) => one.secret)
+  const [gone, there] = [secret.filter((one) => one.kind === 'deleted'), secret.filter((one) => one.kind !== 'deleted')]
   const facts: Look['facts'] = [to]
   if (a.to) facts.push([f.on, `#${a.to.number} ${a.to.title}`])
   facts.push([f.title, title])
   if (about) facts.push([f.about, <Words text={about} />])
-  if (secret.length) facts.push([f.passwords, t.passwords(secret)])
+  if (there.length) facts.push([f.passwords, t.passwords(there.map((one) => one.path))])
+  if (gone.length) facts.push([f.passwords, t.passwordsGone(gone.map((one) => one.path))])
   if (a.kept?.length) facts.push([f.kept, t.kept(a.kept)])
   facts.push([f.undo, t.undoSend])
   return { icon: 'pull', title: a.to ? t.add(a.to.number) : t.open, why: t.sendWhy, facts, yes: t.send, no: t.no, below: <Files files={files} /> }

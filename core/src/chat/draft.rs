@@ -1,5 +1,6 @@
 //! What has arrived of an answer that is being written.
 
+use crate::store::Usage;
 use crate::wire::{Piece, ToolCall};
 use serde_json::Value;
 use std::sync::{Mutex, MutexGuard};
@@ -17,6 +18,8 @@ pub struct Draft {
     sealed: Vec<Value>,
     thinking_from: Option<Instant>,
     pub thinking_ms: Option<i64>,
+    /// What the rounds that ended took.
+    pub usage: Usage,
 }
 
 /// What a model wrote in one round.

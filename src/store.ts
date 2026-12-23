@@ -9,6 +9,8 @@ export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memo
 
 export interface State {
   ready: boolean
+  /** Why the saved data could not be opened. */
+  stuck: Problem | null
   view: View
   chats: Chat[]
   projects: Project[]
@@ -41,7 +43,7 @@ export interface State {
 }
 
 let state: State = {
-  ready: false, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], open: null, sources: null, settings: {}, favourites: [],
+  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], open: null, sources: null, settings: {}, favourites: [],
   presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {},
 }
 const watchers = new Set<() => void>()
@@ -72,8 +74,13 @@ export async function attempt<T>(work: Promise<T>): Promise<T | null> {
 // ---- start and events
 
 export async function start() {
-  await listen(onEvent)
-  const s = await call<Start>('start')
+  let s: Start
+  try {
+    await listen(onEvent)
+    s = await call<Start>('start')
+  } catch (e) {
+    return set({ stuck: asProblem(e) })
+  }
   set({ ...s, ready: true })
   await lookForModels()
 }
@@ -90,15 +97,7 @@ function withNews(open: OpenChat): OpenChat {
   return open
 }
 
-// Only numeric measurements are cached. Never keep a second copy of conversations.
-export const usage = new Map<string, Extract<CoreEvent, { type: 'usage' }>>()
-
 function onEvent(e: CoreEvent) {
-  if (e.type === 'usage') {
-    usage.set(e.messageId, e)
-    if (usage.size > 2000) usage.delete(usage.keys().next().value!)
-    return
-  }
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
   if (e.type === 'models') return void lookForModels()
@@ -216,6 +215,7 @@ export function openProject(id: string) {
 
 let looking: Promise<void> | null = null
 export function lookForModels(): Promise<void> {
+  if (!state.ready) return Promise.resolve()
   looking ??= attempt(call<Source[]>('sources')).then((sources) => {
     looking = null
     if (sources) set({ sources })

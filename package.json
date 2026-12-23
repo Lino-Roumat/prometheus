@@ -1,12 +1,12 @@
 {
   "name": "prometheus",
   "private": true,
-  "version": "1.5.1",
+  "version": "1.5.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "check": "tsc --noEmit && node scripts/check-size.mjs",
+    "check": "tsc --noEmit && node scripts/check-size.mjs && node scripts/check-words.mjs",
     "test": "vitest run src",
     "screens": "npm run build && cargo build -p prometheus-trial && playwright test --trace off",
     "tauri": "tauri"

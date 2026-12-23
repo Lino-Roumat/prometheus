@@ -14,8 +14,11 @@
 - **The core owns the truth.** The screen keeps nothing that would be missed. An answer keeps being written when another chat is opened, and its words are saved as they come.
 - **One door.** The screen only uses `call`, `shell` and `listen` from `src/host.ts`. `call` ends in `core/src/calls.rs`; `shell` is for what only the computer can do. Every new `shell` command is added in `src-tauri/src/main.rs` and in the pretend one, `trial/src/bin/bridge.rs`.
 - **Problems are codes.** The core sends `Problem { code, app, detail }`; the words are in `src/text/problems.ts`.
-- **All words on screen are in `src/text/`.**
+- **All words on screen are in `src/text/`.** `scripts/check-words.mjs` finds the ones written elsewhere.
+- **Right-click belongs to Windows in text boxes and on pictures**, because its menu corrects spelling, pastes and saves pictures. Everywhere else `src/ui/Popup.tsx` shows ours.
+- **What an answer took is measured once**, in `core/src/chat/count.rs`, and saved with the answer. The speed counts only the time spent writing, as the model app says it or as the words came in. What was not measured is not shown.
 - **A chat is a tree.** Editing a question or trying again adds a branch, so nothing is overwritten. `chats.head` is the last message of the version on screen.
+- **Damaged data is never thrown away.** `core/src/backup.rs` goes back to the newest copy that works. When none does, the app opens on `src/Stuck.tsx`, and only the person can start fresh, which moves the old files aside.
 - **Data upgrades only add.** Never change `core/src/store/schema.sql` once released; add a new file to `UPGRADES` in `store/mod.rs`.
 - **Nothing about files, documents and pages is saved apart.** `src/panel/` finds them in the answers each time; the same name again is a new version. The panel opens in any chat with a list of what is in it, worked out the same way (`src/panel/contents.ts`).
 - **A project only adds to a question.** `core/src/chat/project.rs` puts its instructions and files in front of the conversation each time; nothing of it is copied into the chats. When the files are too long, the parts closest to the question are chosen and the answer says so.
@@ -33,7 +36,8 @@
 - **GitHub has one door too**, `core/src/github/`. Reading is free. Whatever is sent there is asked first, every time, and what is sent is exactly what the person saw: it is worked out before the question (`bundle.rs`), and goes as one new version. Older versions that were saved in git on this PC stay there, because they may hold things nobody was shown. Models can't merge.
   - The person signs in with a short code on GitHub (`sign_in.rs`). The app holds no secret of its own, only the public name of the GitHub App it signs in as, in `Site::default`. That GitHub App may read and write code, issues and pull requests, read test results, and nothing else, and only in the repositories the person chose there.
   - Git is built in (`folder.rs`), so nobody needs to install it. Programs of the agent can write in a project's `.git`, so its settings are not believed, and git reaches GitHub through our own web requests (`wire.rs`), which know one address. The key never comes near a project or a program.
-  - The tools only reach the repository of their project. New files matching sensitive names are excluded. A change to a tracked sensitive path blocks the upload. This filename filter cannot recognize every credential.
+  - The tools only reach the repository of their project. New files matching sensitive names are excluded. A change to a tracked sensitive path blocks the upload; taking such a file out is allowed, alone or with an example file and `.gitignore`, so that its words can't travel along under another name. This filename filter cannot recognize every credential.
+  - After sending, the PC's own main version steps back to GitHub's when everything in it was sent. What stood there before stays under `refs/prometheus/saved`.
   - Whatever changes the folder goes through `Session::change`, so undo covers it. What was sent stays on GitHub.
   - The pretend GitHub, `trial/src/sim/github.rs`, uses real git repositories. The tests need git installed.
 - **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
@@ -45,7 +49,7 @@
 ## Checks
 
 ```
-npm run check                        # types and file sizes
+npm run check                        # types, file sizes, and words outside src/text
 npm test                             # small parts of the interface
 cargo test -p prometheus-core -p prometheus-trial
 npm run screens                      # the real screens, with pretend models
@@ -63,6 +67,6 @@ This starts `.github/workflows/release.yml`: it runs every check above, tries th
 
 The About section calls two desktop commands. The first keeps a stable release offer in Rust. The second accepts only the version that was offered. The model and the renderer cannot supply an installer path or URL. No background polling or GitHub connector token is involved.
 
-The Windows job hashes the tested installer. The release job checks the downloaded artifact against that hash and records it in the job name `Publish v<version> SHA256 <digest>`. Keep this name and the x64 NSIS filename stable. The updater requires a successful Release run on main for the target commit, a matching publish job, a GitHub Actions release and asset, and matching SHA-256 values before and after the backup. The trust boundary is GitHub and this repository's release workflow. The installer remains unsigned. If the workflow record is unavailable, the in-app install stops.
+The Windows job hashes the tested installer. The release job checks the downloaded artifact against that hash and records it in the job name `Publish v<version> SHA256 <digest>`. Keep this name and the x64 NSIS filename stable. Copies made before an update have a time in their name and are counted apart from the daily ones. The updater requires a successful Release run on main for the target commit, a matching publish job, a GitHub Actions release and asset, and matching SHA-256 values before and after the backup. The trust boundary is GitHub and this repository's release workflow. The installer remains unsigned. If the workflow record is unavailable, the in-app install stops.
 
-For an upgrade test, install the previous release, keep a project, and run the Windows installer with the update flag as in `scripts/try-installer.ps1`. After the first release with this button, also test the complete Settings flow on a disposable Windows profile. Verify the backup has the project and that cancelling a prompt leaves the app running. To roll back this patch, close Prometheus, keep a copy of the data directory and reinstall v1.5.0. Both use schema 7.
+For an upgrade test, install the previous release, keep a project, and run the Windows installer with the update flag as in `scripts/try-installer.ps1`. After the first release with this button, also test the complete Settings flow on a disposable Windows profile. Verify the backup has the project and that cancelling a prompt leaves the app running. 1.5.2 upgrades the data to schema 8, so an older version can't open it. To go back, close Prometheus, keep the data directory somewhere else, put the copy made before the update in its place as `prometheus.db`, and reinstall v1.5.1.

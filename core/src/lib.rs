@@ -1,7 +1,7 @@
 //! Prometheus without its screen. See ARCHITECTURE.md for how the parts fit together.
 
 pub mod agent;
-mod backup;
+pub mod backup;
 mod calls;
 mod chat;
 pub mod events;
@@ -79,9 +79,7 @@ impl App {
         let idle = || if self.answers.busy_chats().is_empty() { Ok(()) } else { Err(Problem::new("update_busy")) };
         idle()?;
         let (store, dir) = (self.store.clone(), self.copies_dir.clone());
-        let made = tokio::task::spawn_blocking(move || {
-            backup::daily(&store, &dir, &format!("{}T{}", backup::today(), store::now()))
-        }).await;
+        let made = tokio::task::spawn_blocking(move || backup::before_update(&store, &dir)).await;
         if !matches!(made, Ok(Ok(true))) {
             return Err(Problem::new("update_backup"));
         }
