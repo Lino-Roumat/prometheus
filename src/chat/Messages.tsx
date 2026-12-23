@@ -155,7 +155,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
       <div className="status" role="status">
         <Nano mood={status.mood} size={52} place={m.place ?? 'local'} />
         {steps
-          ? <button type="button" className="quiet" data-live={live} aria-expanded={open} onClick={() => setOpen(!open)}>{status.words}<Icon name={open ? 'down' : 'right'} size={16} /></button>
+          ? <button type="button" className="step-line" data-live={live} aria-expanded={open} onClick={() => setOpen(!open)}>{status.words}<Icon name={open ? 'down' : 'right'} size={16} /></button>
           : <span data-live={live}>{status.words}</span>}
       </div>
       {steps && open && <Steps m={m} live={live} thinking={live && status.words === t.thinking} />}

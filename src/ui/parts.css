@@ -1,6 +1,5 @@
 /* Buttons, switches, menus and dialogs, shared by every page. */
 .button { height: 2.5rem; padding: 0 1rem; border-radius: 8px; background: var(--soft); font-weight: 500; white-space: nowrap; display: flex; align-items: center; gap: .5rem; flex: none; }
-.button:hover:enabled { background: var(--soft2); }
 .button.main { background: var(--pri); color: var(--prit); }
 .button.main:hover:enabled { opacity: .86; }
 .button.danger { color: var(--bad); }
@@ -13,7 +12,6 @@
 
 .pick { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--soft); flex: none; }
 .pick button { height: 2.125rem; padding: 0 .875rem; border-radius: 7px; white-space: nowrap; }
-.pick button:hover { background: var(--soft2); }
 .pick button[aria-pressed='true'] { background: var(--pri); color: var(--prit); }
 
 .switch { width: 44px; height: 28px; padding: 4px; border-radius: 8px; background: var(--off); flex: none; }

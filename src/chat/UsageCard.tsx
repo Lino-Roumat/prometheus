@@ -5,6 +5,14 @@ import { text } from '../text'
 
 const t = text.usage
 
+/** How much of the model's memory may be used before the card warns. */
+const NEARLY_FULL = .8
+
+/** One bar, filled in parts from the left: each is a share of the whole. */
+const Bar = ({ parts }: { parts: number[] }) => (
+  <div className="usage-bar" aria-hidden>{parts.map((part, i) => <i key={i} style={{ width: `${Math.min(100, part * 100).toFixed(1)}%` }} />)}</div>
+)
+
 /** What an answer took: its speed under the answer, the rest when the person points at it. */
 export function UsageCard({ m }: { m: Message }) {
   const [shown, show] = useState(false)
@@ -33,22 +41,30 @@ export function UsageCard({ m }: { m: Message }) {
   if (!m.usage) return null
   const { input, output, context, limit, speed, inputGuessed, outputGuessed } = m.usage
   const either = inputGuessed || outputGuessed
+  const total = input + output
+  const rate = speed == null ? null : (outputGuessed ? '≈' : '') + speed.toFixed(1)
   return (
     <div className="speed" onMouseEnter={() => show(true)} onMouseLeave={() => show(false)}
       onFocus={() => show(true)} onBlur={() => show(false)} onKeyDown={e => e.key === 'Escape' && show(false)}>
       <button type="button" className="quiet" aria-describedby={shown ? id : undefined} onClick={() => show(true)}>
-        {speed == null ? t.title : t.speed((outputGuessed ? '≈' : '') + speed.toFixed(1))}
+        {rate ? t.speed(rate) : t.title}
       </button>
       {shown && <div ref={card} id={id} role="tooltip" className="usage-card">
         <b>{alias || m.modelName}</b>
         <small>{[model?.sourceName, m.place && text.place[m.place], model?.id ?? (alias && m.modelName)].filter(Boolean).join(' · ')}</small>
-        <div>{t.context} <b>{limit ? t.of(t.amount(context, either), limit) : t.amount(context, either)}</b></div>
-        {!!limit && <progress max={limit} value={context} aria-label={t.context} />}
-        <div>{t.input} <b>{t.amount(input, inputGuessed)}</b></div>
-        <div>{t.output} <b>{t.amount(output, outputGuessed)}</b></div>
-        <div>{t.total} <b>{t.amount(input + output, either)}</b></div>
-        {m.totalMs != null && <div>{t.elapsed} <b>{t.seconds(m.totalMs)}</b></div>}
-        <small>{t.note}{either && ` ${t.estimated}`}</small>
+        {rate && <div className="usage-rate"><b>{rate}</b><span>{t.perSecond}</span></div>}
+        {!!limit && <div className="usage-row">
+          <div><span>{t.context}</span><b>{t.of(t.amount(context, either), limit)}</b></div>
+          <Bar parts={[context / limit]} />
+          <small>{context / limit > NEARLY_FULL ? t.full : t.room}</small>
+        </div>}
+        {total > 0 && <div className="usage-row">
+          <div><span>{t.used}</span><b>{t.amount(total, either)}</b></div>
+          <Bar parts={[input / total, output / total]} />
+          <small>{t.usedAbout(t.amount(input, inputGuessed), t.amount(output, outputGuessed))}</small>
+        </div>}
+        {either && <small>{t.estimated}</small>}
+        {m.totalMs != null && <div className="usage-time"><span>{t.worked}</span><b>{t.seconds(m.totalMs)}</b></div>}
       </div>}
     </div>
   )
