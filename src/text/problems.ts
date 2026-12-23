@@ -75,6 +75,10 @@ const said: Record<string, Say> = {
   github_too_many: () => 'Far too many files changed. Most likely something was built or downloaded into the project.',
   github_workflow: () => 'Prometheus may not change how GitHub builds and tests a project. Do that part on GitHub.',
   github_half: () => 'The changes are on GitHub, but the pull request could not be opened. Try again.',
+  github_pushed: () => 'GitHub received the branch, but the local checkout could not be updated. Check the branch on GitHub before retrying.',
+  github_review_size: () => 'The full text preview exceeds the 2 MB limit. Split the changes into smaller pull requests.',
+  github_staging: () => 'A staged edit differs from the working file. Resolve the staging difference in Git first.',
+  github_sensitive: () => 'A tracked file that may contain passwords changed. Review it locally and exclude the change before sending.',
   github_changed: () => 'The project changed while you were deciding, so nothing was sent.',
   folder_taken: () => 'There is already something with this name in that place. Choose another place.',
   folder_locked: () => 'Another program is using git in the project’s folder. Try again in a moment.',
@@ -93,12 +97,17 @@ const said: Record<string, Say> = {
   bad_link: () => 'This link can’t be opened.',
   storage: () => 'Your data could not be saved. Check that the disk is not full.',
   copy_failed: () => 'Today’s copy could not be made. Check that the disk is not full.',
+  update_network: () => 'Could not reach GitHub. Check your connection and try again later.',
+  update_unverified: () => 'The release changed or could not be verified. Nothing was installed. Check again later.',
+  update_busy: () => 'Wait for active chats and other tasks to finish, then try again.',
+  update_backup: () => 'The backup could not be verified. Nothing was installed. Check your free disk space.',
+  update_launch: () => 'Windows could not start the installer. Your backup is safe.',
   newer_data: () => 'Your data was saved by a newer Prometheus. Install the latest version to open it.',
-  nothing_to_restore: () => 'Your saved data was damaged and there was no copy yet. The damaged file is kept beside the new one.',
+  nothing_to_restore: () => 'No usable backup was found. Prometheus stopped to protect your data. Keep the original database and copies folder for recovery.',
 }
 
 export function explain(p: Problem): { text: string; detail: string | null } {
-  if (p.code === 'restored') return { text: `Your saved data was damaged, so Prometheus went back to the copy of ${p.detail}. The damaged file is kept.`, detail: null }
+  if (p.code === 'restored') return { text: `Prometheus restored your data from the backup dated ${p.detail}. Any damaged original was kept.`, detail: null }
   const say = said[p.code]
   return { text: say ? say(p.app ?? 'The model app') : 'Something unexpected happened.', detail: p.detail ?? null }
 }

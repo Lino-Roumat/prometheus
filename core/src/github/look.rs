@@ -87,11 +87,21 @@ fn encoded(words: &str) -> String {
 
 impl GitHub {
     pub async fn issues(&self, repo: &Repo, pulls: bool, state: &str, words: &str, room: usize) -> Looked {
+        let mut partial = false;
         let found: Vec<Value> = if words.trim().is_empty() {
-            // the list of issues holds pull requests as well
-            let (kind, most) = if pulls { ("pulls", MOST) } else { ("issues", MOST * 4) };
-            let all = self.api.list(&format!("/repos/{}/{kind}?state={state}&sort=updated&direction=desc", repo.name), None, most).await?;
-            all.into_iter().filter(|i| pulls || !i["pull_request"].is_object()).take(MOST).collect()
+            let kind = if pulls { "pulls" } else { "issues" };
+            let path = format!("/repos/{}/{kind}?state={state}&sort=updated&direction=desc", repo.name);
+            let mut found = vec![];
+            // GitHub returns issues mixed with PRs. Count after filtering and disclose
+            // the limit if ten full pages still do not yield enough issues.
+            for page in 1..=10 {
+                let v = self.api.get(&format!("{path}&per_page=100&page={page}")).await?;
+                let rows = v.as_array().ok_or_else(|| Problem::new("github_trouble"))?;
+                found.extend(rows.iter().filter(|i| pulls || !i["pull_request"].is_object()).take(MOST - found.len()).cloned());
+                if rows.len() < 100 || found.len() == MOST { break; }
+                partial = page == 10;
+            }
+            found
         } else {
             let kind = if pulls { "pr" } else { "issue" };
             let state = if state == "all" { String::new() } else { format!(" state:{state}") };
@@ -100,7 +110,12 @@ impl GitHub {
             let q = encoded(&format!("{} repo:{} is:{kind}{state}", plain.trim(), repo.name));
             self.api.list(&format!("/search/issues?q={q}&sort=updated"), Some("items"), MOST).await?
         };
-        let shown = json!({ "count": found.len() });
+        let mut shown = json!({ "count": found.len() });
+        if partial {
+            shown["partial"] = json!(true);
+            let list = fit(found.iter().map(one_line).collect(), room);
+            return Ok((format!("Only the latest 1,000 issues and pull requests were checked. Older issues may exist. Try a keyword.\n{OTHERS}\n{list}"), shown));
+        }
         if found.is_empty() {
             return Ok((format!("There are no {} like that.", if pulls { "pull requests" } else { "issues" }), shown));
         }

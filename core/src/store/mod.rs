@@ -47,19 +47,32 @@ pub fn new_id() -> String {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Store> {
+        let existing = path.try_exists()?;
+        if existing && path.metadata()?.len() == 0 {
+            return Err(Problem::new("damaged"));
+        }
         let mut db = Connection::open(path)?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
+        if existing {
+            validate(&db)?;
+        }
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.pragma_update(None, "foreign_keys", true)?;
-        let health: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
-        if health != "ok" {
-            return Err(Problem::new("damaged").detail(health));
-        }
         upgrade(&mut db)?;
         let store = Store { path: path.into(), db: Mutex::new(db) };
         store.tidy()?;
         Ok(store)
+    }
+
+    /// Check the snapshot without migrating it or removing unsent attachments.
+    pub(crate) fn verify(path: &Path) -> Result<()> {
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        validate(&db)?;
+        if db.prepare("PRAGMA foreign_key_check")?.exists([])? {
+            return Err(Problem::new("damaged"));
+        }
+        Ok(())
     }
 
     fn db(&self) -> MutexGuard<'_, Connection> {
@@ -93,6 +106,40 @@ impl Store {
         db.execute("VACUUM INTO ?1", [to.to_string_lossy()])?;
         Ok(())
     }
+}
+
+/// A blank SQLite file passes quick_check. Check the version and the tables expected at that
+/// version before running migrations. An actual new installation is the only version zero.
+fn validate(db: &Connection) -> Result<()> {
+    let have: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if have > UPGRADES.len() as i64 {
+        return Err(Problem::new("newer_data"));
+    }
+    let health: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+    if have < 1 || health != "ok" {
+        return Err(Problem::new("damaged"));
+    }
+    let required = [
+        "SELECT chats.id, chats.title, messages.body, messages.state, settings.key, files.id, message_files.file_id,
+         services.id, chosen_models.model_id, favourites.model, words.body FROM chats, messages, settings, files,
+         message_files, services, chosen_models, favourites, words",
+        "SELECT chats.project_id, messages.files_left, projects.id, project_files.file_id FROM chats, messages, projects, project_files",
+        "SELECT messages.learned, messages.facts_left, memories.id, memory_steps.message_id FROM messages, memories, memory_steps",
+        "SELECT message_id, shown FROM steps",
+        "SELECT web FROM chats",
+        "SELECT projects.folder, changes.task FROM projects, changes",
+        "SELECT repo FROM projects",
+    ];
+    for sql in required.iter().take(have as usize) {
+        if let Err(e) = db.prepare(sql) {
+            return Err(if e.sqlite_error_code() == Some(rusqlite::ErrorCode::Unknown) {
+                Problem::new("damaged").detail(e.to_string())
+            } else {
+                e.into()
+            });
+        }
+    }
+    Ok(())
 }
 
 fn upgrade(db: &mut Connection) -> Result<()> {

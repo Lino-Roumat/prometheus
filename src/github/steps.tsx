@@ -21,6 +21,8 @@ const more = (inside: (s: Step) => string | null) => (s: Step) => {
 function line(done: (s: Step) => string) {
   return (s: Step) => {
     const said = (s.state === 'failed' ? t.failed : s.state === 'refused' ? t.no : {}) as Record<string, string>
+    const code = (value(s, 'problem') as Problem | undefined)?.code
+    if (code === 'github_pushed' || code === 'github_half') return t.pushed
     return said[s.tool] ?? done(s)
   }
 }
@@ -35,7 +37,7 @@ export const githubKinds: Record<string, Kind> = {
     mood: 'think',
     now: (s) => t.listing[kind(s)],
     line: line((s) => t.listed[kind(s)] + t.withWords(s.state === 'done' ? field(s, 'words') : null)),
-    more: more((s) => t.found(number(s, 'count'))),
+    more: more((s) => value(s, 'partial') ? t.partial(number(s, 'count')) : t.found(number(s, 'count'))),
   },
   read_github: {
     mood: 'think',

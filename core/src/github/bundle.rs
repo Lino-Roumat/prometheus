@@ -3,7 +3,7 @@
 
 use super::folder::{broken, Folder};
 use super::wire::{address, Door};
-use crate::agent::{is_secret, difference};
+use crate::agent::{full_difference, is_secret};
 use crate::problem::{Problem, Result};
 use crate::store::Repo;
 use git2::{Delta, DiffFindOptions, IndexAddOption, Oid, PushOptions, RemoteCallbacks, Signature};
@@ -15,8 +15,8 @@ use std::path::Path;
 const MOST: usize = 1000;
 /// What the names of branches made here begin with.
 pub const OURS: &str = "prometheus/";
-/// Longer than this no one reads in a question. In letters, for all files together.
-const SHOWN: usize = 60_000;
+/// Keep the approval payload bounded. Reject over-budget text instead of silently cutting it.
+const SHOWN: usize = 2 * 1024 * 1024;
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct One {
@@ -24,7 +24,7 @@ pub struct One {
     pub path: String,
     pub added: usize,
     pub removed: usize,
-    /// None when it holds no words, may hold passwords, or is too long to show.
+    /// None for a binary file or text that is not UTF-8.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diff: Option<String>,
     pub secret: bool,
@@ -40,6 +40,8 @@ pub struct Bundle {
     after: Vec<Oid>,
     /// What the folder was on then.
     head: Oid,
+    branch: Option<String>,
+    staged: Oid,
 }
 
 /// Who it is from, as GitHub knows them. Their real address stays private.
@@ -54,6 +56,7 @@ impl Folder {
     pub fn bundle(&self, main: &str, adds: Option<&str>) -> Result<Bundle> {
         self.check_calm()?;
         let git = &self.git;
+        let original = self.branch();
         let head = git.head().and_then(|h| h.peel_to_commit()).map_err(broken)?;
         let there = self.there(adds.unwrap_or(main)).ok_or_else(|| Problem::new("github_missing"))?;
         let from = git.merge_base(head.id(), there).map_err(broken)?;
@@ -74,6 +77,7 @@ impl Folder {
 
         let mut index = git.index().map_err(broken)?;
         index.read(true).map_err(broken)?;
+        let staged = index.write_tree().map_err(broken)?;
         let old = after.iter().map(|id| git.find_commit(*id)?.tree()).collect::<std::result::Result<Vec<_>, _>>().map_err(broken)?;
         let known = |p: &Path| old.iter().any(|t| t.get_path(p).is_ok());
         let kept = RefCell::new(vec![]);
@@ -99,11 +103,37 @@ impl Folder {
             }
         }
         let tree = index.write_tree().map_err(broken)?;
+        let proposed = git.find_tree(tree).map_err(broken)?;
+        // Compare both sides before rename detection. Also check each proposed parent:
+        // a file absent from the PR diff may still change on the branch being pushed.
+        let base = git.find_commit(from).and_then(|c| c.tree()).map_err(broken)?;
+        for parent in old.iter().chain([&base]) {
+            let changes = git.diff_tree_to_tree(Some(parent), Some(&proposed), None).map_err(broken)?;
+            for d in changes.deltas() {
+                for f in [d.old_file(), d.new_file()] {
+                    if let Some(path) = f.path().filter(|p| is_secret(&p.to_string_lossy())) {
+                        return Err(Problem::new("github_sensitive").detail(path.to_string_lossy()));
+                    }
+                }
+            }
+        }
+        // A partially staged file may have a version that exists only in the index.
+        // Never replace that version with the working copy.
+        let before = head.tree().map_err(broken)?;
+        let stage = git.find_tree(staged).map_err(broken)?;
+        for d in git.diff_tree_to_tree(Some(&before), Some(&stage), None).map_err(broken)?.deltas() {
+            if let Some(p) = d.new_file().path() {
+                let entry = |t: &git2::Tree| t.get_path(p).ok().map(|e| (e.id(), e.filemode()));
+                if entry(&stage) != entry(&proposed) {
+                    return Err(Problem::new("github_staging").detail(p.to_string_lossy()));
+                }
+            }
+        }
         let files = self.files(from, tree)?;
         let mut kept = kept.into_inner();
         kept.sort();
         kept.dedup();
-        Ok(Bundle { files, kept, tree, after, head: head.id() })
+        Ok(Bundle { files, kept, tree, after, head: head.id(), branch: original, staged })
     }
 
     /// Whether everything of an older version is in a newer one.
@@ -119,10 +149,18 @@ impl Folder {
             return Err(Problem::new("github_too_many").detail(diff.deltas().len().to_string()));
         }
         diff.find_similar(Some(DiffFindOptions::new().renames(true))).map_err(broken)?;
-        let words = |id: Oid| {
-            let blob = git.find_blob(id).ok()?;
-            let small = blob.size() < 1 << 20 && !blob.is_binary();
-            small.then(|| String::from_utf8(blob.content().to_vec()).ok()).flatten()
+        let words = |id: Oid| -> Result<Option<String>> {
+            if id.is_zero() {
+                return Ok(Some(String::new()));
+            }
+            let blob = git.find_blob(id).map_err(broken)?;
+            if blob.is_binary() {
+                return Ok(None);
+            }
+            if blob.size() > SHOWN {
+                return Err(Problem::new("github_review_size"));
+            }
+            Ok(String::from_utf8(blob.content().to_vec()).ok())
         };
         let mut room = SHOWN;
         let mut out = vec![];
@@ -135,16 +173,12 @@ impl Folder {
                 Delta::Renamed => ("moved", format!("{before} → {after}")),
                 _ => ("changed", after),
             };
-            let side = |f: git2::DiffFile| if f.id().is_zero() { Some(String::new()) } else { words(f.id()) };
-            let secret = is_secret(&path);
+            let secret = false; // Sensitive paths are rejected before formatting.
             let (mut diff, mut added, mut removed) = (None, 0, 0);
-            if let (Some(a), Some(b)) = (side(d.old_file()), side(d.new_file())) {
-                let (text, plus, minus) = difference(&a, &b);
-                (added, removed) = (plus, minus);
-                if !secret && text.len() <= room {
-                    room -= text.len();
-                    diff = Some(text);
-                }
+            if let (Some(a), Some(b)) = (words(d.old_file().id())?, words(d.new_file().id())?) {
+                let (text, plus, minus) = full_difference(&a, &b);
+                room = room.checked_sub(text.len()).ok_or_else(|| Problem::new("github_review_size"))?;
+                (added, removed, diff) = (plus, minus, Some(text));
             }
             out.push(One { kind, path, added, removed, diff, secret });
         }
@@ -155,10 +189,10 @@ impl Folder {
     /// Until GitHub has it, nothing about the folder changes.
     pub fn send(&self, b: &Bundle, repo: &Repo, branch: &str, message: &str, who: &Person, door: &Door) -> Result<()> {
         let git = &self.git;
-        let head = git.head().and_then(|h| h.peel_to_commit()).map_err(broken)?;
-        if head.id() != b.head {
+        if branch == repo.main {
             return Err(Problem::new("github_changed"));
         }
+        self.unchanged(b, branch)?;
         let after = b.after.iter().map(|id| git.find_commit(*id)).collect::<std::result::Result<Vec<_>, _>>().map_err(broken)?;
         let tip = if after.len() == 1 && after[0].tree_id() == b.tree {
             // it is there already, and only the pull request is missing
@@ -184,15 +218,50 @@ impl Folder {
             let code = if why.contains("workflow") { "github_workflow" } else if why.contains("fast-forward") || why.contains("fetch first") { "folder_apart" } else { "github_refused" };
             return Err(Problem::new(code).detail(why));
         }
-        git.reference(&format!("refs/remotes/origin/{branch}"), tip, true, "Prometheus").map_err(broken)?;
-        self.settle(branch, tip)?;
-        if let Some(there) = self.there(&repo.main) {
-            // what was saved in the main version here is in the new branch now, and would be in the way later
-            git.reference(&format!("refs/heads/{}", repo.main), there, true, "Prometheus").map_err(broken)?;
+        self.follow_push(b, branch, tip).map_err(|_| Problem::new("github_pushed").detail(branch))
+    }
+
+    fn unchanged(&self, b: &Bundle, target: &str) -> Result<()> {
+        self.check_calm()?;
+        let mut index = self.git.index().map_err(broken)?;
+        index.read(true).map_err(broken)?;
+        let different = self.branch() != b.branch || self.git.head().and_then(|h| h.peel_to_commit()).map_err(broken)?.id() != b.head;
+        if different || index.write_tree().map_err(broken)? != b.staged || (b.branch.as_deref() != Some(target) && self.mine(target).is_some()) {
+            return Err(Problem::new("github_changed"));
         }
-        let mut index = git.index().map_err(broken)?;
+        Ok(())
+    }
+
+    fn follow_push(&self, b: &Bundle, branch: &str, tip: Oid) -> Result<()> {
+        let git = &self.git;
+        git.reference(&format!("refs/remotes/origin/{branch}"), tip, true, "Prometheus").map_err(broken)?;
+        // The network may have taken minutes. Hold Git's index lock across the second
+        // check and replacement. Never reset main or an unrelated branch.
+        let work = tempfile::tempdir_in(git.path())?;
+        let next = work.path().join("next");
+        let mut index = git2::Index::open(&next).map_err(broken)?;
         index.read_tree(&git.find_tree(b.tree).map_err(broken)?).map_err(broken)?;
-        index.write().map_err(broken)
+        index.write().map_err(broken)?;
+        let lock = git.path().join("index.lock");
+        let guard = std::fs::File::create_new(&lock)?;
+        let result = (|| {
+            self.unchanged(b, branch)?;
+            let name = format!("refs/heads/{branch}");
+            if b.branch.as_deref() == Some(branch) {
+                if !self.holds(tip, b.head) {
+                    git.reference(&format!("refs/prometheus/saved/{}", b.head), b.head, true, "Before publishing").map_err(broken)?;
+                }
+                git.reference_matching(&name, tip, true, b.head, "Prometheus").map_err(broken)?;
+            } else {
+                git.reference(&name, tip, false, "Prometheus").map_err(broken)?;
+            }
+            self.track(branch)?;
+            std::fs::rename(next, git.path().join("index"))?;
+            Ok(())
+        })();
+        drop(guard);
+        let _ = std::fs::remove_file(lock);
+        result
     }
 
     /// The last things done in the version the folder is on, the newest first.

@@ -29,10 +29,10 @@ function File({ one }: { one: One }) {
       <button type="button" className="changed-file" aria-expanded={open} onClick={() => setOpen(!open)}>
         <small>{t.kinds[one.kind]}</small>
         <span>{one.path}</span>
-        <small className="amount"><ins>+{one.added}</ins> <del>−{one.removed}</del></small>
+        {one.diff == null ? <small className="amount">{t.binary}</small> : <small className="amount"><ins>+{one.added}</ins> <del>−{one.removed}</del></small>}
         <Icon name={open ? 'down' : 'right'} size={16} />
       </button>
-      {open && (one.diff ? <Diff text={one.diff} /> : <p className="muted">{one.secret ? t.noDiffSecret : t.noDiff}</p>)}
+      {open && (one.diff ? <Diff text={one.diff} /> : <p className="muted">{one.secret ? t.noDiffSecret : one.diff === '' ? t.unchanged : t.noDiff}</p>)}
     </li>
   )
 }

@@ -10,6 +10,7 @@ import { GitHubSettings } from '../github/GitHubSettings'
 import { Button, Pick, Popover, Switch } from '../ui/parts'
 import { MemorySettings } from '../memory/MemorySettings'
 import { WebSettings } from '../web/WebSettings'
+import { Updates } from './Updates'
 import { Sources } from './Sources'
 
 const t = text.settings
@@ -71,7 +72,6 @@ function Data() {
 
 export function SettingsPage() {
   const { theme = 'windows', size = 'medium', animate = true, expandWork = true } = useApp((s) => s.settings)
-  const version = useApp((s) => s.version)
   const options = <T extends string>(names: Record<T, string>) => Object.entries(names) as [T, string][]
   return (
     <div className="settings">
@@ -90,7 +90,7 @@ export function SettingsPage() {
       <Section name={text.agent.programs.title} about={text.agent.programs.about}><ProgramSettings /></Section>
       <Section name={text.github.connectors} about={text.github.connectorsAbout}><GitHubSettings /></Section>
       <Section name={t.data} about={t.dataAbout}><Data /></Section>
-      <Section name={t.about}><Row name={t.version(version)} about={t.versionAbout} /></Section>
+      <Section name={t.about}><Updates /></Section>
     </div>
   )
 }

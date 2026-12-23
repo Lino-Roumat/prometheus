@@ -213,6 +213,11 @@ impl Folder {
     pub fn settle(&self, branch: &str, to: Oid) -> Result<()> {
         let name = format!("refs/heads/{branch}");
         self.git.reference(&name, to, true, "Prometheus").map_err(broken)?;
+        self.track(branch)
+    }
+
+    pub(super) fn track(&self, branch: &str) -> Result<()> {
+        let name = format!("refs/heads/{branch}");
         self.git.set_head(&name).map_err(broken)?;
         // so that git itself, and other programs, know what belongs together
         if let Ok(mut own) = Config::open(&self.git.path().join("config")) {

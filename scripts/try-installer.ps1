@@ -8,8 +8,8 @@ $env:PROMETHEUS_READY_FILE = $ready
 # lets the tests below look inside the window
 $env:PROMETHEUS_CHECK_PORT = '9222'
 
-function Install($setup) {
-  Start-Process $setup.FullName '/S' -Wait
+function Install($setup, $arguments = '/S') {
+  Start-Process $setup.FullName $arguments -Wait
   if (-not (Test-Path $app)) { throw "Not installed at $app" }
 }
 function Open-App {
@@ -47,7 +47,7 @@ if ($before) {
   Close-App $run
 }
 
-Install $setup
+if ($before) { Install $setup '/S /UPDATE' } else { Install $setup }
 $installed = (Get-Item $app).VersionInfo.ProductVersion
 if ($installed -notlike "$version*") { throw "$installed is installed, not $version" }
 $run = Open-App

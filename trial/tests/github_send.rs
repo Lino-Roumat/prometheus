@@ -189,3 +189,102 @@ async fn what_a_program_did_to_git_can_not_lead_anywhere() {
     fs::write(b.at.join(".git"), format!("gitdir: {}\n", outside.join("git").display())).unwrap();
     assert_eq!(b.t.code("repo_state", json!({ "id": b.project })).await, "github_no_copy");
 }
+
+#[tokio::test]
+async fn publishing_from_another_branch_keeps_main_and_shows_all_changed_lines() {
+    let b = Boat::new().await;
+    b.git(&["commit", "-q", "--allow-empty", "-m", "Only here"]);
+    let mine = b.git(&["rev-parse", "main"]);
+    b.git(&["checkout", "-q", "-b", "separate", "HEAD~1"]);
+    let text = format!("{}End of file 日本語\n", "é".repeat(34_000));
+    b.write("long.txt", &text);
+    b.write("more.txt", &text);
+    let (m, asked) = b.agree(&[send("Review")]).await;
+    assert_eq!(states(&m), ["done"], "{m}");
+    for file in asked[0]["ask"]["files"].as_array().unwrap() {
+        assert_eq!(file["diff"], format!("+{text}"));
+    }
+    assert_eq!(b.git(&["rev-parse", "main"]), mine);
+    assert_eq!(b.hub.harbour.read("lino/boat", "prometheus/review", "more.txt").unwrap(), text);
+}
+
+#[tokio::test]
+async fn branch_and_index_must_still_match_at_approval() {
+    for stage in [false, true] {
+        let b = Boat::new().await;
+        b.write("new.txt", "here\n");
+        let id = b.begin(&[send("New")]).await;
+        let m = b.t.until(&id, |m, _| asking(m).is_some()).await;
+        if stage {
+            b.git(&["add", "new.txt"]);
+        } else {
+            b.git(&["checkout", "-q", "-b", "elsewhere"]);
+        }
+        let index = b.git(&["write-tree"]);
+        b.t.call("reply", json!({ "id": asking(&m).unwrap()["id"], "yes": true })).await;
+        let m = b.t.done(&id).await;
+        assert_eq!(m["steps"][0]["shown"]["problem"]["code"], "github_changed", "{m}");
+        assert_eq!(b.git(&["write-tree"]), index);
+        assert_eq!(b.written(), 0);
+    }
+}
+
+#[tokio::test]
+async fn changed_and_renamed_tracked_credentials_never_reach_approval() {
+    let b = Boat::new().await;
+    let hub = &b.hub.harbour;
+    hub.push("lino/boat", "main", "Old config", &[(".env", "OLD=1\n")]);
+    b.all(&[latest("main")]).await;
+    b.write(".env", "PRIVATE=mock12345\n");
+    b.git(&["add", "-f", ".env"]);
+    for rename in [false, true] {
+        if rename { b.git(&["mv", ".env", "notes.txt"]); }
+        let (m, asked) = b.agree(&[send("Config")]).await;
+        assert!(asked.is_empty());
+        assert_eq!(m["steps"][0]["shown"]["problem"]["code"], "github_sensitive", "{m}");
+        assert!(!m.to_string().contains("mock12345") && !hub.everything("lino/boat").contains("mock12345"));
+        assert_eq!(b.written(), 0);
+    }
+    assert_eq!(b.read("notes.txt"), "PRIVATE=mock12345\n");
+}
+
+#[tokio::test]
+async fn mixed_pages_are_filtered_before_reporting_no_issues() {
+    let b = Boat::new().await;
+    for count in [200, 1000] {
+        {
+            let mut hub = b.hub.now.lock().unwrap();
+            let issue = hub.issues.iter().find(|i| i["number"] == 3).unwrap().clone();
+            hub.issues = vec![json!({"state":"open", "pull_request":{}}); count];
+            hub.issues.push(issue);
+        }
+        let m = b.all(&[("list_github", json!({"kind":"issues"}))]).await;
+        let shown = &m["steps"][0]["shown"];
+        if count == 200 {
+            assert_eq!(shown["count"], 1, "{m}");
+        } else {
+            assert_eq!(shown["partial"], true, "{m}");
+            assert!(m["body"].as_str().unwrap().contains("Older issues may exist"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn partially_staged_changes_and_oversized_previews_stay_local() {
+    let b = Boat::new().await;
+    b.write("notes.txt", "only in the index\n");
+    b.git(&["add", "notes.txt"]);
+    let index = b.git(&["write-tree"]);
+    b.write("notes.txt", "working copy\n");
+    let (m, asked) = b.agree(&[send("Partial")]).await;
+    assert!(asked.is_empty());
+    assert_eq!(m["steps"][0]["shown"]["problem"]["code"], "github_staging", "{m}");
+    assert_eq!(index, b.git(&["write-tree"]));
+    assert_eq!(b.read("notes.txt"), "working copy\n");
+    b.git(&["reset", "-q", "HEAD", "notes.txt"]);
+    b.write("notes.txt", &"X".repeat(2 * 1024 * 1024 + 1));
+    let (m, asked) = b.agree(&[send("Large")]).await;
+    assert!(asked.is_empty());
+    assert_eq!(m["steps"][0]["shown"]["problem"]["code"], "github_review_size", "{m}");
+    assert_eq!(b.written(), 0);
+}

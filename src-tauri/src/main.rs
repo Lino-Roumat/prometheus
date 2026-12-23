@@ -10,7 +10,7 @@ use prometheus_core::agent::runner::Runner;
 use prometheus_core::models::Addresses;
 use prometheus_core::preview::{Previews, HEADERS, NO_CALLS};
 use prometheus_core::problem::{Problem, Result};
-use prometheus_core::{App, Config};
+use prometheus_core::{update, App, Config};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,14 +27,45 @@ fn core(c: &Core) -> Result<&App> {
     c.as_ref().map_err(Clone::clone)
 }
 
+#[derive(Default)]
+struct Updates {
+    offered: tokio::sync::Mutex<Option<update::Release>>,
+    calls: tokio::sync::RwLock<()>,
+}
+
 #[tauri::command]
-async fn call(core_: State<'_, Core>, name: String, args: Value) -> Result<Value> {
+async fn check_update(updates: State<'_, Updates>) -> Result<Value> {
+    let mut offer = updates.offered.try_lock().map_err(|_| Problem::new("update_busy"))?;
+    *offer = None;
+    *offer = update::check().await?;
+    Ok(serde_json::to_value(&*offer)?)
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle, core_: State<'_, Core>, updates: State<'_, Updates>, version: String) -> Result<()> {
+    let mut offer = updates.offered.try_lock().map_err(|_| Problem::new("update_busy"))?;
+    let release = offer.take().filter(|r| r.version == version).ok_or_else(|| Problem::new("update_unverified"))?;
+    let core = core(&core_)?;
+    let cache = app.path().app_local_data_dir().map_err(|_| Problem::new("files"))?.join("updates");
+    let installer = release.download(&cache).await?;
+    // No new chat or write can start between the final idle check and the installer.
+    let _exclusive = updates.calls.try_write().map_err(|_| Problem::new("update_busy"))?;
+    core.backup_for_update().await?;
+    installer.launch(&release)?;
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+async fn call(core_: State<'_, Core>, updates: State<'_, Updates>, name: String, args: Value) -> Result<Value> {
+    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
     core(&core_)?.call(&name, args).await
 }
 
 /// Asks where to save, then writes everything there. None when the person changed their mind.
 #[tauri::command]
-async fn export(app: AppHandle, core_: State<'_, Core>) -> Result<Option<usize>> {
+async fn export(updates: State<'_, Updates>, app: AppHandle, core_: State<'_, Core>) -> Result<Option<usize>> {
+    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
     let (send, chosen) = tokio::sync::oneshot::channel();
     app.dialog().file().set_file_name("Prometheus chats.zip").add_filter("Zip", &["zip"]).save_file(move |p| drop(send.send(p)));
     let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(None) };
@@ -44,7 +75,8 @@ async fn export(app: AppHandle, core_: State<'_, Core>) -> Result<Option<usize>>
 /// Asks where to save a file from the side panel. False when the person changed their mind.
 /// The place always comes from this window, never from the screen.
 #[tauri::command]
-async fn save_text(app: AppHandle, name: String, text: String) -> Result<bool> {
+async fn save_text(updates: State<'_, Updates>, app: AppHandle, name: String, text: String) -> Result<bool> {
+    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
     let (send, chosen) = tokio::sync::oneshot::channel();
     app.dialog().file().set_file_name(name).save_file(move |p| drop(send.send(p)));
     let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(false) };
@@ -65,7 +97,8 @@ async fn ask_folder(app: &AppHandle, first: Option<&Path>) -> Option<PathBuf> {
 
 /// Asks for the folder the coding agent may work in.
 #[tauri::command]
-async fn choose_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Result<Option<Value>> {
+async fn choose_folder(updates: State<'_, Updates>, app: AppHandle, core_: State<'_, Core>, id: String) -> Result<Option<Value>> {
+    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
     let now = core(&core_)?.folder_of(&id)?;
     let Some(path) = ask_folder(&app, now.as_ref().map(Path::new)).await else { return Ok(None) };
     core(&core_)?.set_folder(&id, &path).map(Some)
@@ -73,7 +106,8 @@ async fn choose_folder(app: AppHandle, core_: State<'_, Core>, id: String) -> Re
 
 /// Asks where a repository from GitHub goes, and puts it there for a project.
 #[tauri::command]
-async fn download_repo(app: AppHandle, core_: State<'_, Core>, id: String, repo: String) -> Result<Option<Value>> {
+async fn download_repo(updates: State<'_, Updates>, app: AppHandle, core_: State<'_, Core>, id: String, repo: String) -> Result<Option<Value>> {
+    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
     let now = core(&core_)?.folder_of(&id)?;
     let beside = now.as_ref().and_then(|f| Path::new(f).parent());
     let Some(parent) = ask_folder(&app, beside).await else { return Ok(None) };
@@ -96,7 +130,8 @@ fn open_file(app: AppHandle, core_: State<'_, Core>, id: String, path: String) -
 
 /// Whether the agent can run programs: the fence around them is on. `turn` asks for that, or for taking it down.
 #[tauri::command]
-async fn programs(fenced: State<'_, Arc<Fenced>>, turn: Option<bool>) -> Result<bool> {
+async fn programs(updates: State<'_, Updates>, fenced: State<'_, Arc<Fenced>>, turn: Option<bool>) -> Result<bool> {
+    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
     let fenced = fenced.inner().clone();
     let work = tokio::task::spawn_blocking(move || match turn {
         Some(on) => fenced.turn(on),
@@ -189,11 +224,15 @@ fn main() {
         .plugin(tauri::plugin::Builder::<_, ()>::new("no-calls").js_init_script_on_all_frames(NO_CALLS).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(Updates::default())
         .manage(Previews::default())
         .register_uri_scheme_protocol("preview", |context, request| sealed_page(context.app_handle(), request.uri()))
         .setup(|app| {
             let handle = app.handle().clone();
             let folder = app.path().app_data_dir()?;
+            if let Ok(local) = app.path().app_local_data_dir() {
+                update::clean(&local.join("updates"));
+            }
             let fenced = Arc::new(Fenced::new(Arc::new(keys::WindowsKeys), folder.clone()));
             app.manage(fenced.clone());
             let config = Config {
@@ -208,7 +247,7 @@ fn main() {
             app.manage(core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
+        .invoke_handler(tauri::generate_handler![call, check_update, install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_link, ready, minimize, maximize, close])
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {

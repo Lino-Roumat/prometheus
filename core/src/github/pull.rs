@@ -56,11 +56,15 @@ impl GitHub {
         };
         let to = adds.as_ref().map(|p| p.branch.clone());
         let (data, at, name, main, door) = (self.data.clone(), folder.clone(), repo.name.clone(), repo.main.clone(), self.door(CancellationToken::new()).await?);
+        let original = branch.clone();
         let bundle = work(move || {
             let f = Folder::open(&at, &data)?;
             // what is new there decides what has to be sent
             f.fetch(&name, &door, |_| {})?;
             let bundle = f.bundle(&main, to.as_deref())?;
+            if f.branch() != original || to.as_ref().is_some_and(|target| Some(target) != original.as_ref()) {
+                return Err(Problem::new("github_changed"));
+            }
             // Begun before and not finished. Any other branch gets nothing without a pull request the person
             // knows, and the name of one that is only here is no reason to use it.
             let again = f.branch().filter(|b| b.starts_with(OURS) && f.there(b).is_some());
