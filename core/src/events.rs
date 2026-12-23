@@ -37,6 +37,10 @@ pub enum Event {
     Project { project: Project },
     /// How much of a repository is on this PC, out of a hundred.
     Download { project_id: String, percent: usize },
+    /// The person changed something on another screen, a phone or the PC, so this one should ask again.
+    Elsewhere,
+    /// Something about the phones that may come in changed. Only the PC hears this.
+    Phones,
     Problem { problem: Problem },
 }
 

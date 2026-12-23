@@ -7,6 +7,7 @@ import { Changed } from '../agent/Changed'
 import { Sent } from '../github/Sent'
 import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
+import { onPhone } from '../phone/on'
 import { kindOf } from '../steps/kinds'
 import { told } from '../steps/say'
 import { Steps } from '../steps/Steps'
@@ -70,7 +71,7 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
           autoFocus aria-label={t.edit} value={words} rows={Math.min(14, words.split('\n').length + 1)} onChange={(e) => setWords(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setEditing(false)
-            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+            if (onPhone || e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
             e.preventDefault()
             void send()
           }}

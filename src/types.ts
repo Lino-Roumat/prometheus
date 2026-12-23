@@ -257,6 +257,41 @@ export interface WebStatus {
   againAt: number
 }
 
+/** A phone that may use this Prometheus. */
+export interface Phone {
+  id: string
+  name: string
+  since: number
+  /** It has Prometheus open right now. */
+  here: boolean
+}
+
+/** How far phones can get, see phone/src/link.rs. */
+export type Reach =
+  | { state: 'off' | 'starting' | 'missing' | 'signedOut' }
+  | { state: 'allow'; url: string }
+  | { state: 'ready'; address: string }
+  | { state: 'trouble'; problem: Problem }
+
+export interface Phones {
+  on: boolean
+  awake: boolean
+  running: boolean
+  reach: Reach
+  phones: Phone[]
+  /** A code is waiting to be scanned. */
+  adding: boolean
+}
+
+/** What a new phone scans, as a drawing. */
+export interface PhoneCode {
+  url: string
+  size: number
+  path: string
+  /** In seconds. */
+  lasts: number
+}
+
 export interface Start {
   chats: Chat[]
   projects: Project[]
@@ -302,4 +337,10 @@ export type CoreEvent =
   | { type: 'memory'; chatId: string; messageId: string }
   | { type: 'project'; project: Project }
   | { type: 'download'; projectId: string; percent: number }
+  | { type: 'elsewhere' }
+  | { type: 'phones' }
   | { type: 'problem'; problem: Problem }
+  // these three are said on the phone itself, by src/phone/door.ts
+  | { type: 'away' }
+  | { type: 'back' }
+  | { type: 'removed' }

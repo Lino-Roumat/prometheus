@@ -4,6 +4,7 @@ import { agent } from './agent'
 import { github } from './github'
 import { memory } from './memory'
 import { panel } from './panel'
+import { phone } from './phone'
 import { projects } from './projects'
 import { web } from './web'
 import { steps } from './steps'
@@ -22,6 +23,7 @@ export const en = {
   github,
   memory,
   panel,
+  phone,
   projects,
   web,
   steps,

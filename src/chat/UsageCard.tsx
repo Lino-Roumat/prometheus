@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { onPhone } from '../phone/on'
 import { useApp } from '../store'
 import type { Message } from '../types'
 import { text } from '../text'
@@ -13,7 +14,7 @@ const Bar = ({ parts }: { parts: number[] }) => (
   <div className="usage-bar" aria-hidden>{parts.map((part, i) => <i key={i} style={{ width: `${Math.min(100, part * 100).toFixed(1)}%` }} />)}</div>
 )
 
-/** What an answer took: its speed under the answer, the rest when the person points at it. */
+/** What an answer took: its speed under the answer, the rest when the person points at it, or taps it on a phone. */
 export function UsageCard({ m }: { m: Message }) {
   const [shown, show] = useState(false)
   const id = useId()
@@ -44,7 +45,7 @@ export function UsageCard({ m }: { m: Message }) {
   const total = input + output
   const rate = speed == null ? null : (outputGuessed ? '≈' : '') + speed.toFixed(1)
   return (
-    <div className="speed" onMouseEnter={() => show(true)} onMouseLeave={() => show(false)}
+    <div className="speed" onMouseEnter={() => show(true)} onMouseLeave={() => !onPhone && show(false)}
       onFocus={() => show(true)} onBlur={() => show(false)} onKeyDown={e => e.key === 'Escape' && show(false)}>
       <button type="button" className="quiet" aria-describedby={shown ? id : undefined} onClick={() => show(true)}>
         {rate ? t.speed(rate) : t.title}

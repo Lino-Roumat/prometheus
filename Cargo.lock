@@ -2741,11 +2741,13 @@ dependencies = [
 
 [[package]]
 name = "prometheus"
-version = "1.5.2"
+version = "1.6.0"
 dependencies = [
+ "async-trait",
  "keyring",
  "prometheus-core",
  "prometheus-fence",
+ "prometheus-phone",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -2754,11 +2756,12 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "tokio",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
 name = "prometheus-core"
-version = "1.5.2"
+version = "1.6.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2785,7 +2788,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-fence"
-version = "1.5.2"
+version = "1.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2794,20 +2797,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "prometheus-phone"
+version = "1.6.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "getrandom 0.4.4",
+ "prometheus-core",
+ "qrcodegen",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "prometheus-trial"
-version = "1.5.2"
+version = "1.6.0"
 dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
  "futures-util",
  "prometheus-core",
+ "prometheus-phone",
  "serde_json",
  "tempfile",
  "tokio",
  "tokio-stream",
  "zip",
 ]
+
+[[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quick-xml"

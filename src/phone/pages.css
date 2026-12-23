@@ -1,0 +1,113 @@
+/* The pages that only a phone has, and how it lays out the ones the PC has too. */
+.phone-page { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.phone-page h2 { padding: 0 var(--edge) 8px; font: 400 .75rem 'Inter Variable', sans-serif; letter-spacing: 0; color: var(--mu); }
+.hello { padding: 32px var(--edge) 28px; display: flex; flex-direction: column; gap: 16px; }
+.hello .nano { margin-left: -11px; }
+.hello h1 { font-size: 2.125rem; line-height: 1.12; letter-spacing: -.03em; }
+.hello p { font-size: .90625rem; line-height: 1.55; }
+.phone-home { display: flex; flex-direction: column; }
+.phone-home .hello { flex: 1; justify-content: center; }
+.phone-home .hello h1 { font-size: 2.4375rem; }
+.phone-home .line:last-child { border-bottom: 1px solid var(--line); }
+
+.line { width: 100%; min-height: 64px; padding: 8px var(--edge); display: flex; align-items: center; gap: 14px; border-top: 1px solid var(--line); }
+.line > svg:not(.project-icon) { color: var(--mu); }
+.line > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.line > span > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.line b { font-size: .90625rem; font-weight: 400; }
+.line small { color: var(--mu); }
+
+/* a page over everything, with one button at the bottom */
+.phone-whole { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+.phone-whole > footer, .phone-whole > .dialog > footer { flex: none; padding: 12px var(--edge) calc(16px + var(--below)); }
+.phone-whole footer .button { width: 100%; min-height: 48px; }
+[data-on='phone'] dialog.phone-whole { inset: 0; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+[data-on='phone'] dialog.phone-whole:not([open]) { display: none; }
+[data-on='phone'] dialog.phone-whole > .dialog { height: 100%; max-height: none; padding: env(safe-area-inset-top, 0px) 0 0; gap: 0; }
+.phone-whole .setting { padding-inline: var(--edge); border-block: 1px solid var(--line); }
+.how { list-style: none; counter-reset: step; margin: 0; padding: 0 var(--edge) 24px; line-height: 1.5; }
+.how li { padding: 14px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.how small { color: var(--mu); line-height: 1.5; }
+ol.how li { counter-increment: step; position: relative; padding-left: 44px; min-height: 58px; justify-content: center; }
+ol.how li::before { content: counter(step); position: absolute; left: 0; top: 14px; width: 30px; height: 30px; border-radius: 6px; background: var(--soft); font-weight: 500; line-height: 30px; text-align: center; }
+.trying { display: flex; align-items: center; gap: 10px; }
+
+/* the list of chats comes in from the left */
+[data-on='phone'] dialog.drawer { inset: 0 auto 0 0; width: min(332px, calc(100vw - 48px)); height: 100dvh; max-height: none; border-width: 0 1px 0 0; border-radius: 0; background: var(--bg); }
+[data-on='phone'] .drawer > .dialog { height: 100%; max-height: none; padding: 0; overflow: hidden; }
+.drawer > .dialog > div { height: 100%; }
+.drawer > .dialog > div > .icon-button { position: absolute; top: calc(4px + env(safe-area-inset-top, 0px)); right: 4px; width: 48px; height: 48px; }
+[data-on='phone'] .side { width: 100%; height: 100%; border: 0; font-size: .90625rem; padding: env(safe-area-inset-top, 0px) 0 var(--below); }
+[data-on='phone'] .brand { height: 56px; }
+[data-on='phone'] .new-chat { height: 52px; gap: 14px; }
+[data-on='phone'] .side-links button { min-height: 48px; gap: 14px; }
+[data-on='phone'] .chat-link { min-height: 44px; }
+[data-on='phone'] .chat-row .chat-link { padding-right: 16px; }
+[data-on='phone'] .pinned-project { min-height: 48px; }
+.this-pc span { flex: 1; display: flex; flex-direction: column; line-height: 1.3; }
+.this-pc i { width: 8px; height: 8px; margin-right: 4px; background: var(--add); }
+
+/* search fills the screen, because the keyboard takes the other half */
+[data-on='phone'] dialog.search { inset: 0; height: 100dvh; max-height: none; border: 0; border-radius: 0; background: var(--bg); }
+[data-on='phone'] .search .dialog { max-height: none; height: 100%; padding: env(safe-area-inset-top, 0px) 0 0; }
+[data-on='phone'] .search form { flex: none; flex-direction: row; align-items: center; gap: 0; height: 56px; padding: 0 4px; border-bottom: 1px solid var(--line); }
+[data-on='phone'] .search .find { flex: 1; min-width: 0; padding: 0 12px 0 4px; font-size: .90625rem; }
+[data-on='phone'] .search .find svg { display: none; }
+[data-on='phone'] .results { max-height: none; border: 0; padding: 0 0 var(--below); overscroll-behavior: contain; }
+[data-on='phone'] .results .item { padding: 12px var(--edge); border-bottom: 1px solid var(--line); font-size: .90625rem; }
+[data-on='phone'] .results .item > span { padding: 0; gap: 3px; }
+.results .where { font-size: .75rem; }
+
+/* all projects, one under the other */
+[data-on='phone'] .projects { container-type: normal; padding-bottom: calc(84px + var(--below)); overscroll-behavior: contain; }
+[data-on='phone'] .projects header { flex-direction: column; align-items: stretch; gap: 18px; padding: 24px var(--edge) 20px; }
+[data-on='phone'] .projects h1 { flex: none; font-size: 2.25rem; }
+[data-on='phone'] .projects .find { width: auto; height: 48px; }
+[data-on='phone'] .projects header .button { position: fixed; z-index: 3; inset: auto 0 0; height: auto; min-height: 48px; margin: 12px var(--edge) calc(16px + var(--below)); box-shadow: 0 0 0 40px var(--bg); clip-path: inset(-12px -40px -40px); }
+[data-on='phone'] .project-cells { display: block; }
+[data-on='phone'] .project-cells > button { width: 100%; min-height: 0; padding: 16px var(--edge); display: grid; grid-template-columns: 44px 1fr; gap: 2px 14px; border-right: 0; }
+[data-on='phone'] .project-cells .tile { grid-row: 1 / 4; }
+[data-on='phone'] .project-cells b { margin: 0; font: 500 .9375rem/1.35 'Inter Variable', sans-serif; }
+[data-on='phone'] .project-cells .muted { font-size: .8125rem; line-height: 1.45; }
+[data-on='phone'] .project-cells small { grid-column: 2; justify-content: flex-start; gap: 0 12px; font-size: .75rem; }
+[data-on='phone'] .new-cell { display: none !important; }
+
+/* one project */
+[data-on='phone'] .project-name { display: grid; grid-template-columns: 1fr; gap: 16px; padding: 20px var(--edge); }
+[data-on='phone'] .project-name h1 { font-size: 1.9375rem; }
+[data-on='phone'] .project-name p { font-size: .875rem; }
+[data-on='phone'] .project-name > .popover { justify-self: start; }
+[data-on='phone'] .project-chats h2 { padding: 18px var(--edge) 10px; font: 400 .75rem 'Inter Variable', sans-serif; border: 0; }
+[data-on='phone'] .project-chat-row > button { min-height: 52px; padding: 0 var(--edge); gap: 12px; border: 0; border-top: 1px solid var(--line); font-size: .90625rem; }
+[data-on='phone'] .project-chats > p { padding: 16px var(--edge); }
+[data-on='phone'] .project-body { display: block; }
+[data-on='phone'] .project-body > aside { width: auto; border: 0; overflow: visible; }
+[data-on='phone'] .project-body > aside section { padding: 16px 4px 20px var(--edge); }
+[data-on='phone'] .project-body > aside p { padding-right: 12px; font-size: .875rem; }
+[data-on='phone'] .aside-title { min-height: 44px; }
+[data-on='phone'] .aside-title h2 { padding: 0; font: 500 1.125rem var(--head); color: var(--tx); }
+[data-on='phone'] .project-body > aside li { min-height: 48px; }
+[data-on='phone'] .project-body > aside li .icon-button { width: 44px; height: 44px; opacity: 1; }
+
+/* settings and memory */
+[data-on='phone'] .settings { overscroll-behavior: contain; }
+[data-on='phone'] .settings h1 { padding: 24px var(--edge) 20px; font-size: 2.25rem; }
+[data-on='phone'] .settings > section { display: block; padding: 24px var(--edge) 12px; }
+[data-on='phone'] .section-title { max-width: none; padding: 0 0 8px; }
+[data-on='phone'] .settings .rows { max-width: none; }
+[data-on='phone'] .setting { flex-wrap: wrap; gap: 10px 14px; min-height: 4rem; }
+[data-on='phone'] .setting > div:not(.pick, .popover) { flex: 1 1 10.5rem; }
+[data-on='phone'] .setting > .pick { flex: 1 0 100%; }
+[data-on='phone'] .setting > .on-pc { flex: 1 0 100%; padding-bottom: 4px; }
+[data-on='phone'] .settings > :last-child { padding-bottom: calc(28px + var(--below)); }
+[data-on='phone'] .memory header { flex-direction: column; align-items: stretch; padding: 24px var(--edge) 20px; }
+[data-on='phone'] .memory header > div { flex: none; }
+[data-on='phone'] .memory header h1 { padding: 0; }
+[data-on='phone'] .memory header .find { width: auto; height: 48px; }
+[data-on='phone'] .facts { max-width: none; }
+[data-on='phone'] .facts li { gap: 10px; }
+[data-on='phone'] .facts p { font-size: .90625rem; }
+[data-on='phone'] .fact-edit > div { flex-wrap: wrap; }
+[data-on='phone'] .memory .nothing { padding: 20px var(--edge); font-size: .90625rem; }
+[data-on='phone'] .memory footer { padding: 16px var(--edge) calc(24px + var(--below)); }
+[data-on='phone'] .gone { width: auto; margin: 0 12px 12px; bottom: 12px; }

@@ -1,0 +1,283 @@
+import type { Page } from 'playwright/test'
+import { answer, ask } from './run'
+import { back, box, expect, menu, newCode, say, tellPc, test } from './phones'
+import { PLAYGROUND, WATER } from './pieces'
+
+const own = (pc: Page) => pc.getByRole('region', { name: 'On your phone' })
+const button = (phone: Page, name: string) => phone.getByRole('button', { name, exact: true })
+const dialog = (phone: Page) => phone.getByRole('dialog')
+const finished = (phone: Page) => expect(answer(phone).getByRole('button', { name: 'Copy answer' })).toBeVisible({ timeout: 15_000 })
+
+test('the PC leads the person to a phone that is added, and removes it', async ({ page: pc, open, newPhone }) => {
+  const address = await open('strata')
+  await button(pc, 'Settings').click()
+  await expect(own(pc)).toContainText('Off. Nothing outside this PC can open Prometheus.')
+  await own(pc).getByRole('switch', { name: 'Use Prometheus from my phone' }).click()
+  await own(pc).getByRole('button', { name: 'Get Tailscale' }).click()
+  await own(pc).getByRole('button', { name: 'Open the page' }).click({ timeout: 8000 })
+  const made = pc.waitForResponse((r) => r.request().postData()?.includes('"add"') ?? false, { timeout: 15_000 })
+  await own(pc).getByRole('button', { name: 'Add a phone' }).click({ timeout: 8000 })
+  const { url } = await (await made).json()
+  await expect(dialog(pc).getByRole('img', { name: 'Code to scan with your phone' })).toBeVisible()
+
+  const { phone } = await newPhone()
+  await phone.goto(url)
+  await expect(phone.getByRole('heading', { name: 'This phone is connected' })).toBeVisible()
+  // the code is gone from the address, and with it from the history of the browser
+  expect(phone.url()).not.toContain('pair')
+  await expect(dialog(pc)).toContainText('Android phone is connected')
+  await dialog(pc).getByRole('button', { name: 'Done' }).click()
+  await expect(own(pc).getByRole('group', { name: 'Android phone' })).toContainText('Connected now')
+  await button(phone, 'Start').tap()
+  await expect(box(phone)).toBeVisible()
+
+  // the same code for a second phone
+  const other = await newPhone()
+  await other.phone.goto(url)
+  await expect(other.phone.getByText('This code was already used or is too old.')).toBeVisible()
+  await other.phone.reload()
+  await expect(other.phone.getByText('Only phones you added on your PC can open your chats.')).toBeVisible()
+
+  await own(pc).getByRole('button', { name: 'Remove' }).click()
+  await dialog(pc).getByRole('button', { name: 'Remove' }).click()
+  await expect(own(pc).getByRole('group', { name: 'Android phone' })).toHaveCount(0)
+  await expect(phone.getByRole('heading', { name: 'Add this phone first' })).toBeVisible()
+  expect(await tellPc(address, 'shell', 'phones', { what: { ask: 'state' } })).toMatchObject({ phones: [] })
+})
+
+test('a chat goes on from one to the other, both ways and at once', async ({ page: pc, add }) => {
+  const { phone } = await add('strata')
+  await say(phone, 'from the phone')
+  await expect(answer(phone)).toContainText('You said: from the phone')
+  await finished(phone)
+  const title = await phone.locator('.bar-title h1').innerText()
+  await pc.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: title, exact: true }).click()
+  await ask(pc, 'from the PC')
+  await expect(answer(phone)).toContainText('You said: from the PC')
+  // renamed on the phone, by its own menu
+  await button(phone, 'Options for this chat').tap()
+  await dialog(phone).getByRole('button', { name: 'Rename' }).tap()
+  await dialog(phone).getByRole('textbox', { name: 'Chat name' }).fill('Both')
+  await dialog(phone).getByRole('button', { name: 'Save' }).tap()
+  await expect(phone.locator('.bar-title h1')).toHaveText('Both')
+  await expect(pc.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Both', exact: true })).toBeVisible()
+})
+
+test('an answer that ends while everything is read again does not leave the chat waiting', async ({ add }) => {
+  const { phone, pc } = await add('strata')
+  let release = () => {}
+  let read = 0
+  const ended = new Promise<void>((ok) => { release = ok })
+  await phone.route('**/api/call/start', async (r) => {
+    read++
+    const early = await tellPc(pc, 'call', 'start', {})
+    if (read === 1) await ended
+    await r.fulfill({ json: early })
+  })
+  await say(phone, 'slowly')
+  // something else changed on the PC, so the phone reads everything while the answer is written
+  await tellPc(pc, 'call', 'write_fact', { id: null, text: 'A fact', kind: 'you', projectId: null })
+  await expect.poll(() => read).toBe(1)
+  await finished(phone)
+  release()
+  await expect.poll(() => read).toBeGreaterThan(1)
+  await box(phone).fill('next')
+  await expect(button(phone, 'Send')).toBeEnabled()
+})
+
+test('the enter key makes a new line, and nothing opens the keyboard by itself', async ({ add }) => {
+  const { phone } = await add('strata')
+  await expect(box(phone)).not.toBeFocused()
+  await box(phone).fill('one')
+  await box(phone).press('Enter')
+  await box(phone).pressSequentially('two')
+  await expect(box(phone)).toHaveValue('one\ntwo')
+  await phone.getByRole('button', { name: 'Choose a model and how long it thinks' }).tap()
+  await expect(dialog(phone).getByRole('textbox', { name: 'Find a model' })).not.toBeFocused()
+  await dialog(phone).getByRole('button', { name: 'High' }).tap()
+  await dialog(phone).getByRole('button', { name: 'Gemma 4 12B', exact: false }).first().tap()
+  await expect(dialog(phone)).toHaveCount(0)
+  await expect(phone.getByRole('button', { name: 'Choose a model and how long it thinks' })).toContainText('Gemma 4 12B')
+})
+
+test('a file is added from the phone', async ({ add }) => {
+  const { phone } = await add('strata')
+  await button(phone, 'Add files').tap()
+  const picked = phone.waitForEvent('filechooser')
+  await dialog(phone).getByRole('button', { name: 'Choose a file' }).tap()
+  await (await picked).setFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('waves') }])
+  await expect(dialog(phone)).toHaveCount(0)
+  await expect(phone.locator('.composer .chip')).toContainText('notes.txt')
+  await button(phone, 'Add files').tap()
+  const photo = phone.waitForEvent('filechooser')
+  await dialog(phone).getByRole('button', { name: 'Take a photo' }).tap()
+  await photo
+  await expect(phone.locator('.composer input[type=file]')).toHaveAttribute('capture', '')
+})
+
+test('the back button closes what is open, then leads back', async ({ add }) => {
+  const { phone } = await add('strata')
+  await say(phone, 'first')
+  await finished(phone)
+  await menu(phone, 'Settings')
+  await expect(phone.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
+  await button(phone, 'Open the menu').tap()
+  await expect(dialog(phone)).toBeVisible()
+  await back(phone)
+  await expect(dialog(phone)).toHaveCount(0)
+  await expect(phone.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
+  await back(phone)
+  await expect(answer(phone)).toContainText('You said: first')
+  await button(phone, 'Options for this chat').tap()
+  await dialog(phone).getByRole('button', { name: 'Delete' }).tap()
+  await expect(dialog(phone)).toContainText('Delete this chat?')
+  await back(phone)
+  await expect(dialog(phone)).toHaveCount(0)
+  await expect(answer(phone)).toBeVisible()
+  // the browser may throw the page away while another app is used
+  await phone.reload()
+  await expect(answer(phone)).toContainText('You said: first')
+  await back(phone)
+  await expect(phone.getByRole('heading', { name: 'What are we' })).toBeVisible()
+})
+
+test('a project, with what only the PC can do', async ({ page: pc, add }) => {
+  const { phone, pc: address } = await add('strata,github')
+  await menu(phone, 'Projects')
+  await button(phone, 'New project').tap()
+  await dialog(phone).getByRole('textbox', { name: 'Name' }).fill('Boat')
+  await dialog(phone).getByRole('button', { name: 'Create' }).tap()
+  await expect(phone.getByRole('heading', { name: 'Boat', level: 1 })).toBeVisible()
+  await phone.getByRole('button', { name: 'About this project' }).tap()
+  const about = phone.getByRole('complementary', { name: 'About this project' })
+  await expect(about.getByText('You choose the folder on the PC')).toBeVisible()
+  await expect(about.getByRole('button', { name: 'Choose a folder' })).toHaveCount(0)
+  await about.getByRole('button', { name: 'Edit instructions' }).tap()
+  await dialog(phone).getByRole('textbox', { name: 'Instructions' }).fill('Speak slowly.')
+  await dialog(phone).getByRole('button', { name: 'Save' }).tap()
+  await expect(about).toContainText('Speak slowly.')
+  // chosen on the PC, it appears here
+  const { projects } = await tellPc<{ projects: { id: string }[] }>(address, 'call', 'start', {})
+  await tellPc(address, 'shell', 'choose_folder', { id: projects[0]!.id })
+  await pc.reload()
+  await phone.reload()
+  await phone.getByRole('button', { name: 'About this project' }).tap()
+  await expect(about.getByText('You open or change the folder on the PC')).toBeVisible()
+  await back(phone)
+  await say(phone, 'Use: delete {"path":"src/old.js","why":"Nothing uses it."}')
+  const card = answer(phone).getByRole('region', { name: 'Needs your approval' })
+  await expect(card).toContainText('Delete old.js?', { timeout: 15_000 })
+  await card.getByRole('button', { name: 'Delete' }).tap()
+  await expect(answer(phone).getByRole('region', { name: 'What changed' })).toContainText('src/old.js', { timeout: 15_000 })
+})
+
+test('the side panel takes the screen, and a page really runs in it', async ({ add }) => {
+  const { phone } = await add('strata')
+  const panel = phone.getByRole('complementary', { name: 'Side panel' })
+  await say(phone, `Write this:\n${WATER}`)
+  await finished(phone)
+  await expect(panel).toHaveCount(0)
+  await answer(phone).getByRole('button', { name: 'water.glsl' }).tap()
+  await expect(panel).toContainText('* 0.06')
+  expect((await panel.boundingBox())!.width).toBe(412)
+  await back(phone)
+  await expect(panel).toHaveCount(0)
+  await say(phone, `Write this:\n${PLAYGROUND}`)
+  await finished(phone)
+  await answer(phone).getByRole('button', { name: 'Wave playground' }).tap()
+  const inside = panel.frameLocator('iframe')
+  await inside.getByRole('slider', { name: 'Wave height' }).fill('9')
+  await expect(inside.getByText('Height 9')).toBeVisible()
+  const saved = phone.waitForEvent('download')
+  await panel.getByRole('button', { name: /^Save/ }).tap()
+  expect((await saved).suggestedFilename()).toBe('Wave playground.html')
+})
+
+test('the PC goes away in the middle of an answer and comes back', async ({ add }) => {
+  const { phone, road } = await add('strata')
+  await say(phone, 'before')
+  await finished(phone)
+  road.cut()
+  await expect(phone.getByRole('heading', { name: 'Your PC can’t be reached' })).toBeVisible({ timeout: 8000 })
+  road.mend()
+  await button(phone, 'Try now').tap()
+  await expect(dialog(phone)).toHaveCount(0)
+  await expect(answer(phone)).toContainText('You said: before')
+  await say(phone, 'after')
+  await expect(answer(phone)).toContainText('You said: after')
+  // opened while the PC is off, once the browser kept nothing
+  road.cut()
+  await phone.reload().catch(() => null)
+  await expect(phone.getByRole('heading', { name: 'Your PC can’t be reached' })).toBeVisible({ timeout: 8000 })
+})
+
+test('the phone keeps its own look, and can leave', async ({ page: pc, add }) => {
+  const { phone, pc: address } = await add('strata')
+  await menu(phone, 'Settings')
+  await button(phone, 'Dark').tap()
+  await button(phone, 'Large').tap()
+  await expect(phone.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(phone.locator('html')).toHaveCSS('font-size', '20px')
+  await pc.reload()
+  await expect(pc.locator('html')).toHaveAttribute('data-theme', 'light')
+  await phone.reload()
+  await expect(phone.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(phone.getByRole('region', { name: 'Coding agent' })).toContainText('Only on the PC')
+  await expect(phone.getByRole('button', { name: 'Check for updates' })).toHaveCount(0)
+  await button(phone, 'Disconnect').tap()
+  await dialog(phone).getByRole('button', { name: 'Disconnect' }).tap()
+  await expect(phone.getByRole('heading', { name: 'Add this phone first' })).toBeVisible()
+  expect(await tellPc(address, 'shell', 'phones', { what: { ask: 'state' } })).toMatchObject({ phones: [] })
+})
+
+test('nothing is wider than the phone, and every button has room for a finger', async ({ add }) => {
+  const { phone, pc } = await add('strata,ollama')
+  await tellPc(pc, 'call', 'save_project', { id: null, name: 'A project with quite a long name for a phone', about: 'And a long line about it that goes on', icon: 'cube', colour: 'green', pinned: true })
+  await tellPc(pc, 'call', 'write_fact', { id: null, text: 'A fact', kind: 'you', projectId: null })
+  await phone.reload()
+  const look = async (where: string) => {
+    const wrong = await phone.evaluate(() => {
+      const top = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body
+      return [...top.querySelectorAll('button, a, input, textarea')].flatMap((e) => {
+        const r = (e.closest('label.find') ?? e).getBoundingClientRect()
+        // what is inside words is as high as they are, and a switch can be tapped around it too
+        if (!r.width || !r.height || e.matches('.readers button, .switch')) return []
+        const name = e.getAttribute('aria-label') || e.textContent
+        return [r.right > innerWidth + 1 || r.left < -1 ? `${name} sticks out` : '', r.height < 43 ? `${name} is only ${r.height} high` : ''].filter(Boolean)
+      })
+    })
+    expect.soft(wrong, where).toEqual([])
+    expect(await phone.evaluate(() => document.scrollingElement!.scrollWidth), where).toBeLessThanOrEqual(412)
+  }
+  await look('home')
+  await button(phone, 'Open the menu').tap()
+  await look('menu')
+  await back(phone)
+  await phone.getByRole('button', { name: 'Choose a model and how long it thinks' }).tap()
+  await look('models')
+  await back(phone)
+  await say(phone, 'hello')
+  await finished(phone)
+  await look('chat')
+  for (const page of ['Projects', 'Settings']) {
+    await menu(phone, page)
+    await look(page)
+  }
+  await button(phone, 'Open').tap()
+  await look('memory')
+  await button(phone, 'Back').tap()
+  await menu(phone, 'Projects')
+  await phone.getByRole('button', { name: 'A project with quite' }).tap()
+  await look('project')
+  await phone.getByRole('button', { name: 'About this project' }).tap()
+  await look('about')
+})
+
+test('a second code makes the first one useless', async ({ add, newPhone }) => {
+  const { pc } = await add('strata')
+  const first = await newCode(pc)
+  await newCode(pc)
+  const { phone } = await newPhone()
+  await phone.goto(first.url)
+  await expect(phone.getByText('This code was already used or is too old.')).toBeVisible()
+})

@@ -4,7 +4,7 @@ import type { Effort } from '../types'
 import { Bars, Icon } from '../ui/Icon'
 import { Popover } from '../ui/parts'
 
-const LEVEL: Record<Effort, 0 | 1 | 2 | 3> = { off: 0, low: 1, medium: 2, on: 3, high: 3 }
+export const LEVEL: Record<Effort, 0 | 1 | 2 | 3> = { off: 0, low: 1, medium: 2, on: 3, high: 3 }
 
 /** Only there when the model has a choice to offer. */
 export function EffortMenu() {

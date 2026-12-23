@@ -4,6 +4,7 @@
 | --- | --- |
 | `core/` | Rust. Everything that is not on screen: saved data, model apps, answers being written, daily copies. Knows nothing about windows. |
 | `src-tauri/` | Rust. The Windows app around the core: the window, file dialogs, links, the password store. Thin on purpose. |
+| `phone/` | Rust. The door through which the person's own phone reaches the core: who may come in, and the private road to it. |
 | `fence/` | Rust, for Windows. Closes in the programs that the coding agent starts. Also the small helper program installed beside the app. |
 | `src/` | React and TypeScript. Shows what the core says and sends back what the person does. |
 | `trial/` | Rust, never shipped. Pretend model apps, and a small web server so the tests drive the real screens on the real core. |
@@ -40,7 +41,15 @@
   - After sending, the PC's own main version steps back to GitHub's when everything in it was sent. What stood there before stays under `refs/prometheus/saved`.
   - Whatever changes the folder goes through `Session::change`, so undo covers it. What was sent stays on GitHub.
   - The pretend GitHub, `trial/src/sim/github.rs`, uses real git repositories. The tests need git installed.
-- **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`.
+- **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`, and `phone/src/seal.rs` for a phone.
+- **A phone shows the Prometheus on the PC.** Nothing is copied to it: the same screens talk to the same core, through `phone/src/door.rs` instead of the window. `src/phone/door.ts` is the third way behind `src/host.ts`.
+  - It is off until the person turns it on. The door only listens on this PC itself. Tailscale brings the person's own devices to it (`tailscale.rs`, always `serve`, never `funnel`, which would be public), with encryption. Requests that came from the public internet or from another website are refused.
+  - A phone is added with a code that works once, for five minutes, and ends after five wrong tries. It then has a key of its own in a cookie that pages can't read. The PC keeps only a mark of each key, in the password store. Removing a phone cuts it off at once.
+  - What only the person at the PC can do is not in the door at all: choosing a folder, turning programs on, installing updates, adding a phone, opening folders, starting fresh. The phone shows these with a small sign, `OnPc`.
+  - After a change on one screen the others hear `elsewhere` and read everything again. A phone that lost its connection does the same.
+  - What is different on a phone hangs on `onPhone` in the code and `[data-on='phone']` in the styles, so the PC never changes with it. Theme and text size belong to each phone. The styles are in `src/phone/`.
+  - `phone/src/screen/worker.js` keeps the empty screens on the phone, so it can say that the PC is off. It never keeps anything the person wrote.
+  - The few words of Windows itself, such as the icon beside the clock, are in `src-tauri/src/phone.rs`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.
 - **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.
 - **No file over 400 lines.** The checks fail beyond that: split it.
@@ -51,7 +60,7 @@
 ```
 npm run check                        # types, file sizes, and words outside src/text
 npm test                             # small parts of the interface
-cargo test -p prometheus-core -p prometheus-trial
+cargo test -p prometheus-core -p prometheus-phone -p prometheus-trial
 npm run screens                      # the real screens, with pretend models
 ```
 

@@ -88,6 +88,15 @@ const said: Record<string, Say> = {
   folder_behind: () => 'Something was added to this pull request on GitHub. Get the latest first.',
   folder_clash: () => 'Files you changed are in the way, so nothing was touched. Send or undo those changes first.',
   git_trouble: () => 'Something went wrong with the project’s copy of the repository.',
+  // phones
+  pc_away: () => 'Your PC did not answer.',
+  only_on_pc: () => 'This can only be done on the PC.',
+  phone_unknown: () => 'This phone was not added, or it was removed.',
+  phone_code: () => 'This code was already used or is too old. Get a new one on your PC.',
+  phone_too_many: () => 'There is room for eight phones. Remove one first.',
+  phone_unreachable: () => 'Phones can’t get here at the moment. Settings shows what is missing.',
+  phone_link: () => 'Tailscale could not make the private link.',
+  phone_no_name: () => 'Tailscale has no name for this PC. Turn on MagicDNS in the DNS page of your Tailscale account.',
   // files and data
   bad_file: () => 'This file can’t be read.',
   file_too_big: () => 'This file is too big. The limit is 20 MB.',

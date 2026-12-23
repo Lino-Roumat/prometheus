@@ -2,6 +2,8 @@
 
 import { useSyncExternalStore } from 'react'
 import { asProblem, call, listen, shell } from './host'
+import { keepLook, withOwnLook } from './phone/look'
+import { onPhone } from './phone/on'
 import type { Chat, CoreEvent, Effort, GitHubStatus, Message, Model, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step } from './types'
 import { addWords, putStep } from './words'
 
@@ -40,11 +42,15 @@ export interface State {
   downloads: Record<string, { repo: string; percent: number | null }>
   /** The answer after which something was just remembered. */
   justSaved: string | null
+  /** On a phone: the PC doesn't answer. */
+  away: boolean
+  /** On a phone: it was added just now. */
+  welcome: boolean
 }
 
 let state: State = {
-  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], open: null, sources: null, settings: {}, favourites: [],
-  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {},
+  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], open: null, sources: null, settings: withOwnLook({}), favourites: [],
+  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, away: false, welcome: false,
 }
 const watchers = new Set<() => void>()
 
@@ -53,6 +59,8 @@ export function set(change: Partial<State>) {
   watchers.forEach((w) => w())
 }
 export const get = () => state
+/** Hears every change. */
+export const watch = (w: () => void) => void watchers.add(w)
 
 /** Pick only what is needed: the part is drawn again when that value changes. */
 export function useApp<T>(pick: (s: State) => T): T {
@@ -74,15 +82,55 @@ export async function attempt<T>(work: Promise<T>): Promise<T | null> {
 // ---- start and events
 
 export async function start() {
-  let s: Start
   try {
     await listen(onEvent)
-    s = await call<Start>('start')
   } catch (e) {
     return set({ stuck: asProblem(e) })
   }
-  set({ ...s, ready: true })
+  await load()
+}
+
+/** How often an answer ended or asked something. When that happens while everything is read, what was read
+ *  may still say that the answer is being written, so it is read once more. */
+let turns = 0
+
+async function load() {
+  const before = turns
+  try {
+    const s = await call<Start>('start')
+    set({ ...s, settings: withOwnLook(s.settings), ready: true, stuck: null, away: false })
+  } catch (e) {
+    return set({ stuck: asProblem(e) })
+  }
+  if (before !== turns) await renew()
   await lookForModels()
+}
+
+let renewing: Promise<void> | null = null
+let again = false
+/** Reads everything on the screen again: something was changed on another screen, or missed while the phone slept. */
+async function renew(): Promise<void> {
+  // several changes in a row are read once more at the end, not each time
+  if (renewing) return void (again = true)
+  renewing = (async () => {
+    const before = turns
+    const s = await attempt(call<Start>('start'))
+    if (!s) return
+    if (before !== turns) again = true
+    // the PC was updated meanwhile, and this screen belongs to the older version
+    if (onPhone && s.version !== state.version) return location.reload()
+    set({ ...s, settings: withOwnLook(s.settings), notice: state.notice ?? s.notice, away: false })
+    const { open, projectId } = state
+    if (open && !s.chats.some((c) => c.id === open.chat.id)) goTo('home')
+    else if (open) await reload(open.chat.id)
+    if (projectId && !s.projects.some((p) => p.id === projectId)) goTo('projects')
+  })()
+  await renewing
+  renewing = null
+  if (again) {
+    again = false
+    await renew()
+  }
 }
 
 /** News about an answer can overtake the reply that first shows it, so the latest is kept here. */
@@ -97,10 +145,21 @@ function withNews(open: OpenChat): OpenChat {
   return open
 }
 
+/** Parts of the screen that show which phones may come in. */
+export const phoneWatchers = new Set<() => void>()
+
 function onEvent(e: CoreEvent) {
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
   if (e.type === 'models') return void lookForModels()
+  if (e.type === 'elsewhere') return void renew()
+  if (e.type === 'phones') return phoneWatchers.forEach((w) => w())
+  if (e.type === 'away') return set({ away: true })
+  if (e.type === 'removed') return set({ ready: false, stuck: { code: 'phone_unknown' } })
+  if (e.type === 'back') {
+    latest.clear()
+    return void (state.ready ? renew().then(lookForModels) : load())
+  }
   if (e.type === 'project') return set({ projects: state.projects.map((p) => (p.id === e.project.id ? e.project : p)) })
   if (e.type === 'download') {
     const known = state.downloads[e.projectId]
@@ -114,6 +173,7 @@ function onEvent(e: CoreEvent) {
     return
   }
   if (e.type === 'finished') {
+    turns++
     latest.set(e.messageId, 'finished')
     set({ busy: state.busy.filter((id) => id !== e.chatId), asking: state.asking.filter((q) => q.chat !== e.chatId) })
     void refreshChats()
@@ -121,6 +181,7 @@ function onEvent(e: CoreEvent) {
     return
   }
   if (e.type === 'step') {
+    turns++
     noteQuestion(e.chatId, e.step)
     if (open) change(open, e.messageId, open.running, (m) => putStep(m, e.step))
     return
@@ -271,7 +332,7 @@ export async function choose(change: { model?: string; effort?: Effort; web?: bo
 
 export async function saveSetting(change: Settings) {
   set({ settings: { ...state.settings, ...change } })
-  for (const [key, value] of Object.entries(change)) await attempt(call('set', { key, value }))
+  for (const [key, value] of Object.entries(keepLook(change))) await attempt(call('set', { key, value }))
 }
 
 export async function favourite(id: string, on: boolean) {

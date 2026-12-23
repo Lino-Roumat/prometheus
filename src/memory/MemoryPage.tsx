@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { call } from '../host'
+import { onPhone } from '../phone/on'
 import { Picture } from '../projects/Picture'
 import { byName, projectOf } from '../projects/state'
 import { attempt, goTo, useApp } from '../store'
@@ -20,7 +21,7 @@ function Where({ at, onPick }: { at: Place; onPick: (p: Place) => void }) {
   const projects = useApp((s) => s.projects)
   const name = at.kind === 'project' ? projects.find((p) => p.id === at.projectId)?.name : t.groups[at.kind][0]
   return (
-    <Popover className="where-menu below" button={(p) => <Button aria-label={`${t.where}: ${name}`} {...p}>{name}<Icon name="down" size={16} /></Button>}>
+    <Popover title={t.where} className="where-menu below" button={(p) => <Button aria-label={`${t.where}: ${name}`} {...p}>{name}<Icon name="down" size={16} /></Button>}>
       {(close) => {
         const row = (to: Place, name: string, lead?: ReactNode) => (
           <button key={to.projectId ?? to.kind} type="button" className="item" onClick={() => { close(); onPick(to) }}>
@@ -53,7 +54,7 @@ function Editor({ old, onDone }: { old?: Memory; onDone: (saved: boolean) => voi
         rows={2} autoFocus maxLength={500} aria-label={t.words} placeholder={t.hint} value={words} onChange={(e) => setWords(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') onDone(false)
-          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+          if (onPhone || e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
           e.preventDefault()
           void save()
         }}

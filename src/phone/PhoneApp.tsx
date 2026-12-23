@@ -1,0 +1,105 @@
+import { useState } from 'react'
+import { ChatPage } from '../chat/ChatPage'
+import { MemoryPage } from '../memory/MemoryPage'
+import { Notice } from '../Notice'
+import { Panel, PanelButton } from '../panel/Panel'
+import { usePanel } from '../panel/state'
+import { ProjectMenu } from '../projects/ProjectPage'
+import { ProjectsPage } from '../projects/ProjectsPage'
+import { projectOf } from '../projects/state'
+import { SettingsPage } from '../settings/SettingsPage'
+import { useChatMenu } from '../sidebar/ChatMenu'
+import { Search } from '../sidebar/Search'
+import { Sidebar } from '../sidebar/Sidebar'
+import { goTo, openProject, useApp } from '../store'
+import { Stuck } from '../Stuck'
+import { text } from '../text'
+import type { Chat } from '../types'
+import { Dialog, IconButton } from '../ui/parts'
+import { useBack } from './back'
+import { Away, Unknown, Welcome } from './Pages'
+import { PhoneHome } from './PhoneHome'
+import { PhoneProject } from './PhoneProject'
+
+const t = text.phone
+
+/** The name of a chat, under the project it is in. */
+function ChatBar({ chat }: { chat: Chat }) {
+  const project = useApp((s) => projectOf(s, chat.projectId))
+  const menu = useChatMenu(chat)
+  const { on, toggle } = usePanel()
+  useBack(on, toggle)
+  return (
+    <>
+      <div className="bar-title">
+        {project && <button type="button" onClick={() => openProject(project.id)}>{project.name}</button>}
+        <h1>{chat.title}</h1>
+      </div>
+      <PanelButton />
+      <IconButton icon="more" size={22} label={t.chatOptions} aria-expanded={menu.shown} onClick={menu.open} />
+      {menu.content}
+    </>
+  )
+}
+
+function Bar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void }) {
+  const view = useApp((s) => s.view)
+  const chat = useApp((s) => s.open?.chat)
+  const project = useApp((s) => projectOf(s, s.projectId))
+  const up = view === 'project' ? 'projects' : view === 'memory' ? 'settings' : null
+  return (
+    <header className="topbar">
+      {up ? <IconButton icon="back" size={22} label={t.back} onClick={() => goTo(up)} /> : <IconButton icon="menu" size={22} label={t.openMenu} onClick={onMenu} />}
+      {view === 'chat' && chat ? <ChatBar key={chat.id} chat={chat} /> : <span className="space" />}
+      {view === 'project' && project && <ProjectMenu key={project.id} project={project} />}
+      {view === 'home' && <IconButton icon="search" size={22} label={text.side.search} onClick={onSearch} />}
+    </header>
+  )
+}
+
+/** The list of chats comes in from the side, and leaves with the first thing that is chosen. */
+function Drawer({ onSearch, onClose }: { onSearch: () => void; onClose: () => void }) {
+  return (
+    <Dialog title={text.side.label} className="drawer" onClose={onClose}>
+      <div onClick={(e) => {
+        const at = e.target as Element
+        // not what is chosen in a menu over the list
+        if (at.closest('button') && at.closest('dialog')?.classList.contains('drawer')) onClose()
+      }}>
+        <Sidebar onSearch={onSearch} />
+        <IconButton icon="close" size={22} label={text.close} />
+      </div>
+    </Dialog>
+  )
+}
+
+/** The same Prometheus, laid out for a phone. */
+export function PhoneApp() {
+  const view = useApp((s) => s.view)
+  const ready = useApp((s) => s.ready)
+  const stuck = useApp((s) => s.stuck)
+  const welcome = useApp((s) => s.welcome)
+  const away = useApp((s) => s.away) || stuck?.code === 'pc_away'
+  const [open, setOpen] = useState<'menu' | 'search' | null>(null)
+
+  if (stuck?.code === 'phone_unknown' || stuck?.code === 'phone_code') return <Unknown codeOld={stuck.code === 'phone_code'} />
+  if (!ready) return <div className="app"><main>{stuck && !away && <Stuck problem={stuck} />}</main>{away && <Away />}</div>
+  if (welcome) return <><Welcome />{away && <Away />}</>
+  return (
+    <div className="app">
+      <main>
+        <Bar onMenu={() => setOpen('menu')} onSearch={() => setOpen('search')} />
+        {view === 'home' && <PhoneHome />}
+        {view === 'chat' && <div className="beside"><div className="talk"><ChatPage /></div><Panel /></div>}
+        {view === 'projects' && <ProjectsPage />}
+        {view === 'project' && <PhoneProject />}
+        {view === 'settings' && <SettingsPage />}
+        {view === 'memory' && <MemoryPage />}
+      </main>
+      {open === 'menu' && <Drawer onSearch={() => setOpen('search')} onClose={() => setOpen((o) => (o === 'menu' ? null : o))} />}
+      {open === 'search' && <Search onClose={() => setOpen(null)} />}
+      <Notice />
+      {away && <Away />}
+    </div>
+  )
+}

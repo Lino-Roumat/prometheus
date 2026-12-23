@@ -49,7 +49,7 @@ export function LookPicker({ look, onPick }: { look: Look; onPick: (l: Partial<L
 export function LookButton({ look, onPick }: { look: Look; onPick: (l: Partial<Look>) => void }) {
   return (
     <Popover
-      className="look-menu below"
+      title={t.changeLook} className="look-menu below"
       button={(p) => <button type="button" className="look-button" aria-label={t.changeLook} title={t.changeLook} {...p}><Tile {...look} large /></button>}
     >
       {() => <LookPicker look={look} onPick={onPick} />}

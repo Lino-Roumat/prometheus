@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { call, shell } from '../host'
+import { onPhone } from '../phone/on'
 import { attempt } from '../store'
 import { text } from '../text'
 import type { Project } from '../types'
 import { Icon } from '../ui/Icon'
-import { Button, IconButton, Popover } from '../ui/parts'
+import { Button, IconButton, OnPc, Popover } from '../ui/parts'
 import { ProgramOffer } from '../agent/Programs'
 import { put } from './state'
 
@@ -27,7 +28,7 @@ export function Folder({ project: p }: { project: Project }) {
     <section aria-label={t.title}>
       <div className="aside-title">
         <h2>{t.title}</h2>
-        {p.folder && (
+        {p.folder && !onPhone && (
           <Popover className="folder-menu below" button={(b) => <IconButton icon="more" label={t.more} {...b} />}>
             {(close) => (
               <>
@@ -42,7 +43,8 @@ export function Folder({ project: p }: { project: Project }) {
       {p.folder && <p className="folder-path">{p.folder}</p>}
       <p className="muted">{p.folder ? t.rules : t.about}</p>
       {p.folder && <ProgramOffer />}
-      {!p.folder && <Button disabled={choosing} onClick={() => void choose()}>{t.choose}</Button>}
+      {onPhone && <OnPc>{p.folder ? text.phone.project.change : text.phone.project.folder}</OnPc>}
+      {!p.folder && !onPhone && <Button disabled={choosing} onClick={() => void choose()}>{t.choose}</Button>}
     </section>
   )
 }

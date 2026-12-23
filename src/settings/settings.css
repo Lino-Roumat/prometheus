@@ -17,3 +17,13 @@
 .pick-list .name small { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item .tick { width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--line2); display: flex; align-items: center; justify-content: center; }
 [aria-checked='true'] .tick { background: var(--pri); border-color: var(--pri); color: var(--prit); }
+
+.setting > svg { color: var(--mu); }
+dialog.add-phone { width: 44rem; }
+.scan { display: flex; align-items: center; gap: 28px; }
+.phone-code { width: 15rem; height: 15rem; flex: none; border: 1px solid var(--line2); border-radius: 8px; background: #fff; }
+.phone-code.over { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--bg); text-align: center; }
+.scan ol { counter-reset: step; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; line-height: 1.5; }
+.scan li { counter-increment: step; position: relative; padding-left: 42px; display: flex; flex-direction: column; gap: 2px; }
+.scan li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 6px; background: var(--soft); font-weight: 500; line-height: 28px; text-align: center; }
+.added { display: flex; align-items: center; gap: 24px; font-size: .9375rem; }
