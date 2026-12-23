@@ -22,6 +22,12 @@ jobs:
         with: { persist-credentials: false }
       - id: release
         run: node scripts/check-release.mjs >> "$GITHUB_OUTPUT"
+      # an app signed with another key could never be updated
+      - name: The key of the phone app is there
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: test -n "$KEY" && test -n "$PASSWORD" || { echo "Add the secrets ANDROID_KEY and ANDROID_KEY_PASSWORD first, see The phone app in ARCHITECTURE.md"; exit 1; }
       - name: Not published before
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,6 +39,9 @@ jobs:
   checks:
     needs: ready
     uses: ./.github/workflows/checks.yml
+    secrets:
+      ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   publish:
     # The desktop updater checks this completed job against the downloaded asset.
@@ -46,18 +55,22 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.ready.outputs.version }}
       EXPECTED: ${{ needs.checks.outputs.installer_sha }}
+      EXPECTED_APP: ${{ needs.checks.outputs.app_sha }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       # the very file that was installed and opened in the checks
       - uses: actions/download-artifact@v4
         with: { name: installer, path: installer }
-      - name: Publish the installer
+      - uses: actions/download-artifact@v4
+        with: { name: app, path: app }
+      - name: Publish the installer and the phone app
         run: |
           shopt -s globstar nullglob
           setup=(installer/**/*-setup.exe)
           if [ "${#setup[@]}" -ne 1 ]; then echo "Expected one installer, found ${#setup[@]}"; exit 1; fi
           test "$(basename "${setup[0]}")" = "Prometheus_${VERSION}_x64-setup.exe"
           echo "$EXPECTED  ${setup[0]}" | sha256sum --check
-          gh release create "v$VERSION" "${setup[0]}" --target "$GITHUB_SHA" \
+          echo "$EXPECTED_APP  app/Prometheus.apk" | sha256sum --check
+          gh release create "v$VERSION" "${setup[0]}" app/Prometheus.apk --target "$GITHUB_SHA" \
             --title "Prometheus $VERSION" --notes-file "releases/v$VERSION.md"

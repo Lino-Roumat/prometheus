@@ -4,7 +4,9 @@
 | --- | --- |
 | `core/` | Rust. Everything that is not on screen: saved data, model apps, answers being written, daily copies. Knows nothing about windows. |
 | `src-tauri/` | Rust. The Windows app around the core: the window, file dialogs, links, the password store. Thin on purpose. |
-| `phone/` | Rust. The door through which the person's own phone reaches the core: who may come in, and the private road to it. |
+| `phone/` | Rust. The door through which the person's own phone reaches the core, and who may come in. |
+| `line/` | Rust. The private line between the phone and the PC, both ends of it. |
+| `android/` | The phone app: a little Kotlin around a web view and the phone's end of the line. |
 | `fence/` | Rust, for Windows. Closes in the programs that the coding agent starts. Also the small helper program installed beside the app. |
 | `src/` | React and TypeScript. Shows what the core says and sends back what the person does. |
 | `trial/` | Rust, never shipped. Pretend model apps, and a small web server so the tests drive the real screens on the real core. |
@@ -46,14 +48,18 @@
   - The pretend GitHub, `trial/src/sim/github.rs`, uses real git repositories. The tests need git installed.
 - **A model's web page is never trusted.** It only runs in the sealed preview, see `core/src/preview.rs`, and `phone/src/seal.rs` for a phone.
 - **A phone shows the Prometheus on the PC.** Nothing is copied to it: the same screens talk to the same core, through `phone/src/door.rs` instead of the window. `src/phone/door.ts` is the third way behind `src/host.ts`.
-  - It is off until the person turns it on. The door only listens on this PC itself. Tailscale brings the person's own devices to it (`tailscale.rs`, always `serve`, never `funnel`, which would be public), with encryption. Requests that came from the public internet or from another website are refused.
-  - A phone is added with a code that works once, for five minutes, and ends after five wrong tries. It then has a key of its own in a cookie that pages can't read. The PC keeps only a mark of each key, in the password store. Removing a phone cuts it off at once.
+  - It is off until the person turns it on. Then the PC listens on the line (`line/`, built on [iroh](https://www.iroh.computer)). Each end has a secret key, and its public half is its name, so both have proven who they are, and everything is encrypted between them. They talk directly when their networks allow it, otherwise through a meeting point that can't read along. iroh's makers run those for free and without any promise, for "development and hobby use": for many users Prometheus would need its own.
+  - The picture in Settings holds where the PC is and a code that lets one phone in. The code works once, for ten minutes, and ends after five wrong tries. The phone then has a key in a cookie that pages can't read, which only works together with its name on the line. The PC keeps only a mark of both, in the password store. Removing a phone cuts it off at once, and strangers don't even get to see the empty screens.
+  - Phones that were added in 1.6.0 come through Tailscale (`tailscale.rs`, always `serve`, never `funnel`, which would be public). That only runs while there are any. No new ones can be added that way, and it can go once nobody uses it.
   - What only the person at the PC can do is not in the door at all: choosing a folder, turning programs on, installing updates, adding a phone, opening folders, starting fresh. The phone shows these with a small sign, `OnPc`.
   - After a change on one screen the others hear `elsewhere` and read everything again. A phone that lost its connection does the same.
   - What is different on a phone hangs on `onPhone` in the code and `[data-on='phone']` in the styles, so the PC never changes with it. Theme and text size belong to each phone. The styles are in `src/phone/`.
   - `phone/src/screen/worker.js` keeps the empty screens on the phone, so it can say that the PC is off. It never keeps anything the person wrote.
   - A model's web page is sealed twice there (`seal.rs`): Chrome 152 and newer let it connect to nothing, and in any browser it can't make frames or calls. Known to get out in an older Chrome: the name of a website, when the page tries to leave. `screens/phone-seal.spec.ts` tries the ways out, `screens/frame-ways.ts` the ways to a frame.
   - The few words of Windows itself, such as the icon beside the clock, are in `src-tauri/src/phone.rs`.
+- **The phone app is only a frame.** Its web view shows the screens of the PC, so a new version of Prometheus rarely needs a new app. What the screens may ask of it is in `src/phone/app.ts` and `Screen.kt`: scan, open a link, save a file, and little more. A screen must also work with an older app, so add to this and don't change it.
+  - The web view asks an address on the phone itself, and the line passes that on to the PC. It can reach nothing else (`Seal.kt`), which is one more wall around the pages of models.
+  - The one page that the app brings along is `src/phone/start.tsx`, for when there is no PC to show. The words that Android itself shows are in `android/app/src/main/res/values/words.xml`.
 - **Local means this PC.** Anything else is cloud, even another computer at home.
 - **Another model app is one new file** in `core/src/models/`, plus a pretend one in `trial/src/sim/`.
 - **No file over 400 lines.** The checks fail beyond that: split it.
@@ -64,9 +70,21 @@
 ```
 npm run check                        # types, file sizes, and words outside src/text
 npm test                             # small parts of the interface
-cargo test -p prometheus-core -p prometheus-phone -p prometheus-trial
+cargo test -p prometheus-core -p prometheus-line -p prometheus-phone -p prometheus-trial
 npm run screens                      # the real screens, with pretend models
 ```
+
+## The phone app
+
+```
+npm run build:app                    # its page and the line, needs the Android tools at ANDROID_HOME
+cd android && ./gradlew assembleDebug
+scripts/try-app.sh <APK> <APK>       # on a pretend phone, as GitHub does, see screens/app.ts
+```
+
+Android only installs an update that is signed with the same key as the version before. The key is in two secrets of the repository, `ANDROID_KEY` (the key file, a PKCS 12 store with the name `prometheus`, in base64) and `ANDROID_KEY_PASSWORD`. They are used for releases only: elsewhere the app is signed with a key for trying, so it can't be published or installed over the real one. Keep a copy somewhere safe. When the key is lost, everybody has to remove the app and link the phone again.
+
+The PC's code points to `Prometheus.apk` of the newest release, so keep that name.
 
 ## Publishing a release
 
@@ -74,7 +92,7 @@ npm run screens                      # the real screens, with pretend models
 2. Write what is new for the person using the app in `releases/v<version>.md`.
 3. Merge to `main`, then open Actions, Release on GitHub and choose "Run workflow".
 
-This starts `.github/workflows/release.yml`: it runs every check above, tries the installer on Windows as an update over the version published now, and publishes that same installer with its tag. Nothing is published when a check fails.
+This starts `.github/workflows/release.yml`: it runs every check above, tries the installer on Windows as an update over the version published now, tries the phone app on a pretend phone, and publishes those same two files with their tag. Nothing is published when a check fails.
 
 ## Manual updates
 

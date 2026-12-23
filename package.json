@@ -1,15 +1,16 @@
 {
   "name": "prometheus",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:app": "vite build --mode app",
+    "build:start": "vite build --mode app",
+    "build:app": "npm run build:start && node scripts/app-line.mjs",
     "check": "tsc --noEmit && node scripts/check-size.mjs && node scripts/check-words.mjs",
     "test": "vitest run src",
-    "screens": "npm run build && cargo build -p prometheus-trial && playwright test --trace off",
+    "screens": "npm run build && npm run build:start && cargo build -p prometheus-trial && playwright test --trace off",
     "tauri": "tauri"
   },
   "dependencies": {
