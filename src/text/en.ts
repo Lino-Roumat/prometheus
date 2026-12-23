@@ -36,6 +36,8 @@ export const en = {
   copied: 'Copied',
   openLink: 'Open link',
   copyLink: 'Copy link',
+  /** Of a zip: the files that can be read, and all of them. */
+  inside: ([read, all]: [number, number]) => (read === all ? count(all, 'file') : `${read} of ${count(all, 'file')}`),
   minimize: 'Minimize',
   maximize: 'Maximize',
 

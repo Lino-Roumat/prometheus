@@ -1,3 +1,4 @@
+use super::zipped::{Zip, ZIP};
 use super::{new_id, Store};
 use crate::problem::{Problem, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -13,6 +14,9 @@ pub struct FileInfo {
     pub name: String,
     pub kind: String,
     pub size: i64,
+    /// For a zip: how many of its files can be read, and how many there are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inside: Option<(i64, i64)>,
 }
 
 #[derive(Deserialize)]
@@ -24,6 +28,8 @@ pub struct NewFile {
     pub text: Option<String>,
     /// Base64, for pictures.
     pub data: Option<String>,
+    /// What was found in a zip.
+    pub zip: Option<Zip>,
 }
 
 pub struct StoredFile {
@@ -31,39 +37,66 @@ pub struct StoredFile {
     pub mime: String,
     pub text: Option<String>,
     pub data: Option<Vec<u8>>,
+    pub zip: Option<Zip>,
+}
+
+impl StoredFile {
+    /// Its words, each with the name it has for the model. A picture has none. Of a zip these are all its files.
+    pub fn texts(&self) -> Vec<(String, String)> {
+        match (&self.zip, &self.text) {
+            (Some(z), _) => z.files.iter().map(|f| (format!("{}/{}", self.info.name, f.name), f.text.clone())).collect(),
+            (None, Some(t)) => vec![(self.info.name.clone(), t.clone())],
+            _ => vec![],
+        }
+    }
 }
 
 impl Store {
     pub fn add_file(&self, f: NewFile) -> Result<FileInfo> {
+        let zip = f.zip.map(Zip::checked).transpose()?;
+        let inside = zip.as_ref().map(Zip::count);
+        // the zip itself is not kept, only the words in it
+        let (mime, text) = match &zip {
+            Some(z) => (ZIP.into(), Some(serde_json::to_string(z)?)),
+            None if f.mime == ZIP => return Err(Problem::new("bad_file")),
+            None => (f.mime, f.text),
+        };
         let data = match &f.data {
             Some(d) => Some(STANDARD.decode(d).map_err(|_| Problem::new("bad_file"))?),
             None => None,
         };
-        let kind = match (&data, &f.text) {
-            (Some(_), None) if f.mime.starts_with("image/") => "image",
+        let kind = match (&data, &text) {
+            (Some(_), None) if mime.starts_with("image/") => "image",
             (None, Some(_)) => "text",
             _ => return Err(Problem::new("bad_file")),
         };
-        if data.as_ref().map_or(0, Vec::len).max(f.text.as_ref().map_or(0, String::len)) > MAX_BYTES {
+        if data.as_ref().map_or(0, Vec::len).max(text.as_ref().map_or(0, String::len)) > MAX_BYTES {
             return Err(Problem::new("file_too_big"));
         }
         let id = new_id();
         self.db().execute(
             "INSERT INTO files (id, name, kind, mime, size, text, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![id, f.name, kind, f.mime, f.size, f.text, data],
+            params![id, f.name, kind, mime, f.size, text, data],
         )?;
-        Ok(FileInfo { id, name: f.name, kind: kind.into(), size: f.size })
+        Ok(FileInfo { id, name: f.name, kind: kind.into(), size: f.size, inside })
     }
 
     pub fn file(&self, id: &str) -> Result<StoredFile> {
-        Ok(self.db().query_row("SELECT id, name, kind, size, mime, text, data FROM files WHERE id = ?1", [id], |r| {
+        let mut file = self.db().query_row("SELECT id, name, kind, size, mime, text, data FROM files WHERE id = ?1", [id], |r| {
             Ok(StoredFile {
-                info: FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)? },
+                info: FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: None },
                 mime: r.get(4)?,
                 text: r.get(5)?,
                 data: r.get(6)?,
+                zip: None,
             })
-        })?)
+        })?;
+        if file.mime == ZIP {
+            let zip: Zip = serde_json::from_str(&file.text.take().unwrap_or_default())?;
+            file.info.inside = Some(zip.count());
+            file.zip = Some(zip);
+        }
+        Ok(file)
     }
 
     /// The picture as a `data:` address the interface can show.
@@ -74,22 +107,28 @@ impl Store {
     }
 }
 
+/// What a list of files says of each. A zip is only counted, so its words are not read for that.
+const ABOUT: &str = "f.id, f.name, f.kind, f.size,
+    CASE f.mime WHEN 'application/zip' THEN json_array_length(f.text, '$.files') END,
+    CASE f.mime WHEN 'application/zip' THEN json_array_length(f.text, '$.left') + json_array_length(f.text, '$.secret') END";
+
 fn info(r: &Row) -> rusqlite::Result<FileInfo> {
-    Ok(FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)? })
+    let (read, left): (Option<i64>, Option<i64>) = (r.get(4)?, r.get(5)?);
+    Ok(FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: read.zip(left).map(|(read, left)| (read, read + left)) })
 }
 
 pub(super) fn of_message(db: &Connection, message_id: &str) -> Result<Vec<FileInfo>> {
-    let mut q = db.prepare_cached(
-        "SELECT f.id, f.name, f.kind, f.size FROM message_files m JOIN files f ON f.id = m.file_id WHERE m.message_id = ?1 ORDER BY m.position",
-    )?;
+    let mut q = db.prepare_cached(&format!(
+        "SELECT {ABOUT} FROM message_files m JOIN files f ON f.id = m.file_id WHERE m.message_id = ?1 ORDER BY m.position",
+    ))?;
     let rows = q.query_map([message_id], info)?.collect::<rusqlite::Result<_>>()?;
     Ok(rows)
 }
 
 pub(super) fn of_project(db: &Connection, project_id: &str) -> Result<Vec<FileInfo>> {
-    let mut q = db.prepare_cached(
-        "SELECT f.id, f.name, f.kind, f.size FROM project_files p JOIN files f ON f.id = p.file_id WHERE p.project_id = ?1 ORDER BY p.created_at, p.rowid",
-    )?;
+    let mut q = db.prepare_cached(&format!(
+        "SELECT {ABOUT} FROM project_files p JOIN files f ON f.id = p.file_id WHERE p.project_id = ?1 ORDER BY p.created_at, p.rowid",
+    ))?;
     let rows = q.query_map([project_id], info)?.collect::<rusqlite::Result<_>>()?;
     Ok(rows)
 }

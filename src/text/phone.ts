@@ -18,7 +18,7 @@ export const phone = {
     title: 'Add to your message',
     camera: ['Take a photo', 'Opens the camera'],
     pictures: ['Choose pictures', 'From your gallery'],
-    file: ['Choose a file', 'PDF, text or code on this phone'],
+    file: ['Choose a file', 'PDF, text, code or zip on this phone'],
   },
 
   project: {

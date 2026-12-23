@@ -23,6 +23,13 @@ export const panel = {
   olderChange: 'The change before',
   newerChange: 'The change after',
   fromPdf: 'These are the words the model reads from this PDF.',
+  zip: {
+    about: 'The model gets the words of the files in this zip. The zip on your PC is not touched.',
+    read: 'Files it can read',
+    secret: 'Left out, because they may hold passwords',
+    left: 'Files it can’t read',
+    back: 'All files',
+  },
   kinds: { web: 'Web page', code: 'Code', document: 'Document' },
   codeIn: (language: string) => (NAMES[language] ? `${NAMES[language]} code` : 'Code'),
   writing: (kind: string) => `${kind}, being written`,

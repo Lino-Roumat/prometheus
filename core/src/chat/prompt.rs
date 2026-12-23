@@ -1,8 +1,10 @@
 //! Turning a saved chat into what the model reads.
 
+use super::attached::Attached;
 use super::draft::from_js;
-use super::project::{self, file_block};
-use super::recall;
+use super::fit;
+use super::parts::whole;
+use super::{project, recall};
 use crate::models::Model;
 use crate::problem::{Problem, Result};
 use crate::store::{FilesLeft, Message, Store, Used};
@@ -20,14 +22,17 @@ fn instructions(files: bool) -> String {
     format!("{first} When a code block is a whole file, put its name after the language, like ```python main.py. Write a web page as one ```html file that loads nothing from the internet, and a document worth keeping as ```markdown Its title. To change an earlier file, write all of it again under the same name.")
 }
 
-fn turn(store: &Store, m: &Message, model: &Model, is_question: bool) -> Result<Turn> {
+/// `apart` when the files come with the last question instead.
+fn turn(m: &Message, model: &Model, is_question: bool, added: &Attached, apart: bool) -> Result<Turn> {
     let mut text = String::new();
     let mut pictures = vec![];
     for f in &m.files {
-        let file = store.file(&f.id)?;
-        match (file.text, file.data) {
-            (Some(t), _) => text.push_str(&file_block(&f.name, &t)),
-            (_, Some(data)) if model.vision => pictures.push(Picture { mime: file.mime, base64: STANDARD.encode(data) }),
+        let Some(file) = added.files.get(&f.id) else { continue };
+        match &file.data {
+            None if apart && is_question => {}
+            None if apart => text.push_str(&format!("[{} was added here. It comes with the last question.]\n\n", f.name)),
+            None => text.push_str(&whole(std::slice::from_ref(file))),
+            Some(data) if model.vision => pictures.push(Picture { mime: file.mime.clone(), base64: STANDARD.encode(data) }),
             _ if is_question => return Err(Problem::new("no_vision")),
             // the chat moved to a model that cannot see, so it is told a picture was here
             _ => text.push_str(&format!("[A picture was here: {}]\n\n", f.name)),
@@ -76,13 +81,9 @@ pub struct Left {
     pub facts: i64,
 }
 
-/// Everything up to the question this answer belongs to, and what had to be left out.
-pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>, tools: &Tools) -> Result<(Vec<Turn>, Left)> {
-    let mut out = vec![Turn::new("system", instructions(tools.iter().any(|t| t.writes_files())))];
-    for hint in tools.iter().map(|t| t.hint()).filter(|h| !h.is_empty()) {
-        out[0].text.push_str(&format!("\n\n{hint}"));
-    }
-    let history = store.messages_before(&answer.id)?;
+/// The conversation after the instructions, up to the question.
+fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools, added: &Attached, apart: bool) -> Result<Vec<Turn>> {
+    let mut out: Vec<Turn> = vec![];
     let question = history.len().saturating_sub(1);
     let mut told = String::new();
     for (n, m) in history.iter().enumerate() {
@@ -100,7 +101,7 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
             // an answer that failed before its first word; its question goes with the next one
             continue;
         }
-        let mut t = turn(store, m, model, n == question)?;
+        let mut t = turn(m, model, n == question, added, apart)?;
         if m.role == "user" {
             t.text.insert_str(0, &std::mem::take(&mut told));
         }
@@ -114,16 +115,42 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
             None => out.push(t),
         }
     }
-    let project_id = store.chat(&answer.chat_id)?.project_id;
+    Ok(out)
+}
+
+/// Everything up to the question this answer belongs to, and what had to be left out.
+pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>, tools: &Tools) -> Result<(Vec<Turn>, Left)> {
+    let mut system = Turn::new("system", instructions(tools.iter().any(|t| t.writes_files())));
+    for hint in tools.iter().map(|t| t.hint()).filter(|h| !h.is_empty()) {
+        system.text.push_str(&format!("\n\n{hint}"));
+    }
+    let history = store.messages_before(&answer.id)?;
+    let project = store.chat(&answer.chat_id)?.project_id.map(|id| store.project(&id)).transpose()?;
     // what tools find needs room too
     let memory = if tools.is_empty() { memory } else { memory.map(|m| m / 4 * 3) };
-    // before the project, which measures how much room is left
-    let facts = recall::add(&mut out[0].text, store, project_id.as_deref(), model, memory)?;
+    // before the files, which measure how much room is left
+    let facts = recall::add(&mut system.text, store, project.as_ref().map(|p| p.id.as_str()), model, memory)?;
+    let files = project.as_ref().map(|p| project::Files::read(store, p, model)).transpose()?.unwrap_or_default();
+    // a short "and the other one?" only makes sense with the question before it
+    let asked: Vec<&str> = history.iter().rev().filter(|m| m.role == "user").take(2).map(|m| m.body.as_str()).collect();
+    let asked = asked.join(" ");
     let mut left = Left { facts, ..Left::default() };
-    if let Some(id) = project_id {
-        // a short "and the other one?" only makes sense with the question before it
-        let asked: Vec<&str> = history.iter().rev().filter(|m| m.role == "user").take(2).map(|m| m.body.as_str()).collect();
-        left.files = project::add(&mut out, store, &store.project(&id)?, model, memory, &asked.join(" "))?;
+
+    let added = Attached::read(store, &history)?;
+    let mut out = vec![system];
+    out.extend(conversation(store, &history, model, tools, &added, false)?);
+    let mut attached = 0;
+    if let Some(m) = memory {
+        let taken = files.cost(fit::room(m));
+        if !added.stay(&out, m, taken) {
+            out.truncate(1);
+            out.extend(conversation(store, &history, model, tools, &added, true)?);
+            attached = added.with_last(&mut out, m, taken, &asked);
+        }
     }
+    if let Some(p) = &project {
+        left.files = project::add(&mut out, p, files, memory, &asked);
+    }
+    left.files.attached = attached;
     Ok((out, left))
 }

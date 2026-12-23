@@ -109,9 +109,10 @@ fn write_all(store: &Store, to: &Path) -> Result<usize> {
         for f in files {
             let file = store.file(&f.id)?;
             let (stem, ending) = f.name.rsplit_once('.').map_or((f.name.as_str(), String::new()), |(s, e)| (s, format!(".{e}")));
-            // the words of a PDF are kept, not the PDF
-            let ending = if file.text.is_some() && file.mime == "application/pdf" { ".pdf.txt".into() } else { ending };
-            let data = file.data.or(file.text.map(String::into_bytes)).unwrap_or_default();
+            // the words of a PDF or a zip are kept, not the PDF or the zip
+            let ending = if file.zip.is_some() || file.text.is_some() && file.mime == "application/pdf" { format!("{ending}.txt") } else { ending };
+            let words = file.zip.map(|z| z.page()).or(file.text);
+            let data = file.data.or(words.map(String::into_bytes)).unwrap_or_default();
             add(format!("{folder}/{}", file_name(stem, &ending, &mut used)), &data)?;
         }
     }

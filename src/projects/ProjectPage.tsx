@@ -50,7 +50,7 @@ function Files({ project: p }: { project: Project }) {
   }
   return (
     <section
-      aria-label={t.files} data-over={over}
+      aria-label={t.files} data-over={over} data-takes-files
       onDragOver={() => setOver(true)} onDragLeave={() => setOver(false)}
       onDrop={(e) => { setOver(false); void add(e.dataTransfer.files) }}
     >
@@ -59,7 +59,7 @@ function Files({ project: p }: { project: Project }) {
       <ul>
         {p.files.map((f) => (
           <li key={f.id} title={f.name}>
-            <Icon name="file" /><span>{f.name}</span>
+            <Icon name="file" /><span>{f.name}</span>{f.inside && <small>{text.inside(f.inside)}</small>}
             <IconButton icon="close" size={14} label={t.removeFile(f.name)} onClick={() => setRemoving(f)} />
           </li>
         ))}

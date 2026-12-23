@@ -10,6 +10,7 @@ import type { FileInfo, OpenChat } from '../types'
 import { IconButton } from '../ui/parts'
 import { EffortMenu } from './EffortMenu'
 import { FileChip } from './FileChip'
+import { useDrop } from './drop'
 import { addFile } from './files'
 import { ModelMenu } from './ModelMenu'
 import { Globe } from '../web/Globe'
@@ -28,7 +29,6 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
   const [draft, setDraft] = useState(drafts.get(id) ?? EMPTY)
   const [reading, setReading] = useState(0)
   const [sending, setSending] = useState(false)
-  const [over, setOver] = useState(false)
   const model = useApp(chosenModel)
   const busy = useApp((s) => !!chatId && s.busy.includes(chatId))
   const folder = useApp((s) => projectOf(s, projectId ?? s.open?.chat.projectId)?.folder)
@@ -57,6 +57,8 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
         .finally(() => setReading((n) => n - 1))
     }
   }
+
+  const over = useDrop(attach)
 
   const question = useApp((s) => s.asking.find((q) => q.chat === chatId))
   /** While a step waits for a yes, what is typed is the answer to it. */
@@ -90,11 +92,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
   }
 
   return (
-    <div
-      className="composer" data-over={over}
-      onDragOver={() => setOver(true)} onDragLeave={() => setOver(false)}
-      onDrop={(e) => { setOver(false); attach(e.dataTransfer.files) }}
-    >
+    <div className="composer" data-over={over}>
       {(draft.files.length > 0 || reading > 0) && (
         <div className="chips">
           {draft.files.map((f) => <FileChip key={f.id} file={f} onRemove={() => change((d) => ({ ...d, files: d.files.filter((x) => x.id !== f.id) }))} />)}
