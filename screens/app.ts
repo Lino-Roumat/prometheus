@@ -14,24 +14,60 @@ const PICTURES = 'test-results/app'
 /** A pretend phone on a computer without its own processor for it takes its time. */
 const SLOW = { timeout: Number(process.env.SLOW ?? 30_000) }
 
-const adb = (...args: string[]) => execFileSync('adb', args, { encoding: 'utf8' })
+const adb = (...args: string[]) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1 << 28 })
 const press = (key: 'BACK' | 'HOME') => adb('shell', 'input', 'keyevent', `KEYCODE_${key}`)
 /** What the person has in front of them, which may be another app. */
 const inFront = () => /mCurrentFocus=.*?([\w.]+\/[\w.]+)/.exec(adb('shell', 'dumpsys', 'window'))?.[1] ?? ''
+
+/** What stands on the screen of the phone, in the app or anywhere else. */
+const written = () => {
+  try {
+    return adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+  } catch {
+    return '' // it can't be read while something moves
+  }
+}
 
 async function until(what: string, is: () => unknown) {
   for (const end = Date.now() + SLOW.timeout; Date.now() < end; await new Promise((ok) => setTimeout(ok, 500))) if (await is()) return
   throw new Error(`Never: ${what}`)
 }
 
+/** What went wrong, in the report of the test itself: the words and a small picture of the phone, and what it noted. */
+async function report() {
+  const log = adb('logcat', '-d', '-t', '4000')
+  console.log(`In front: ${inFront()}\nOn the screen: ${[...written().matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join(' | ')}`)
+  console.log(log.split('\n').filter((line) => /AndroidRuntime|chromium|Camera|app\.prometheus/i.test(line)).slice(-80).join('\n'))
+  const seen = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }).toString('base64')
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 } })
+  await page.setContent(`<body style="margin:0"><img width="360" src="data:image/png;base64,${seen}">`)
+  console.log(`data:image/jpeg;base64,${(await page.screenshot({ type: 'jpeg', quality: 40 })).toString('base64')}`)
+  await browser.close()
+}
+
+/** Goes on after a mistake, so that one try shows all of them. */
 async function step(name: string, how: () => Promise<unknown>) {
   const began = Date.now()
+  const took = () => `(${((Date.now() - began) / 1000).toFixed(1)} s)`
   try {
     await how()
-    console.log(`ok    ${name} (${((Date.now() - began) / 1000).toFixed(1)} s)`)
+    console.log(`ok    ${name} ${took()}`)
+  } catch (e) {
+    process.exitCode = 1
+    console.log(`WRONG ${name} ${took()}\n${e instanceof Error ? e.message : e}`)
+    await report()
   } finally {
-    writeFileSync(`${PICTURES}/${name.replace(/\W+/g, '-')}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }))
+    writeFileSync(`${PICTURES}/${name.replace(/\W+/g, '-')}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }))
   }
+}
+
+/** Taps on words that are not part of a page. */
+async function tap(words: string) {
+  let at: RegExpExecArray | null = null
+  await until(`"${words}" is there`, () => (at = new RegExp(`text="${words}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`).exec(written())))
+  const [left, top, right, bottom] = at!.slice(1).map(Number)
+  adb('shell', 'input', 'tap', String((left! + right!) / 2), String((top! + bottom!) / 2))
 }
 
 /** The PC, and how to tell it something. */
@@ -91,20 +127,19 @@ try {
   await step('scans the code on the PC', async () => {
     await showCamera(await pc.phones({ ask: 'add' }))
     await button(page, 'Scan the code').click()
-    await until('it asks for the camera', () => inFront().includes('GrantPermissions'))
-    press('BACK')
-    adb('shell', 'pm', 'grant', APP, 'android.permission.CAMERA')
-    if (process.env.NO_CAMERA) {
-      await until('the scanner is there', () => inFront().endsWith('.Scanner'))
-      press('BACK')
-      open('--es', 'scanned', `'${(await pc.phones({ ask: 'add' })).url}'`)
-    }
+    await tap('While using the app')
     await main(page.getByRole('heading', { name: 'This phone is connected' })).toBeVisible()
     expect(page.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/)
     const { phones } = await pc.phones({ ask: 'state' })
     expect(phones).toHaveLength(1)
     console.log(`      the PC calls it ${phones[0].name}`)
   })
+
+  // the rest can be tried without the camera too
+  if (!(await pc.phones({ ask: 'state' })).phones.length) {
+    if (inFront().endsWith('.Scanner')) press('BACK')
+    open('--es', 'scanned', `'${(await pc.phones({ ask: 'add' })).url}'`)
+  }
 
   await step('chats', async () => {
     await button(page, 'Start').click()
@@ -191,29 +226,17 @@ try {
       await showCamera(await other.phones({ ask: 'add' }))
       adb('uninstall', APP)
       adb('install', process.argv[3]!)
-      adb('shell', 'pm', 'grant', APP, 'android.permission.CAMERA')
       open()
-      const seen = () => adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
-      let at: RegExpExecArray | null = null
-      await until('its first page is there', () => (at = /text="Scan the code"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(seen())))
-      const [left, top, right, bottom] = at!.slice(1).map(Number)
-      adb('shell', 'input', 'tap', String((left! + right!) / 2), String((top! + bottom!) / 2))
+      await tap('Scan the code')
+      await tap('While using the app')
       await until('the PC knows the phone and shows it its chats', async () => (await other.phones({ ask: 'state' })).phones[0]?.here)
-      await until('the phone says so', () => seen().includes('This phone is connected'))
+      await until('the phone says so', () => written().includes('This phone is connected'))
     } finally {
       other.stop()
     }
   })
-  console.log('All of it works')
-} catch (e) {
-  // the words of the phone go into the report of the test, because its pictures have to be downloaded one by one
-  const log = adb('logcat', '-d', '-t', '4000')
-  writeFileSync(`${PICTURES}/log.txt`, log)
-  console.log(`In front: ${inFront()}\nOn the screen: ${[...adb('exec-out', 'uiautomator', 'dump', '/dev/tty').matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join(' | ')}`)
-  console.log(log.split('\n').filter((line) => /AndroidRuntime|chromium|Prometheus|app\.prometheus/i.test(line)).slice(-60).join('\n'))
-  throw e
 } finally {
   pc.stop()
   await phone.close()
 }
-process.exit()
+process.exit() // with 1 after a mistake
