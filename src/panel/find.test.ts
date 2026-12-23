@@ -44,6 +44,16 @@ test('web pages take their own title', () => {
   expect(first('```svg\n<svg viewBox="0 0 1 1"></svg>\n```')).toMatchObject({ kind: 'web' })
 })
 
+test('a name above the content is not a part of it', () => {
+  const page = '<!doctype html>\n<title>My tasks</title>\n<body></body>'
+  expect(pieces(`\`\`\`html\nindex.html\n${page}\n\`\`\``)).toMatchObject([{ name: 'My tasks', named: false, content: page }])
+  expect(pieces(`\`\`\`html index.html\n${page}\n\`\`\``)).toMatchObject([{ name: 'My tasks', content: page }])
+  expect(pieces(`\`\`\`html tasks.html\n${page}\n\`\`\``)).toMatchObject([{ name: 'tasks.html', named: true }])
+  expect(pieces('```python\nmain.py\nprint(1)\nprint(2)\n```')).toMatchObject([{ name: 'main.py', content: 'print(1)\nprint(2)' }])
+  // not the name of this file
+  expect(pieces('```python words.txt\nnotes.txt\nother\n```')).toMatchObject([{ content: 'notes.txt\nother' }])
+})
+
 test('a document keeps the code blocks inside it', () => {
   const doc = '# Guide\n\nRun:\n\n```bash\nnpm start\n```\n\nThen look.\n\nEnd.'
   const found = findPieces('```markdown How it works\n' + doc + '\n```\nBye')

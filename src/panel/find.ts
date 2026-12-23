@@ -62,6 +62,16 @@ function nameInside(content: string): string | null {
   return said && ONLY_FILE.test(said) ? said : null
 }
 
+const SHORT: Record<string, string> = { htm: 'html', markdown: 'md', python: 'py', javascript: 'js', typescript: 'ts', rust: 'rs', csharp: 'cs', mmd: 'mermaid' }
+const short = (language: string) => SHORT[language] ?? language
+/** Small models put the name on a line of its own above the content, where it would show on the page. */
+function nameOnTop(language: string, content: string): string | null {
+  const line = content.split('\n', 1)[0]!.trim()
+  return ONLY_FILE.test(line) && short(extension(line)) === short(language) ? line : null
+}
+/** Names that say nothing about what a page is. */
+const ANY_PAGE = /^(?:index|main|app|page|component)\.[a-z]+$/i
+
 const words = (html: string) => html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&(?:quot|#34);/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim()
 
 /** What a page or document calls itself. */
@@ -86,7 +96,9 @@ function kindOf(type: string, content: string, closed: boolean): Kind {
 
 function toPiece(info: string, above: string, content: string, closed: boolean, at: number): Piece | null {
   const { language, name: said } = readInfo(info)
-  const file = said ?? nameAbove(above) ?? nameInside(content)
+  const top = nameOnTop(language, content)
+  if (top) content = content.split('\n').slice(1).join('\n')
+  const file = said ?? top ?? nameAbove(above) ?? nameInside(content)
   const type = typeOf(file && ONLY_FILE.test(file) ? extension(file) : language, content, closed)
   const component = /^(jsx|tsx)$/.test(type)
   const lines = content.split('\n').length
@@ -100,7 +112,8 @@ function toPiece(info: string, above: string, content: string, closed: boolean, 
     : kind === 'document' ? lines >= 8
     : lines >= LONG && !IN_PLACE.has(language)
   if (!enough || FRAGMENT.test(content)) return null
-  return { type: 'piece', kind, name: file ?? ownTitle(kind, content), named: !!file, language: component ? type : language || type, content, closed, at }
+  const title = file && !(kind === 'web' && ANY_PAGE.test(file)) ? null : ownTitle(kind, content)
+  return { type: 'piece', kind, name: title ?? file, named: !!file && !title, language: component ? type : language || type, content, closed, at }
 }
 
 const OPENS = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`\n]*)$/

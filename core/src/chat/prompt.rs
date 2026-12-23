@@ -19,8 +19,8 @@ fn instructions(files: bool) -> String {
     if files {
         return first;
     }
-    let made = "Write a web page, an app, a game or a chart as one ```html file with everything in it. It opens next to the chat without internet. Only these libraries work in it, by their usual address: Chart.js, D3, three.js, React, Tailwind, Font Awesome. What it keeps in localStorage stays.";
-    format!("{first} When a code block is a whole file, put its name after the language, like ```python main.py. {made} Write a diagram as ```mermaid, and a document worth keeping as ```markdown Its title. To change an earlier file, write all of it again under the same name.")
+    // without the first of these sentences a small model answers "hi" with a web page
+    format!("{first} Most questions only need words. When asked to make something, write a web page, app, game or chart as one ```html file, a diagram as ```mermaid, a document as ```markdown Its title, and any other file with its name after the language, like ```python main.py. The ```html file runs without internet, but Chart.js, D3, three.js, React and Tailwind load from their usual address, and localStorage is kept. To change an earlier file, write all of it again under the same name.")
 }
 
 /// `apart` when the files come with the last question instead.

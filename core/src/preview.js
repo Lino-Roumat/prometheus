@@ -8,7 +8,7 @@
   const memory = (kept, changed) => {
     const size = () => [...kept].reduce((sum, [k, v]) => sum + k.length + v.length, 0)
     const put = (k, v) => {
-      if (v !== null && size() + v.length > MOST) throw new DOMException('There is no more room to keep things.', 'QuotaExceededError')
+      if (v !== null && size() - (kept.get(k)?.length ?? 0) + v.length > MOST) throw new DOMException('There is no more room to keep things.', 'QuotaExceededError')
       if (v === null) kept.delete(k)
       else kept.set(k, v)
       changed?.(k, v)
