@@ -50,8 +50,9 @@ test('a chat goes on from one to the other, both ways and at once', async ({ pag
   await say(phone, 'from the phone')
   await expect(answer(phone)).toContainText('You said: from the phone')
   await finished(phone)
-  const title = await phone.locator('.bar-title h1').innerText()
-  await pc.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: title, exact: true }).click()
+  // the model gives the chat its name a moment after the answer
+  await expect(phone.locator('.bar-title h1')).toHaveText('Softer water waves')
+  await pc.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Softer water waves', exact: true }).click()
   await ask(pc, 'from the PC')
   await expect(answer(phone)).toContainText('You said: from the PC')
   // renamed on the phone, by its own menu

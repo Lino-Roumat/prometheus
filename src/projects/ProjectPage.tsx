@@ -75,16 +75,18 @@ function Files({ project: p }: { project: Project }) {
 export function ProjectAbout({ project: p }: { project: Project }) {
   const [editing, setEditing] = useState(false)
   return (
-    <aside aria-label={t.side}>
-      <section aria-label={t.instructions}>
-        <div className="aside-title"><h2>{t.instructions}</h2><IconButton icon="pen" label={t.editInstructions} onClick={() => setEditing(true)} /></div>
-        <p className="muted words">{p.instructions || t.noInstructions}</p>
-      </section>
-      <Files project={p} />
-      <Folder project={p} />
-      <Repository key={p.id} project={p} />
+    <>
+      <aside aria-label={t.side}>
+        <section aria-label={t.instructions}>
+          <div className="aside-title"><h2>{t.instructions}</h2><IconButton icon="pen" label={t.editInstructions} onClick={() => setEditing(true)} /></div>
+          <p className="muted words">{p.instructions || t.noInstructions}</p>
+        </section>
+        <Files project={p} />
+        <Folder project={p} />
+        <Repository key={p.id} project={p} />
+      </aside>
       {editing && <InstructionsDialog project={p} onClose={() => setEditing(false)} />}
-    </aside>
+    </>
   )
 }
 

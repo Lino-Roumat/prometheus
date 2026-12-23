@@ -90,19 +90,30 @@ export async function start() {
   await load()
 }
 
-/** How often an answer ended or asked something. When that happens while everything is read, what was read
- *  may still say that the answer is being written, so it is read once more. */
-let turns = 0
+/** How often an answer ended or asked something, or a chat changed. */
+let heard = 0
+
+/** Reads everything. News that came meanwhile is newer than what was read: it stays, and everything is read once more. */
+async function readAll(): Promise<{ read: Start; newer: boolean }> {
+  const before = heard
+  const read = await call<Start>('start')
+  const newer = before !== heard
+  // a list of chats that is still on its way was read before this one
+  changes++
+  const { busy, asking, chats } = state
+  return { read: { ...read, ...(newer && state.ready && { busy, asking, chats }) }, newer }
+}
 
 async function load() {
-  const before = turns
+  let newer = false
   try {
-    const s = await call<Start>('start')
-    set({ ...s, settings: withOwnLook(s.settings), ready: true, stuck: null, away: false })
+    const all = await readAll()
+    newer = all.newer
+    set({ ...all.read, settings: withOwnLook(all.read.settings), ready: true, stuck: null, away: false })
   } catch (e) {
     return set({ stuck: asProblem(e) })
   }
-  if (before !== turns) await renew()
+  if (newer) await renew()
   await lookForModels()
 }
 
@@ -113,10 +124,10 @@ async function renew(): Promise<void> {
   // several changes in a row are read once more at the end, not each time
   if (renewing) return void (again = true)
   renewing = (async () => {
-    const before = turns
-    const s = await attempt(call<Start>('start'))
-    if (!s) return
-    if (before !== turns) again = true
+    const all = await attempt(readAll())
+    if (!all) return
+    const s = all.read
+    if (all.newer) again = true
     // the PC was updated meanwhile, and this screen belongs to the older version
     if (onPhone && s.version !== state.version) return location.reload()
     set({ ...s, settings: withOwnLook(s.settings), notice: state.notice ?? s.notice, away: false })
@@ -173,7 +184,7 @@ function onEvent(e: CoreEvent) {
     return
   }
   if (e.type === 'finished') {
-    turns++
+    heard++
     latest.set(e.messageId, 'finished')
     set({ busy: state.busy.filter((id) => id !== e.chatId), asking: state.asking.filter((q) => q.chat !== e.chatId) })
     void refreshChats()
@@ -181,7 +192,7 @@ function onEvent(e: CoreEvent) {
     return
   }
   if (e.type === 'step') {
-    turns++
+    heard++
     noteQuestion(e.chatId, e.step)
     if (open) change(open, e.messageId, open.running, (m) => putStep(m, e.step))
     return
@@ -214,6 +225,7 @@ function change(open: OpenChat, messageId: string, running: Progress | null, how
 let changes = 0
 export function putChat(chat: Chat) {
   changes++
+  heard++
   const chats = [chat, ...state.chats.filter((c) => c.id !== chat.id)].sort((a, b) => b.updatedAt - a.updatedAt)
   set({ chats, open: state.open?.chat.id === chat.id ? { ...state.open, chat } : state.open })
 }
