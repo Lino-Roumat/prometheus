@@ -29,6 +29,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
   const [draft, setDraft] = useState(drafts.get(id) ?? EMPTY)
   const [reading, setReading] = useState(0)
   const [sending, setSending] = useState(false)
+  const opening = useApp((s) => s.opening)
   const model = useApp(chosenModel)
   const busy = useApp((s) => !!chatId && s.busy.includes(chatId))
   const folder = useApp((s) => projectOf(s, projectId ?? s.open?.chat.projectId)?.folder)
@@ -50,6 +51,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
   }, [draft.words])
 
   const attach = (files: Iterable<File>) => {
+    if (get().opening) return
     for (const f of files) {
       setReading((n) => n + 1)
       addFile(f)
@@ -72,6 +74,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
 
   const ready = !!model && !busy && !sending && !reading && (!!draft.words.trim() || draft.files.length > 0)
   const send = async () => {
+    if (get().opening) return
     if (question) return instead(question.step)
     if (!ready) return
     setSending(true)
@@ -92,7 +95,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
   }
 
   return (
-    <div className="composer" data-over={over}>
+    <div className="composer" data-over={over} inert={opening} aria-busy={opening}>
       {(draft.files.length > 0 || reading > 0) && (
         <div className="chips">
           {draft.files.map((f) => <FileChip key={f.id} file={f} onRemove={() => change((d) => ({ ...d, files: d.files.filter((x) => x.id !== f.id) }))} />)}
@@ -101,7 +104,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
       )}
       {cannotWork && <p className="cannot">{text.agent.folder.noTools(model.name)}</p>}
       <textarea
-        ref={area} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : question ? text.agent.ask.instead : placeholder} value={draft.words}
+        ref={area} disabled={opening} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : question ? text.agent.ask.instead : placeholder} value={draft.words}
         onChange={(e) => { const words = e.target.value; change((d) => ({ ...d, words })) }}
         onKeyDown={(e) => {
           // while composing accents or Chinese characters, Enter belongs to the keyboard, and on a phone always

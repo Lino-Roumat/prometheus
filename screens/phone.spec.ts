@@ -52,9 +52,26 @@ test('a chat goes on from one to the other, both ways and at once', async ({ pag
   await finished(phone)
   // the model gives the chat its name a moment after the answer
   await expect(phone.locator('.bar-title h1')).toHaveText('Softer water waves')
+  // Keep the home composer on screen while the PC opens the chat. It must not start a second chat.
+  let resume = () => {}
+  const held = new Promise<void>((ok) => { resume = ok })
+  await pc.route('**/api/call/chat', async (route) => {
+    await held
+    await route.continue()
+  }, { times: 1 })
+  await box(pc).fill('unsent draft')
   await pc.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Softer water waves', exact: true }).click()
+  try {
+    await expect(pc.locator('.composer textarea')).toBeDisabled()
+  } finally {
+    resume()
+  }
+  await expect(answer(pc)).toContainText('You said: from the phone')
   await ask(pc, 'from the PC')
-  await expect(answer(phone)).toContainText('You said: from the PC')
+  for (const screen of [phone, pc]) {
+    await expect(answer(screen)).toContainText('You said: from the PC')
+    await expect(screen.locator('.messages .question')).toHaveCount(2)
+  }
   // renamed on the phone, by its own menu
   await button(phone, 'Options for this chat').tap()
   await dialog(phone).getByRole('button', { name: 'Rename' }).tap()
