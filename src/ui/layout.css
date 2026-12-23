@@ -33,7 +33,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .chat-row .popover .icon-button { width: 1.875rem; height: 1.875rem; background: var(--act); }
 .chat-row:hover .popover, .chat-row .popover:focus-within, .chat-row .popover:has([aria-expanded='true']) { opacity: 1; }
 .chat-row:hover .chat-link, .chat-row:focus-within .chat-link { padding-right: 40px; }
-.menu.chat-menu { width: 12rem; right: 0; top: calc(100% + 2px); bottom: auto; }
+
 .busy { width: 7px; height: 7px; flex: none; background: var(--local); animation: blink 1.2s step-end infinite; }
 /* the same yellow as the sign beside Nano when it asks */
 .busy[data-asks='true'] { background: #f2b705; }

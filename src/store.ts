@@ -90,7 +90,15 @@ function withNews(open: OpenChat): OpenChat {
   return open
 }
 
+// Only numeric measurements are cached. Never keep a second copy of conversations.
+export const usage = new Map<string, Extract<CoreEvent, { type: 'usage' }>>()
+
 function onEvent(e: CoreEvent) {
+  if (e.type === 'usage') {
+    usage.set(e.messageId, e)
+    if (usage.size > 2000) usage.delete(usage.keys().next().value!)
+    return
+  }
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
   if (e.type === 'models') return void lookForModels()

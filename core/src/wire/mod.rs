@@ -92,6 +92,7 @@ pub struct Ended {
     pub during: Option<String>,
     /// How many tokens it read, when its app says so.
     pub read: Option<u64>,
+    pub written: Option<u64>,
 }
 
 /// Dropping the returned future closes the connection, which is how an answer is stopped.

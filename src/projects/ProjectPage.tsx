@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import { Composer } from '../chat/Composer'
-import { openChat, useApp } from '../store'
+import { useApp } from '../store'
 import { text } from '../text'
 import type { FileInfo, Project } from '../types'
 import { Repository } from '../github/Repository'
 import { Icon } from '../ui/Icon'
 import { Ask, IconButton, Popover } from '../ui/parts'
-import { Busy } from '../sidebar/Busy'
+import { Row } from '../sidebar/Sidebar'
 import { InstructionsDialog, ProjectDialog } from './Dialogs'
 import { Folder } from './Folder'
 import { LookButton } from './Picture'
@@ -89,11 +89,7 @@ export function ProjectPage() {
         <section className="project-chats" aria-label={t.chats}>
           <h2>{t.chats}</h2>
           {chats.map((c) => (
-            <button key={c.id} type="button" onClick={() => void openChat(c.id)}>
-              <span>{c.title}</span>
-              <Busy chat={c.id} />
-              <small>{t.when(c.updatedAt)}</small>
-            </button>
+            <Row key={c.id} chat={c} when={t.when(c.updatedAt)} />
           ))}
           {!chats.length && <p className="muted">{t.noChats}</p>}
         </section>

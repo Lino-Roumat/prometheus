@@ -5,11 +5,13 @@ import { Icon } from '../ui/Icon'
 import { Button, FindBox } from '../ui/parts'
 import { ProjectDialog } from './Dialogs'
 import { Tile } from './Picture'
+import { useProjectPopup } from './ProjectPopup'
 import { lastUse } from './state'
 
 const t = text.projects
 
 export function ProjectsPage() {
+  const menu = useProjectPopup()
   const projects = useApp((s) => s.projects)
   const chats = useApp((s) => s.chats)
   const [words, setWords] = useState('')
@@ -21,6 +23,7 @@ export function ProjectsPage() {
     .sort((a, b) => b.last - a.last)
   return (
     <div className="projects">
+      {menu.content}
       <header>
         <h1>{t.title}</h1>
         {projects.length > 0 && <FindBox label={t.find} value={words} onChange={setWords} />}
@@ -28,7 +31,7 @@ export function ProjectsPage() {
       </header>
       <div className="project-cells">
         {shown.map(({ p, last }) => (
-          <button key={p.id} type="button" aria-label={p.name} onClick={() => openProject(p.id)}>
+          <button key={p.id} type="button" aria-label={p.name} onContextMenu={e => menu.open(e, p)} onClick={() => openProject(p.id)}>
             <Tile {...p} />
             <b>{p.name}</b>
             <span className="muted">{p.about}</span>

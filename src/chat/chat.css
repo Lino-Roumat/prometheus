@@ -17,8 +17,18 @@
 .question .under .icon-button { width: 2rem; height: 2rem; }
 .answer .under { margin-left: -11px; }
 .answer .under > small { margin-left: 10px; }
-.on-hover { display: flex; opacity: 0; }
-.question:hover .on-hover, .question:focus-within .on-hover { opacity: 1; }
+.question-actions { display: flex; }
+@media (hover: hover) {
+  .under { opacity: 0; }
+  :is(.answer, .question):hover > .under, .under:has(:focus-visible), .under:has(.usage-card) { opacity: 1; }
+}
+.answer .under > small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.speed { color: var(--mu); flex: none; }
+.usage-card { position: fixed; z-index: 15; width: min(20rem, 95vw); max-height: 90vh; overflow: auto; overflow-wrap: anywhere; padding: 1rem; border-radius: 12px; background: var(--card); border: 1px solid var(--line2); box-shadow: var(--shadow); }
+.usage-card b { color: var(--tx); }
+.usage-card small { display: block; margin: 4px 0 8px; line-height: 1.4; }
+.usage-card div { display: flex; justify-content: space-between; gap: .75rem; }
+.usage-card progress { width: 100%; height: 6px; accent-color: var(--kw); }
 .versions { display: flex; align-items: center; height: 2rem; margin: 0 6px; border-radius: 8px; background: var(--soft); }
 .versions .icon-button { width: 2rem; height: 2rem; color: var(--tx); }
 .versions .icon-button:hover:enabled { background: var(--soft2); }
@@ -66,8 +76,11 @@
 .model-list { max-height: min(24rem, 50vh); overflow-y: auto; }
 .model-list > p { padding: .875rem; }
 .model-row { position: relative; display: flex; }
-.model-row .item { padding-right: 2.75rem; gap: 10px; }
-.model-row[data-at='true'] .item { background: var(--act); }
+.model-row .item { padding-right: 4.75rem; gap: 10px; }
+.model-row .item[aria-pressed='true'] { background: var(--act); }
+.model-row .item[aria-pressed='false']:hover { background: transparent; color: var(--kw); }
+.model-row[data-at='true'] .item { outline: 1px solid var(--kw); outline-offset: -2px; }
+.model-row > .icon-button.rename-model { right: calc(6px + 2rem); }
 .model-row .name { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .model-row > .icon-button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 2rem; height: 2rem; opacity: 0; }
 .model-row:hover > .icon-button, .model-row > .icon-button:focus-visible, .model-row > .icon-button[data-on='true'] { opacity: 1; }
