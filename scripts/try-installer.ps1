@@ -12,9 +12,8 @@ function Install($setup, $arguments = '/S') {
   Start-Process $setup.FullName $arguments -Wait
   if (-not (Test-Path $app)) { throw "Not installed at $app" }
 }
-function Open-App {
-  Remove-Item $ready -ErrorAction SilentlyContinue
-  $run = Start-Process $app -PassThru
+# the window stays hidden until there is something to see, and a hidden one can't be closed
+function Wait-Screen($run) {
   $until = (Get-Date).AddSeconds(90)
   while (-not (Test-Path $ready)) {
     if ($run.HasExited) { throw "The app closed by itself, code $($run.ExitCode)" }
@@ -22,10 +21,16 @@ function Open-App {
     Start-Sleep -Milliseconds 300
   }
   Start-Sleep 3
+}
+function Open-App {
+  Remove-Item $ready -ErrorAction SilentlyContinue
+  $run = Start-Process $app -PassThru
+  Wait-Screen $run
   $run
 }
 function Close-App($run) {
-  $run.CloseMainWindow() | Out-Null
+  $run.Refresh()
+  if (-not $run.CloseMainWindow()) { throw 'The app has no window to close' }
   if (-not $run.WaitForExit(15000)) { throw 'The app did not close' }
 }
 
@@ -81,11 +86,14 @@ $data = "$env:APPDATA\app.prometheus.desktop"
 Remove-Item "$data\prometheus.db-*"
 Get-ChildItem "$data\prometheus.db", "$data\copies\*.db" | ForEach-Object { Set-Content $_.FullName 'not a database' }
 $run = Open-App
+Remove-Item $ready
 node screens/installed-damaged.ts
 if ($LASTEXITCODE -ne 0) { throw 'Prometheus could not start fresh after its data was damaged' }
 if (-not $run.WaitForExit(15000)) { throw 'The app that could not open the data is still running' }
 if (-not (Select-String -Quiet 'not a database' "$data\kept-*\prometheus.db")) { throw 'The damaged data was not kept' }
-Close-App (Get-Process prometheus | Select-Object -First 1)
+$run = Get-Process prometheus | Select-Object -First 1
+Wait-Screen $run
+Close-App $run
 
 Start-Process "$env:LOCALAPPDATA\Prometheus\uninstall.exe" '/S' -Wait
 Start-Sleep 5
