@@ -3,6 +3,9 @@ name: Release
 # Started by a person: Actions, Release, Run workflow.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['releases/v1.5.1.md']
 
 permissions:
   contents: read
@@ -12,7 +15,11 @@ concurrency: release
 jobs:
   ready:
     name: Version and notes are ready
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.before == 'd99006ecfa85496fa976922edf837c4e2389c302' &&
+        startsWith(github.event.head_commit.message, 'Release Prometheus 1.5.1 (UI #14)')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
