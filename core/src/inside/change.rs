@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 const KINDS: [&str; 7] = ["conversation", "project", "creation", "memory", "setting", "model", "connector"];
-const FIELDS: [&str; 16] = ["name", "pinned", "project", "model", "effort", "web_search", "about", "instructions", "add_to_instructions", "icon", "colour", "main_conversation", "text", "favourite", "in_list", "running"];
+const FIELDS: [&str; 17] = ["name", "pinned", "project", "model", "effort", "web_search", "about", "instructions", "add_to_instructions", "icon", "colour", "main_conversation", "text", "favourite", "in_list", "connected", "running"];
 const ICONS: [&str; 16] = ["cube", "code", "speech", "case", "star", "heart", "leaf", "music", "rocket", "pad", "chart", "camera", "bulb", "cup", "flask", "globe"];
 const COLOURS: [&str; 6] = ["red", "amber", "green", "blue", "violet", "grey"];
 const EFFORTS: [&str; 5] = ["off", "on", "low", "medium", "high"];
@@ -27,6 +27,18 @@ fn words(to: &Value) -> String {
         Value::Null => String::new(),
         other => other.to_string(),
     }
+}
+
+/// What a small model meant when it left something out: a new name, or this conversation and not all the new ones.
+fn meant(inputs: &Value) -> Value {
+    let mut out = inputs.clone();
+    let (what, name, field) = (kind(inputs, &KINDS), plain(inputs["name"].as_str().unwrap_or("")).replace(' ', "_"), inputs["field"].as_str().unwrap_or("").trim());
+    if what == Some("setting") && ["web_search", "model", "effort"].contains(&name.as_str()) {
+        (out["what"], out["field"], out["name"]) = (json!("conversation"), json!(name), json!(""));
+    } else if field.is_empty() && ["conversation", "project"].contains(&what.unwrap_or("")) && on(&inputs["to"]).is_none() && !words(&inputs["to"]).is_empty() {
+        out["field"] = json!("name");
+    }
+    out
 }
 
 fn switch(to: &Value) -> Result<bool, String> {
@@ -280,11 +292,11 @@ impl Tool for Change {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "change_in_prometheus",
-            about: "Changes one thing in Prometheus when the person asks for it. The person can undo it.".into(),
+            about: "Changes one thing in Prometheus when the person asks for it, also connecting an account such as GitHub. The person can undo it.".into(),
             inputs: json!({ "type": "object", "properties": {
                 "what": { "type": "string", "enum": KINDS },
                 "name": { "type": "string", "description": "Which one. Leave out for this conversation or its project. setting: its name, such as theme, text_size or memory. memory: the fact as it is." },
-                "field": { "type": "string", "enum": FIELDS, "description": "What to change of it. Leave out for a setting. conversation: name, pinned, project, model, effort, web_search. project: name, pinned, about, instructions, add_to_instructions, icon, colour, main_conversation. memory: text. model: favourite, name, in_list. connector: running." },
+                "field": { "type": "string", "enum": FIELDS, "description": "What to change of it. Leave out for a setting. conversation: name, pinned, project, model, effort, web_search. project: name, pinned, about, instructions, add_to_instructions, icon, colour, main_conversation. memory: text. model: favourite, name, in_list. connector, such as GitHub: connected, running." },
                 "to": { "type": "string", "description": "The new value, such as dark, true or a name. project: \"none\" takes a conversation out of it." }
             }, "required": ["what", "to"] }),
         }
@@ -296,11 +308,13 @@ impl Tool for Change {
     }
 
     fn starting(&self, inputs: &Value) -> Value {
+        let inputs = &meant(inputs);
         let word = |name: &str| inputs[name].as_str().unwrap_or("");
         json!({ "did": "change", "what": kind(inputs, &KINDS), "names": [word("name")], "field": word("field"), "to": words(&inputs["to"]) })
     }
 
     async fn run(&self, inputs: Value, at: &At<'_>) -> Outcome {
+        let inputs = meant(&inputs);
         let shown = self.starting(&inputs);
         let field = plain(inputs["field"].as_str().unwrap_or("")).replace(' ', "_");
         let field = if field == "color" { "colour" } else if field == "title" { "name" } else { &field };

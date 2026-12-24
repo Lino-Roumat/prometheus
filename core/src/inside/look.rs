@@ -1,7 +1,7 @@
 //! What there is in Prometheus, for a model that is asked about it or has to know a name.
 
 use super::names::{holds, listed, plain};
-use super::{broke, finish, kind, settings, Did, Inside};
+use super::{broke, kind, settings, Did, Inside};
 use crate::models::{Model, Place, Status};
 use crate::store::{Chat, Kind, State};
 use crate::threads::told;
@@ -64,7 +64,8 @@ impl Look {
         let found = if words.is_empty() { vec![] } else { me.store().search(words).map_err(broke)? };
         let shown: Vec<(usize, &str)> = match words {
             "" => (0..all.len()).map(|n| (n, "")).collect(),
-            _ => found.iter().filter_map(|f| Some((all.iter().position(|c| c.id == f.chat_id)?, f.excerpt.as_str()))).collect(),
+            // the request itself holds the words, so this one would always be found
+            _ => found.iter().filter(|f| f.chat_id != me.chat).filter_map(|f| Some((all.iter().position(|c| c.id == f.chat_id)?, f.excerpt.as_str()))).collect(),
         };
         let away = |c: &Chat| c.archived || projects.iter().any(|p| p.archived && Some(&p.id) == c.project_id.as_ref());
         let lines: Vec<String> = shown
@@ -78,7 +79,7 @@ impl Look {
                 line(&names[*n], notes) + &when(!excerpt.is_empty(), &format!(": {}", excerpt.replace('\n', " ")))
             })
             .collect();
-        let mut out = if lines.is_empty() { format!("No conversation has \"{words}\" in it.") } else { lines.join("\n") };
+        let mut out = if lines.is_empty() { format!("No other conversation has \"{words}\" in it.") } else { lines.join("\n") };
         if shown.len() > MOST {
             out.push_str(&format!("\nAnd {} older ones. Give words to find them.", shown.len() - MOST));
         }
@@ -291,7 +292,10 @@ impl Tool for Look {
             _ => Err(format!("Say what to look at: {}.", KINDS.join(", "))),
         };
         let did = did.map(|(said, more)| (crate::chat::cut(&said, at.room), super::with(&shown, more)));
-        let out = finish(did, shown);
+        let out = match did {
+            Ok((said, shown)) => Outcome::done(said, shown),
+            Err(said) => Outcome::failed(said, shown),
+        };
         if out.said.len() > SHORT { out.later("You looked at a list here. Look again when you need it.") } else { out }
     }
 }

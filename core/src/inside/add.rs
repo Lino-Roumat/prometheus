@@ -163,7 +163,7 @@ impl Tool for Add {
                 "text": { "type": "string", "description": "conversation: its first message, complete, because nothing from here is known there. project: its instructions, if any. file: all of its words, or just \"last answer\" for what you answered before. memory: the fact in one sentence, with \"you\" for the person." },
                 "about": { "type": "string", "description": "project: what it is about, in one line" },
                 "project": { "type": "string", "description": "The project it goes into. Leave out for the one of this conversation. memory: only for a fact about one project." },
-                "model": { "type": "string", "description": "conversation: another model than you" }
+                "model": { "type": "string", "description": "conversation: only when the person named one" }
             }, "required": ["what"] }),
         }
     }

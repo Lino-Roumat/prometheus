@@ -217,6 +217,40 @@ async fn the_person_decides_what_goes() {
     panic!("still there");
 }
 
+/// As a small model wrote them.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_small_model_leaves_out_is_understood() {
+    let i = Inside::new().await;
+    let (chat, step) = i.does("change_in_prometheus", json!({ "what": "conversation", "name": "this conversation", "to": "Fish" })).await;
+    assert_eq!((&step["state"], &step["shown"]["field"], &i.0.chat(&chat).await["chat"]["title"]), (&json!("done"), &json!("name"), &json!("Fish")));
+    let (chat, step) = i.does("change_in_prometheus", json!({ "what": "setting", "name": "web_search", "to": "false" })).await;
+    assert_eq!((&step["state"], &step["shown"]["what"], &i.0.chat(&chat).await["chat"]["web"]), (&json!("done"), &json!("conversation"), &json!(false)));
+    assert_eq!(i.start().await["settings"]["web"], Value::Null, "the other conversations keep it");
+    let (chat, _) = i.does("change_in_prometheus", json!({ "what": "conversation", "to": "on" })).await;
+    assert!(i.found(&chat).await.starts_with("Nothing was done yet."));
+}
+
+/// A conversation is called after what was asked in it, so the request holds the same words as what it is about.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_finds_all_that_are_about_it_and_not_the_request() {
+    let i = Inside::new().await;
+    for title in ["Printer does not print", "Old printer trouble", "Boat"] {
+        let id = i.talked("hello").await;
+        i.0.call("change_chat", json!({ "id": id, "title": title })).await;
+    }
+    let chat = i.0.ask(None, QWEN, r#"Delete chats about printers. Use: remove_from_prometheus {"what":"conversation","names":["printers"],"how":"delete"}"#).await;
+    let m = i.0.until(&chat, |m, _| asking(m).is_some()).await;
+    let mut names: Vec<_> = asking(&m).unwrap()["shown"]["ask"]["items"].as_array().unwrap().iter().map(|x| x["name"].as_str().unwrap().to_string()).collect();
+    names.sort();
+    assert_eq!(names, ["Old printer trouble", "Printer does not print"]);
+    i.reply(&chat, asking(&m).unwrap(), json!({ "yes": false })).await;
+
+    let chat = i.0.ask(None, QWEN, r#"What about my boat? Use: look_in_prometheus {"what":"conversations","words":"boat"}"#).await;
+    i.0.done(&chat).await;
+    let said = i.found(&chat).await;
+    assert!(said.contains("\"Boat\"") && !said.contains("What about"), "{said}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_project_goes_with_its_main_conversation() {
     let i = Inside::new().await;

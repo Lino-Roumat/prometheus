@@ -126,8 +126,16 @@ impl Inside {
         if ["", "this", "this one", "this conversation", "this chat", "current"].contains(&plain(name).as_str()) {
             return all.into_iter().find(|c| c.id == self.chat).ok_or_else(|| "This conversation was deleted.".into());
         }
-        let found = one_of("conversation", &all, name, |c| (&c.id, &c.title));
-        found.cloned().map_err(|e| if hidden == 0 { e } else { format!("{e} {}", look::hidden(hidden)) })
+        let found = one_of("conversation", &self.but_this(all, name), name, |c| (&c.id, &c.title)).cloned();
+        found.map_err(|e| if hidden == 0 { e } else { format!("{e} {}", look::hidden(hidden)) })
+    }
+
+    /// Without this one, unless exactly its name was said. It is called after the request itself, so it would hold
+    /// the words of every one.
+    fn but_this(&self, mut all: Vec<Chat>, name: &str) -> Vec<Chat> {
+        let said = plain(name);
+        all.retain(|c| c.id != self.chat || said == plain(&c.title) || said.ends_with(&names::mark(&c.id)));
+        all
     }
 
     /// The same for a project.
@@ -156,7 +164,7 @@ impl Inside {
 
     /// The model with this name, among those the person can choose from, by the name they see.
     async fn find_model(&self, name: &str) -> std::result::Result<Model, String> {
-        if ["", "this", "this one", "this model", "current"].contains(&plain(name).as_str()) {
+        if ["", "this", "this one", "this model", "current", "you", "me", "same", "default"].contains(&plain(name).as_str()) {
             return Ok(self.model.clone());
         }
         let aliases = self.store().setting("aliases").map_err(broke)?.unwrap_or_default();
@@ -195,6 +203,7 @@ fn with(shown: &Value, more: Value) -> Value {
 fn finish(did: Did, shown: Value) -> Outcome {
     match did {
         Ok((said, shown)) => Outcome::done(said, shown),
-        Err(said) => Outcome::failed(said, shown),
+        // told only what is missing, a small model says that it is done
+        Err(said) => Outcome::failed(format!("Nothing was done yet. {said}"), shown),
     }
 }

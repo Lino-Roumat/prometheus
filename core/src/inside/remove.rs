@@ -1,7 +1,7 @@
 //! Archiving and deleting. The person sees what it is about and decides, and can leave some of it out.
 
 use super::back::{bring, Back};
-use super::names::{mark, one_of, plain};
+use super::names::{all_of, mark, one_of, plain};
 use super::{broke, finish, kind, with, Inside};
 use crate::problem::Result;
 use crate::store::{Chat, ChatChange, CreationMark, Memory, Project, ProjectChange};
@@ -64,7 +64,7 @@ fn names(inputs: &Value) -> Vec<String> {
 
 impl Remove {
     /// Finds everything that was named. What isn't there is told to the model, and the rest goes on.
-    async fn find(&self, what: &str, inputs: &Value) -> std::result::Result<(Vec<Line>, Vec<String>), String> {
+    async fn find(&self, what: &str, how: How, inputs: &Value) -> std::result::Result<(Vec<Line>, Vec<String>), String> {
         let me = &self.0;
         let wanted = names(inputs);
         let (mut found, mut wrong): (Vec<Line>, Vec<String>) = (vec![], vec![]);
@@ -79,7 +79,16 @@ impl Remove {
                 let say = |c: Chat| {
                     if c.main { Err(format!("\"{}\" is the main conversation of a project, which stays with it.", c.title)) } else { Ok(Line { about: json!({ "at": c.updated_at }), id: c.id, name: c.title }) }
                 };
-                wanted.iter().for_each(|n| add(me.chat(n).and_then(say)));
+                for n in &wanted {
+                    match me.chat(n) {
+                        Ok(c) => add(say(c)),
+                        // the person chooses from the list, so all that fit go in
+                        Err(e) => match all_of("conversation", &me.but_this(me.chats().map_err(broke)?.0, n), n, |c| (&c.id, &c.title)) {
+                            Ok(several) => several.into_iter().filter(|c| how == How::Delete || c.archived == (how == How::BringBack)).for_each(|c| add(say(c.clone()))),
+                            Err(_) => add(Err(e)),
+                        },
+                    }
+                }
                 if wanted.is_empty() {
                     return Err("Say which conversations. Look for their names first.".into());
                 }
@@ -91,7 +100,12 @@ impl Remove {
             }
             "creation" => {
                 let all = me.creations(&me.chats().map_err(broke)?.0).await?;
-                wanted.iter().for_each(|n| add(one_of("creation", &all, n, |c| (&c.id, &c.name)).map(|c| Line { id: c.id.clone(), name: c.name.clone(), about: json!({ "kind": c.kind, "at": c.at }) })));
+                for n in &wanted {
+                    match all_of("creation", &all, n, |c| (&c.id, &c.name)) {
+                        Ok(several) => several.into_iter().for_each(|c| add(Ok(Line { id: c.id.clone(), name: c.name.clone(), about: json!({ "kind": c.kind, "at": c.at }) }))),
+                        Err(e) => add(Err(e)),
+                    }
+                }
             }
             "file" => {
                 let p = me.project(inputs["project"].as_str().unwrap_or(""))?;
@@ -180,7 +194,7 @@ impl Tool for Remove {
             }
             how = How::Delete;
         }
-        let (mut lines, wrong) = match self.find(what, &inputs).await {
+        let (mut lines, wrong) = match self.find(what, how, &inputs).await {
             Ok(f) => f,
             Err(said) => return finish(Err(said), shown),
         };
