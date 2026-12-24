@@ -55,10 +55,11 @@ pub extern "system" fn Java_app_prometheus_phone_Line_moved(_: JNIEnv, _: JClass
 }
 
 /// The phone was asleep, so nobody knows whether the PC still listens. The next question calls it again.
+/// It waits until that is done, because a little later it would end the very call that a new code asks for.
 #[no_mangle]
 pub extern "system" fn Java_app_prometheus_phone_Line_afresh(_: JNIEnv, _: JClass) {
     if let Some(line) = LINE.get() {
-        line.runtime.spawn(line.phone.afresh());
+        line.runtime.block_on(line.phone.afresh());
     }
 }
 

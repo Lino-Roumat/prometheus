@@ -182,14 +182,19 @@ impl Line {
             Some((_, true)) => return Err(Failed::Unknown),
             Some((place, false)) => place.clone(),
         };
+        let made = async {
+            let call = self.endpoint.connect(place.0, PROTOCOL).await.map_err(|_| Failed::Away)?;
+            let welcome = async { call.accept_uni().await.ok()?.read_u8().await.ok() };
+            match welcome.await {
+                Some(_) => Ok(call),
+                None if call.close_reason().is_some_and(|e| refused(&e)) => Err(self.unknown()),
+                None => Err(Failed::Away),
+            }
+        };
         let call = tokio::select! {
-            call = self.endpoint.connect(place.0, PROTOCOL) => call.map_err(|_| Failed::Away)?,
+            made = made => made?,
             _ = never_mind => return Err(Failed::Away),
         };
-        let welcome = async { call.accept_uni().await.ok()?.read_u8().await.ok() };
-        if welcome.await.is_none() {
-            return Err(if call.close_reason().is_some_and(|e| refused(&e)) { self.unknown() } else { Failed::Away });
-        }
         *lock(&self.last) = Some(call.clone());
         *now = Some(call.clone());
         Ok(call)
