@@ -1,6 +1,7 @@
 // The way to the PC when the screen runs on a phone. The other end is phone/src/door.rs.
 
 import type { CoreEvent, Problem } from '../types'
+import { app, tellApp } from './app'
 
 const AWAY: Problem = { code: 'pc_away' }
 const ONLY_THERE: Problem = { code: 'only_on_pc' }
@@ -109,8 +110,10 @@ function save(address: string, name = '') {
 }
 
 const own: Record<string, (args: Record<string, string>) => unknown> = {
-  open_link: ({ url }) => void window.open(url, '_blank', 'noopener,noreferrer'),
+  open_link: ({ url }) => (app ? tellApp({ do: 'open', url: url! }) : void window.open(url, '_blank', 'noopener,noreferrer')),
   save_text: ({ name, text }) => {
+    // inside an app nothing takes a file that a page made up
+    if (app) return tellApp({ do: 'save', name: name!, text: text ?? '' }), true
     const address = URL.createObjectURL(new Blob([text ?? '']))
     save(address, name)
     setTimeout(() => URL.revokeObjectURL(address), 60_000)

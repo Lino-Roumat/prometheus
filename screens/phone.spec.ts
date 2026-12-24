@@ -1,6 +1,6 @@
-import type { Page } from 'playwright/test'
+import type { Page, Response } from 'playwright/test'
 import { answer, ask } from './run'
-import { back, box, expect, menu, newCode, say, tellPc, test } from './phones'
+import { back, box, expect, menu, newCode, say, tellPc, test, wishes } from './phones'
 import { PLAYGROUND, WATER } from './pieces'
 
 const own = (pc: Page) => pc.getByRole('region', { name: 'On your phone' })
@@ -12,36 +12,41 @@ test('the PC leads the person to a phone that is added, and removes it', async (
   const address = await open('strata')
   await button(pc, 'Settings').click()
   await expect(own(pc)).toContainText('Off. Nothing outside this PC can open Prometheus.')
-  await own(pc).getByRole('switch', { name: 'Use Prometheus from my phone' }).click()
-  await own(pc).getByRole('button', { name: 'Get Tailscale' }).click()
-  await own(pc).getByRole('button', { name: 'Open the page' }).click({ timeout: 8000 })
+  // looking at it and leaving changes nothing
+  const use = own(pc).getByRole('switch', { name: 'Use Prometheus from my phone' })
+  await own(pc).getByRole('button', { name: 'Add a phone' }).click()
+  await expect(dialog(pc).getByRole('img', { name: 'Code to scan with your phone' })).toBeVisible()
+  await dialog(pc).getByRole('button', { name: 'Cancel' }).click()
+  await expect(use).not.toBeChecked()
   const made = pc.waitForResponse((r) => r.request().postData()?.includes('"add"') ?? false, { timeout: 15_000 })
-  await own(pc).getByRole('button', { name: 'Add a phone' }).click({ timeout: 8000 })
+  await own(pc).getByRole('button', { name: 'Add a phone' }).click()
   const { url } = await (await made).json()
   await expect(dialog(pc).getByRole('img', { name: 'Code to scan with your phone' })).toBeVisible()
 
-  const { phone } = await newPhone()
-  await phone.goto(url)
+  await expect(use).toBeChecked()
+
+  const { phone, link } = await newPhone()
+  await link(url)
   await expect(phone.getByRole('heading', { name: 'This phone is connected' })).toBeVisible()
   // the code is gone from the address, and with it from the history of the browser
   expect(phone.url()).not.toContain('pair')
-  await expect(dialog(pc)).toContainText('Android phone is connected')
+  await expect(dialog(pc)).toContainText('Pixel 8 is connected')
   await dialog(pc).getByRole('button', { name: 'Done' }).click()
-  await expect(own(pc).getByRole('group', { name: 'Android phone' })).toContainText('Connected now')
+  await expect(own(pc).getByRole('group', { name: 'Pixel 8' })).toContainText('Connected now')
   await button(phone, 'Start').tap()
   await expect(box(phone)).toBeVisible()
 
-  // the same code for a second phone
+  // the same code for a second phone, which gets nothing at all
   const other = await newPhone()
-  await other.phone.goto(url)
-  await expect(other.phone.getByText('This code was already used or is too old.')).toBeVisible()
-  await other.phone.reload()
-  await expect(other.phone.getByText('Only phones you added on your PC can open your chats.')).toBeVisible()
+  expect(((await other.link(url)) as Response | null)?.status()).toBe(401)
 
   await own(pc).getByRole('button', { name: 'Remove' }).click()
   await dialog(pc).getByRole('button', { name: 'Remove' }).click()
-  await expect(own(pc).getByRole('group', { name: 'Android phone' })).toHaveCount(0)
-  await expect(phone.getByRole('heading', { name: 'Add this phone first' })).toBeVisible()
+  await expect(own(pc).getByRole('group', { name: 'Pixel 8' })).toHaveCount(0)
+  await expect(phone.getByRole('heading', { name: 'Link your PC' })).toBeVisible()
+  await expect(phone.getByText('This phone is not linked to your PC, or it was removed there.')).toBeVisible()
+  await button(phone, 'Scan the code').tap()
+  expect(await wishes(phone)).toEqual([{ do: 'keep' }, { do: 'scan' }])
   expect(await tellPc(address, 'shell', 'phones', { what: { ask: 'state' } })).toMatchObject({ phones: [] })
 })
 
@@ -206,9 +211,8 @@ test('the side panel takes the screen, and a page really runs in it', async ({ a
   const inside = panel.frameLocator('iframe')
   await inside.getByRole('slider', { name: 'Wave height' }).fill('9')
   await expect(inside.getByText('Height 9')).toBeVisible()
-  const saved = phone.waitForEvent('download')
   await panel.getByRole('button', { name: /^Save/ }).tap()
-  expect((await saved).suggestedFilename()).toBe('Wave playground.html')
+  expect(await wishes(phone)).toEqual([{ do: 'keep' }, { do: 'save', name: 'Wave playground.html', text: expect.stringContaining('Wave height') }])
 })
 
 test('the PC goes away in the middle of an answer and comes back', async ({ add }) => {
@@ -244,7 +248,8 @@ test('the phone keeps its own look, and can leave', async ({ page: pc, add }) =>
   await expect(phone.getByRole('button', { name: 'Check for updates' })).toHaveCount(0)
   await button(phone, 'Disconnect').tap()
   await dialog(phone).getByRole('button', { name: 'Disconnect' }).tap()
-  await expect(phone.getByRole('heading', { name: 'Add this phone first' })).toBeVisible()
+  // the app then shows its own page
+  await expect.poll(() => wishes(phone)).toEqual([{ do: 'forget' }])
   expect(await tellPc(address, 'shell', 'phones', { what: { ask: 'state' } })).toMatchObject({ phones: [] })
 })
 
@@ -295,7 +300,7 @@ test('a second code makes the first one useless', async ({ add, newPhone }) => {
   const { pc } = await add('strata')
   const first = await newCode(pc)
   await newCode(pc)
-  const { phone } = await newPhone()
-  await phone.goto(first.url)
+  const { phone, link } = await newPhone()
+  await link(first.url)
   await expect(phone.getByText('This code was already used or is too old.')).toBeVisible()
 })

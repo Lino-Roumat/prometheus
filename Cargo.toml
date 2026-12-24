@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "fence", "phone", "trial", "src-tauri"]
+members = ["core", "fence", "line", "phone", "trial", "src-tauri", "android/line"]
 
 [workspace.package]
 version = "1.11.0"
@@ -10,6 +10,7 @@ publish = false
 [workspace.dependencies]
 prometheus-core = { path = "core" }
 prometheus-fence = { path = "fence" }
+prometheus-line = { path = "line" }
 prometheus-phone = { path = "phone" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

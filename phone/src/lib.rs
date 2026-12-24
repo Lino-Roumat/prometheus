@@ -1,8 +1,9 @@
 //! The person's phone shows the Prometheus on this PC: the same screens, on the same core.
 //!
-//! 1. `link.rs` makes a private road to the phone. It never goes over the public internet.
-//! 2. `door.rs` is a small web server that only this PC can reach directly. It lets nobody in without
-//!    the key of a phone that was added here.
+//! 1. `roads.rs` lets phones call: over the encrypted line of `prometheus-line`, or through Tailscale
+//!    if they were added before there was an app.
+//! 2. `door.rs` is the web server they talk to. It lets nobody in without the key of a phone that was
+//!    added here.
 //! 3. `book.rs` keeps which phones those are.
 //!
 //! What only the person at the PC may do is not behind the door at all: adding phones, choosing the
@@ -11,24 +12,30 @@
 mod book;
 mod door;
 pub mod link;
+mod roads;
 mod screen;
 mod seal;
 pub mod tailscale;
 
 use async_trait::async_trait;
 use book::{Book, Code, Phone, CODE_LASTS};
-use link::{Link, Reach};
+use link::{OldRoad, Reach};
 use prometheus_core::events::{Event, Tell};
 use prometheus_core::problem::{Problem, Result};
 use prometheus_core::secrets::Secrets;
+use prometheus_line::{Host, Ticket, Ways};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::{broadcast, watch, Notify};
 use tokio::task::JoinHandle;
+
+/// Where the app is. The code stands behind it, after a "#", which a browser never sends anywhere. So a
+/// camera without the app gets the app, and the app itself reads the code.
+const APP: &str = "https://github.com/Lino-Roumat/prometheus/releases/latest/download/Prometheus.apk";
 
 /// What the door shows and asks. The app and the test bridge each have their own.
 #[async_trait]
@@ -48,7 +55,8 @@ type News = (Option<String>, Event);
 
 pub struct Phones {
     secrets: Arc<dyn Secrets>,
-    link: Arc<dyn Link>,
+    ways: Ways,
+    old_road: Arc<dyn OldRoad>,
     /// Tells the screen on this PC.
     tell: Tell,
     home: OnceLock<Arc<dyn Home>>,
@@ -64,6 +72,9 @@ struct Now {
     book: Book,
     code: Option<Code>,
     reach: Reach,
+    host: Option<Arc<Host>>,
+    /// The address of the old road, while it is there.
+    old: Option<String>,
     serving: Option<(watch::Sender<bool>, JoinHandle<()>)>,
     /// How many screens each phone has open.
     here: HashMap<String, usize>,
@@ -89,8 +100,8 @@ fn changes(call: &str) -> bool {
 }
 
 impl Phones {
-    pub fn new(secrets: Arc<dyn Secrets>, link: Arc<dyn Link>, tell: Tell) -> Arc<Phones> {
-        Arc::new(Phones { secrets, link, tell, home: OnceLock::new(), now: Mutex::default(), news: broadcast::channel(4096).0, checked: watch::channel(0).0, look_again: Notify::new() })
+    pub fn new(secrets: Arc<dyn Secrets>, ways: Ways, old_road: Arc<dyn OldRoad>, tell: Tell) -> Arc<Phones> {
+        Arc::new(Phones { secrets, ways, old_road, tell, home: OnceLock::new(), now: Mutex::default(), news: broadcast::channel(4096).0, checked: watch::channel(0).0, look_again: Notify::new() })
     }
 
     /// Called once, when the core is ready. Phones can come in again if that was on.
@@ -138,8 +149,14 @@ impl Phones {
                 }
             }
             Ask::Add => return self.new_code(),
-            Ask::Cancel => self.now().code = None,
-            Ask::Remove { id } => self.remove(&id)?,
+            Ask::Cancel => {
+                self.now().code = None;
+                self.check();
+            }
+            Ask::Remove { id } => {
+                self.remove(&id)?;
+                self.check();
+            }
             Ask::Check => self.look_again.notify_one(),
         }
         Ok(self.state())
@@ -147,20 +164,21 @@ impl Phones {
 
     fn state(&self) -> Value {
         let now = self.now();
-        let phones: Vec<Value> = now.book.phones.iter().map(|p| json!({ "id": p.id, "name": p.name, "since": p.since * 1000, "here": now.here.contains_key(&p.id) })).collect();
+        let phones: Vec<Value> = now.book.phones.iter().map(|p| json!({ "id": p.id, "name": p.name, "since": p.since * 1000, "here": now.here.contains_key(&p.id), "app": p.app })).collect();
         json!({ "on": now.book.on, "awake": now.book.awake, "running": now.book.running, "reach": now.reach, "phones": phones, "adding": now.code.as_ref().is_some_and(Code::is_open) })
     }
 
-    fn new_code(&self) -> Result<Value> {
-        let address = self.address().ok_or_else(|| Problem::new("phone_unreachable"))?;
+    fn new_code(self: &Arc<Self>) -> Result<Value> {
+        let host = self.now().host.clone().ok_or_else(|| Problem::new("phone_unreachable"))?;
         if self.now().book.phones.len() >= book::MOST {
             return Err(Problem::new("phone_too_many"));
         }
         let (code, words) = Code::new(CODE_LASTS)?;
         self.now().code = Some(code);
-        // behind the "#", so it is never sent anywhere before the phone has our own page open
-        let url = format!("{address}/#pair={words}");
-        let drawn = qrcodegen::QrCode::encode_text(&url, qrcodegen::QrCodeEcc::Medium).map_err(|e| Problem::new("unexpected").detail(e.to_string()))?;
+        // a phone that only came for the code has to go when it is over
+        self.check_after(CODE_LASTS);
+        let url = format!("{APP}#{}", Ticket { place: host.place(), code: words });
+        let drawn = qrcodegen::QrCode::encode_text(&url, qrcodegen::QrCodeEcc::Low).map_err(|e| Problem::new("unexpected").detail(e.to_string()))?;
         let size = drawn.size();
         let dots = (0..size).flat_map(|y| (0..size).map(move |x| (x, y))).filter(|&(x, y)| drawn.get_module(x, y));
         let path: String = dots.map(|(x, y)| format!("M{x} {y}h1v1h-1z")).collect();
@@ -168,48 +186,78 @@ impl Phones {
     }
 
     /// A phone shows the code it scanned. It gets its key once.
-    fn pair(&self, code: &str, name: &str) -> Result<(Phone, String)> {
+    fn pair(&self, code: &str, line: &str, name: &str) -> Result<(Phone, String)> {
         let mut now = self.now();
         if !now.code.as_mut().is_some_and(|c| c.fits(code)) {
             return Err(Problem::new("phone_code"));
         }
         let mut book = now.book.clone();
-        let added = book.add(name)?;
+        let added = book.add(line, name)?;
         book.write(&*self.secrets)?;
         now.book = book;
         now.code = None;
         drop(now);
+        self.check();
         (self.tell)(Event::Phones);
         Ok(added)
     }
 
+    /// From now on its key opens nothing.
     fn remove(&self, id: &str) -> Result<()> {
         self.change(|b| {
             b.phones.retain(|p| p.id != id);
             Ok(())
         })?;
-        self.checked.send_modify(|n| *n += 1);
         (self.tell)(Event::Phones);
         Ok(())
     }
 
-    /// The phone this key belongs to, if any may come in now.
-    fn owner(&self, key: &str) -> Option<Phone> {
+    /// A phone goes by itself. It hears that this worked before the line ends.
+    fn leave(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.remove(id)?;
+        self.check_after(Duration::from_secs(1));
+        Ok(())
+    }
+
+    fn check_after(self: &Arc<Self>, wait: Duration) {
+        let later = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(wait).await;
+            later.check();
+        });
+    }
+
+    /// Phones that may not come in any more are cut off now.
+    fn check(&self) {
+        self.checked.send_modify(|n| *n += 1);
+        let host = self.now().host.clone();
+        if let Some(host) = host {
+            host.check();
+        }
+    }
+
+    /// Whether a phone with this name on the line gets as far as the door: it was added, or the person
+    /// is just adding one.
+    fn may_talk(&self, line: &str) -> bool {
         let now = self.now();
-        now.book.on.then(|| now.book.owner(key).cloned()).flatten()
+        now.book.on && (now.book.knows(line) || now.code.as_ref().is_some_and(Code::is_open))
+    }
+
+    /// The phone this key belongs to, if any may come in now.
+    fn owner(&self, key: &str, line: Option<&str>) -> Option<Phone> {
+        let now = self.now();
+        now.book.on.then(|| now.book.owner(key, line).cloned()).flatten()
+    }
+
+    /// Where phones without the app come in, while there are any.
+    pub fn old_address(&self) -> Option<String> {
+        self.now().old.clone()
     }
 
     /// Whether a phone that was let in before still may stay.
     fn lets_in(&self, id: &str) -> bool {
         let now = self.now();
         now.book.on && now.book.phones.iter().any(|p| p.id == id)
-    }
-
-    fn address(&self) -> Option<String> {
-        match &self.now().reach {
-            Reach::Ready { address } => Some(address.clone()),
-            _ => None,
-        }
     }
 
     fn elsewhere(&self, from: Option<&str>, call: &str) {
@@ -265,7 +313,7 @@ impl Phones {
         if now.serving.is_none() {
             let (stop, stopped) = watch::channel(false);
             now.reach = Reach::Starting;
-            now.serving = Some((stop, tokio::spawn(serve(self.clone(), home, stopped))));
+            now.serving = Some((stop, tokio::spawn(roads::serve(self.clone(), home, stopped))));
         }
         drop(now);
         self.keep();
@@ -308,54 +356,5 @@ impl Drop for Here {
         }
         drop(now);
         (self.phones.tell)(Event::Phones);
-    }
-}
-
-/// Listens until it is told to stop. The port is a new one each time and only this PC can reach it,
-/// so no other program can wait there for a phone while Prometheus is closed.
-async fn serve(phones: Arc<Phones>, home: Arc<dyn Home>, mut stop: watch::Receiver<bool>) {
-    let work = async {
-        let on = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-        let port = on.local_addr()?.port();
-        tokio::select! {
-            ended = axum::serve(on, door::routes(phones.clone(), home)) => ended,
-            _ = keep_up(&phones, port) => Ok(()),
-        }
-    };
-    let failed = tokio::select! {
-        ended = work => ended.err(),
-        _ = stop.wait_for(|s| *s) => None,
-    };
-    if let Some(e) = failed {
-        phones.reached(Reach::Trouble { problem: Problem::from(e) });
-    }
-    phones.link.down().await;
-}
-
-/// Makes the road, and looks after it: the person may install, sign in or turn it off at any time.
-async fn keep_up(phones: &Arc<Phones>, port: u16) {
-    let mut since = Instant::now();
-    loop {
-        let say = |r| phones.reached(r);
-        let mut reach = phones.link.up(port, &say).await;
-        // a PC that just woke up needs a moment before phones are turned away
-        if phones.address().is_some() && !matches!(reach, Reach::Ready { .. }) {
-            tokio::time::sleep(Duration::from_secs(4)).await;
-            reach = phones.link.up(port, &say).await;
-        }
-        let wait = match &reach {
-            Reach::Ready { .. } => 300,
-            _ if since.elapsed() < Duration::from_secs(300) => 3,
-            _ => 30,
-        };
-        if matches!(reach, Reach::Ready { .. }) {
-            since = Instant::now();
-        }
-        phones.reached(reach);
-        tokio::select! {
-            _ = tokio::time::sleep(Duration::from_secs(wait)) => {}
-            // asked for by the person, who may just have done something about it
-            _ = phones.look_again.notified() => since = Instant::now(),
-        }
     }
 }

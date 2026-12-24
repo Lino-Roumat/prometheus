@@ -23,6 +23,9 @@ pub struct Phone {
     pub since: u64,
     /// A fingerprint of its key. The key itself is only on the phone.
     mark: String,
+    /// It has the app. Those that came through Tailscale in 1.6.0 don't.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub app: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -51,34 +54,52 @@ impl Book {
         to.set(PLACE, &serde_json::to_string(self)?)
     }
 
-    /// Lets one more phone in and returns its key, which is never seen again.
-    pub fn add(&mut self, name: &str) -> Result<(Phone, String)> {
+    /// Lets one more phone in and returns its key, which is never seen again. The key only works
+    /// together with the name that this phone has on the line.
+    pub fn add(&mut self, line: &str, name: &str) -> Result<(Phone, String)> {
+        // the same phone, which lost its key
+        self.phones.retain(|p| !p.app || p.id != short(line));
         if self.phones.len() >= MOST {
             return Err(Problem::new("phone_too_many"));
         }
-        let key = secret()?;
+        let key = secret(32)?;
         let name: String = name.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(NAME).collect();
         let since = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let phone = Phone { id: secret()?[..8].into(), name, since, mark: mark(&key) };
+        let phone = Phone { id: short(line), name, since, mark: together(&key, line), app: true };
         self.phones.push(phone.clone());
         Ok((phone, key))
     }
 
-    pub fn owner(&self, key: &str) -> Option<&Phone> {
-        let mark = mark(key);
-        self.phones.iter().find(|p| p.mark == mark)
+    /// Whose key this is. `line` is the proven name of a phone with the app.
+    pub fn owner(&self, key: &str, line: Option<&str>) -> Option<&Phone> {
+        let mark = line.map_or_else(|| mark(key), |l| together(key, l));
+        self.phones.iter().find(|p| p.mark == mark && p.app == line.is_some())
+    }
+
+    /// Whether a phone with this name on the line was added.
+    pub fn knows(&self, line: &str) -> bool {
+        let id = short(line);
+        self.phones.iter().any(|p| p.app && p.id == id)
     }
 }
 
-/// 256 bits nobody can guess.
-fn secret() -> Result<String> {
-    let mut bytes = [0u8; 32];
+/// Something nobody can guess, from at least 128 random bits.
+fn secret(bytes: usize) -> Result<String> {
+    let mut bytes = vec![0u8; bytes.max(16)];
     getrandom::fill(&mut bytes).map_err(|e| Problem::new("unexpected").detail(e.to_string()))?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
 fn mark(key: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(key.as_bytes()))
+}
+
+fn together(key: &str, line: &str) -> String {
+    mark(&format!("{key}@{line}"))
+}
+
+fn short(line: &str) -> String {
+    mark(line)[..8].into()
 }
 
 /// The code a new phone scans. It works once, for a few minutes, and is never saved.
@@ -88,12 +109,13 @@ pub struct Code {
     wrong: u8,
 }
 
-pub const CODE_LASTS: Duration = Duration::from_secs(300);
+pub const CODE_LASTS: Duration = Duration::from_secs(600);
 const TRIES: u8 = 5;
 
 impl Code {
     pub fn new(lasts: Duration) -> Result<(Code, String)> {
-        let code = secret()?;
+        // short, so that the picture stays easy to scan
+        let code = secret(16)?;
         Ok((Code { mark: mark(&code), until: Instant::now() + lasts, wrong: 0 }, code))
     }
 
@@ -116,10 +138,12 @@ mod tests {
     #[test]
     fn a_full_book_fits_into_the_password_store() {
         let mut book = Book::default();
-        for _ in 0..MOST {
-            book.add("A very long name for a phone 📱📱📱📱").unwrap();
+        for n in 0..MOST {
+            book.add(&n.to_string(), "A very long name for a phone 📱📱📱📱").unwrap();
         }
-        assert_eq!(book.add("One more").unwrap_err().code, "phone_too_many");
+        assert_eq!(book.add("8", "One more").unwrap_err().code, "phone_too_many");
+        assert!(book.add("7", "The same phone again").is_ok());
+        assert_eq!(book.phones.len(), MOST);
         // Windows takes 2,560 bytes, two for each letter
         let text = serde_json::to_string(&book).unwrap();
         assert!(text.encode_utf16().count() <= 1280, "{}", text.encode_utf16().count());
@@ -128,15 +152,27 @@ mod tests {
     #[test]
     fn what_is_kept_does_not_open_the_door() {
         let (keys, mut book) = (InMemory::default(), Book::default());
-        let (phone, key) = book.add(" Pixel\n8 ").unwrap();
+        let (phone, key) = book.add("line", " Pixel\n8 ").unwrap();
         assert_eq!(phone.name, "Pixel8");
         book.write(&keys).unwrap();
         let kept = keys.get(PLACE).unwrap().unwrap();
         assert!(!kept.contains(&key));
         let again = Book::read(&keys).unwrap();
-        assert_eq!(again.owner(&key).unwrap().id, phone.id);
-        assert!(again.owner(&phone.mark).is_none());
-        assert!(again.owner("").is_none());
+        assert_eq!(again.owner(&key, Some("line")).unwrap().id, phone.id);
+        for (key, line) in [(&*key, Some("other line")), (&*key, None), (&*phone.mark, Some("line")), ("", Some("line"))] {
+            assert!(again.owner(key, line).is_none());
+        }
+        assert!(again.knows("line") && !again.knows("other line"));
+    }
+
+    #[test]
+    fn phones_of_the_version_before_are_still_known() {
+        let keys = InMemory::default();
+        let old = format!(r#"{{"on":true,"awake":true,"running":true,"phones":[{{"id":"abcdefgh","name":"Pixel","since":1,"mark":"{}"}}]}}"#, mark("key"));
+        keys.set(PLACE, &old).unwrap();
+        let book = Book::read(&keys).unwrap();
+        assert_eq!(book.owner("key", None).unwrap().id, "abcdefgh");
+        assert!(book.owner("key", Some("line")).is_none() && !book.knows("line"));
     }
 
     #[test]

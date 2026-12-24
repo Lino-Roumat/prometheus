@@ -109,9 +109,8 @@ const said: Record<string, Say> = {
   phone_unknown: () => 'This phone was not added, or it was removed.',
   phone_code: () => 'This code was already used or is too old. Get a new one on your PC.',
   phone_too_many: () => 'There is room for eight phones. Remove one first.',
-  phone_unreachable: () => 'Phones can’t get here at the moment. Settings shows what is missing.',
-  phone_link: () => 'Tailscale could not make the private link.',
-  phone_no_name: () => 'Tailscale has no name for this PC. Turn on MagicDNS in the DNS page of your Tailscale account.',
+  phone_unreachable: () => 'Phones can’t get here at the moment. Try again in a few seconds.',
+  phone_link: () => 'Prometheus could not open its private line.',
   // files and data
   bad_file: () => 'This file can’t be read.',
   file_too_big: () => 'This file is too big. The limit is 20 MB.',

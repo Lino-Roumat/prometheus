@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The few words that Android itself shows. All others are in src/text. -->
+<resources>
+    <string name="app">Prometheus</string>
+    <string name="scan_point">Point at the code on your PC</string>
+    <string name="scan_other">This is another code. Prometheus shows its own in Settings, under On your phone.</string>
+    <string name="scan_allow">Prometheus needs the camera to see the code on your PC.</string>
+    <string name="scan_allow_button">Allow the camera</string>
+    <string name="scan_none">The camera of this phone can’t be used right now. Close other apps that use it, then try again.</string>
+    <string name="close">Close</string>
+    <string name="saved">%s is in your downloads</string>
+    <string name="not_saved">%s could not be saved</string>
+    <string name="saving">Getting %s from your PC…</string>
+    <string name="old_web_view">Your phone’s “Android System WebView” is too old. Update it in the Play Store, then open Prometheus again.</string>
+    <string name="nothing_opens">No app on this phone opens this.</string>
+</resources>

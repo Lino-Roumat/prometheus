@@ -3,6 +3,7 @@ import { Row } from '../settings/SettingsPage'
 import { text } from '../text'
 import { Icon } from '../ui/Icon'
 import { Button } from '../ui/parts'
+import { app } from './app'
 
 const t = text.phone.welcome
 
@@ -29,7 +30,7 @@ export function watchHomeScreen() {
 }
 
 /** Whether it was opened from the home screen already. */
-const opened = () => matchMedia('(display-mode: standalone)').matches
+const opened = () => !!app || matchMedia('(display-mode: standalone)').matches
 
 export function HomeScreen() {
   const now = useSyncExternalStore((w) => (watchers.add(w), () => watchers.delete(w)), () => (done ? 'done' : offer ? 'offer' : 'byHand'))
