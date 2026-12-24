@@ -97,14 +97,15 @@ impl Job {
     pub async fn sit_down(&self) -> Result<Desk> {
         let hub = &self.all.hub;
         // the person waits for an answer of their own, not for each thread
-        let later = self.all.store.is_job(&self.answer)?;
-        let turn = self.all.gate.enter(&self.model.source, &self.model.key, hub.at_once(&self.model), later, || {
+        let job = self.all.store.job_number(&self.answer)?;
+        let turn = self.all.gate.enter(&self.model.source, &self.model.key, hub.at_once(&self.model), job, || {
             if let Some(extras) = self.all.extras.lock().unwrap().get(&self.model.source) {
                 extras.cancel();
             }
             self.phase(Phase::Waiting);
         });
         let turn = turn.await;
+        self.all.let_threads_go(&self.chat);
         self.phase(if self.model.place == Place::Local && !self.model.loaded { Phase::Loading } else { Phase::Reading });
         let (route, key) = hub.prepare(&self.model, || self.phase(Phase::Opening)).await?;
         Ok(Desk { route, key, turn: Some(turn) })

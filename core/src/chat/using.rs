@@ -56,6 +56,7 @@ impl Job {
         tokio::select! {
             r = &mut work => done = Some(r),
             _ = tokio::time::sleep(PATIENCE) => {
+                self.all.let_threads_go(&self.chat);
                 desk.turn = None;
                 if let Some(me) = self.all.running.lock().unwrap().get_mut(&self.chat) {
                     me.phase = None;

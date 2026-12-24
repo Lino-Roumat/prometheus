@@ -146,8 +146,9 @@ impl App {
             }
             "delete_chat" => {
                 let id = given::<Id>(args)?.id;
-                self.answers.stop_and_wait(&id).await;
                 let waited = store.mains_of(&id)?;
+                store.forget_jobs(&id)?;
+                self.answers.stop_and_wait(&id).await;
                 store.delete_chat(&id)?;
                 // it may have been the last one its main chat waited for
                 waited.iter().for_each(|m| self.answers.share(m));

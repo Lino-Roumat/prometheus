@@ -65,6 +65,8 @@ struct Running {
     draft: Arc<Mutex<Draft>>,
     phase: Option<Phase>,
     behind: Option<String>,
+    /// Since it gave out work, until it goes on writing.
+    hold: Option<gate::Hold>,
 }
 
 /// Where a running answer stands, for a screen that opens the chat halfway.
@@ -133,13 +135,25 @@ impl Answers {
     pub fn begin(&self, chat: String, answer: String, model: Model, effort: String) {
         let stop = CancellationToken::new();
         let draft = Arc::<Mutex<Draft>>::default();
-        let running = Running { answer: answer.clone(), source: model.source.clone(), stop: stop.clone(), draft: draft.clone(), phase: None, behind: None };
+        let running = Running { answer: answer.clone(), source: model.source.clone(), stop: stop.clone(), draft: draft.clone(), phase: None, behind: None, hold: None };
         self.running.lock().unwrap().insert(chat.clone(), running);
         let me = self.clone();
         tokio::spawn(async move {
             let job = Job { all: me.clone(), chat: chat.clone(), answer, model, effort };
             job.run(stop, &draft).await;
         });
+    }
+
+    /// What this chat gives out now begins after it said its last words about it.
+    pub(crate) fn hold_threads(&self, chat: &str) {
+        if let Some(r) = self.running.lock().unwrap().get_mut(chat) {
+            r.hold = Some(self.gate.hold(&r.source));
+        }
+    }
+
+    fn let_threads_go(&self, chat: &str) {
+        let hold = self.running.lock().unwrap().get_mut(chat).and_then(|r| r.hold.take());
+        drop(hold);
     }
 
     /// The chats being answered now.

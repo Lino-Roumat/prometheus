@@ -168,9 +168,15 @@ async fn the_person_goes_first_and_hears_what_is_done() {
     let g = Game::new().await;
     let jobs = [("Act one", "Write this: The hero leaves home."), ("Act two", "slowly"), ("Act three", "slowly")];
     let main = g.share(&jobs, json!({ "yes": true })).await;
+    // it says that they started before the first of them begins
+    g.t.until(&main, |m, _| m["steps"][0]["state"] == "done").await;
+    assert_eq!(g.t.chat(&g.id("Act one").await).await["messages"][1]["state"], "waiting");
     g.t.done(&main).await;
     g.t.done(&g.id("Act one").await).await;
     // act two is being written, act three waits, and this passes it
+    let third = json!(g.id("Act three").await);
+    let now = g.t.call("start", json!({})).await;
+    assert!(now["busy"].as_array().unwrap().contains(&third) && now["waiting"] == json!([third]), "{now}");
     g.main("How far are you?").await;
     let all = g.answered(&main, 2).await;
     assert_eq!(all[2]["brings"].as_array().unwrap().len(), 1);
@@ -196,6 +202,35 @@ async fn stopping_all_is_quiet_and_going_on_brings_the_rest() {
     g.t.call("resume_threads", json!({ "id": main })).await;
     let all = g.answered(&main, 2).await;
     assert!(all[2]["brings"].as_array().unwrap().iter().all(|b| b["answer"].is_string()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_thread_is_not_waited_for() {
+    let g = Game::new().await;
+    let main = g.share(&[("Act one", "Write this: The hero leaves home."), ("Act two", "slowly")], json!({ "yes": true })).await;
+    g.t.done(&main).await;
+    g.t.done(&g.id("Act one").await).await;
+    g.t.call("delete_chat", json!({ "id": g.id("Act two").await })).await;
+    let all = g.answered(&main, 2).await;
+    assert_eq!(all[2]["brings"].as_array().unwrap().iter().map(|b| b["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Act one"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_main_chat_leaves_the_old_one_as_a_thread() {
+    let g = Game::new().await;
+    let old = g.share(&[("Act one", "slowly")], json!({ "yes": true })).await;
+    g.t.done(&old).await;
+    g.t.call("end_main", json!({ "id": g.project, "title": "Main chat until today" })).await;
+    let c = g.t.chat(&old).await["chat"].clone();
+    assert_eq!((&c["title"], &c["main"], &c["projectId"]), (&json!("Main chat until today"), &json!(false), &json!(g.project)));
+    let new = g.main("Hello").await;
+    assert_ne!(new, old);
+    // what the old one asked for still comes back to it, and it hands out nothing more
+    let all = g.answered(&old, 2).await;
+    assert_eq!(all[2]["brings"][0]["name"], "Act one");
+    let chats = g.chats().await.len();
+    let m = g.t.done(&g.t.ask(Some(&old), QWEN, &give(&[("Act two", "x")])).await).await;
+    assert_eq!((&m["steps"][0]["state"], g.chats().await.len()), (&json!("failed"), chats));
 }
 
 #[tokio::test(flavor = "multi_thread")]

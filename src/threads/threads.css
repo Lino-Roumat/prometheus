@@ -3,7 +3,7 @@
 .stand[data-stand='asks'] { color: var(--tx); font-weight: 500; }
 
 .threads ul { list-style: none; margin: 0 -12px; padding: 0; }
-.threads li > button { width: 100%; min-height: 2.5rem; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 6px; }
+.threads li > button { width: 100%; min-height: 2.5rem; padding: 0 20px 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 6px; }
 .threads li > button:hover { background: var(--act); }
 .threads li > button > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .threads li small { flex: none; color: var(--mu); }

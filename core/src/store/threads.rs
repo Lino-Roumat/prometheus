@@ -78,6 +78,12 @@ impl Store {
         Ok(all)
     }
 
+    /// No main chat waits for this thread any more.
+    pub fn forget_jobs(&self, thread: &str) -> Result<()> {
+        self.db().execute("DELETE FROM jobs WHERE thread_id = ?1", [thread])?;
+        Ok(())
+    }
+
     /// The last message of the version of a chat on screen.
     pub fn last_message(&self, chat: &str) -> Result<Option<Message>> {
         let db = self.db();
@@ -85,11 +91,11 @@ impl Store {
         head.map(|id| messages::load(&db, &id)).transpose()
     }
 
-    /// Whether this answer is work the main chat gave, and not something the person asked here.
-    pub fn is_job(&self, answer: &str) -> Result<bool> {
-        let by: Option<Option<String>> =
-            self.db().query_row("SELECT q.written_by FROM messages a JOIN messages q ON q.id = a.parent_id WHERE a.id = ?1", [answer], |r| r.get(0)).optional()?;
-        Ok(by.flatten().as_deref() == Some(JOB))
+    /// The place among all jobs when this answer is work the main chat gave: a higher number was given later.
+    /// None when it is something the person asked here.
+    pub fn job_number(&self, answer: &str) -> Result<Option<i64>> {
+        let sql = "SELECT a.rowid FROM messages a JOIN messages q ON q.id = a.parent_id WHERE a.id = ?1 AND q.written_by = ?2";
+        Ok(self.db().query_row(sql, [answer, JOB], |r| r.get(0)).optional()?)
     }
 
     /// A new chat with everything up to this answer. The chat it comes from stays as it is.

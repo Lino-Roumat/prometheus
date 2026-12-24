@@ -83,7 +83,7 @@ ol.how li::before { content: counter(step); position: absolute; left: 0; top: 14
 [data-on='phone'] .main-about { padding: 18px var(--edge); font-size: .875rem; line-height: 1.6; }
 [data-on='phone'] .project-body { display: block; }
 [data-on='phone'] .about { width: auto; border: 0; overflow: visible; }
-[data-on='phone'] .threads li > button { min-height: 48px; }
+[data-on='phone'] .threads li > button { min-height: 48px; padding-right: 24px; }
 [data-on='phone'] .about section { padding: 16px 4px 20px var(--edge); }
 [data-on='phone'] .about p { padding-right: 12px; font-size: .875rem; }
 [data-on='phone'] .aside-title { min-height: 44px; }

@@ -15,6 +15,11 @@ use serde_json::{json, Value};
 const MOST: usize = 8;
 const NAME: usize = 60;
 
+const HINT: &str = "This is the main chat of the project: here the person says what they want, and larger work is done in threads. When they want something made of several parts, such as acts, chapters, pages, topics or options to compare, don't write those parts here, not even as a first draft. Call start_threads right away with one thread for each part, all in one call: the person sees that list and decides. The same when they ask for threads or agents. Questions, small talk and single pieces of work you answer yourself, right here.";
+
+/// Small models would rather guess than ask, and a guess costs the work of every thread.
+const UNKNOWN: &str = " This project is new and says nothing yet about what it is. When the person wants work on something of theirs and doesn't say what it is about, start nothing and write no draft: ask them in one short question first.";
+
 pub struct Give {
     pub all: Answers,
     /// The main chat.
@@ -63,6 +68,14 @@ fn names<'a>(all: impl IntoIterator<Item = &'a Line>) -> String {
 }
 
 impl Give {
+    /// Neither the project nor this chat says what the work is about.
+    fn knows_nothing(&self) -> Result<bool> {
+        let p = self.all.store.project(self.chat.project_id.as_deref().unwrap_or_default())?;
+        let said = !p.about.is_empty() || !p.instructions.is_empty() || !p.files.is_empty() || p.folder.is_some() || p.repo.is_some();
+        // the question and the answer to it that is being written
+        Ok(!said && self.all.store.messages(&self.chat.id)?.len() <= 2)
+    }
+
     fn lines(&self, inputs: &Value) -> Result<Vec<Line>> {
         let project = self.chat.project_id.as_deref().unwrap_or_default();
         let mut out: Vec<Line> = vec![];
@@ -97,6 +110,7 @@ impl Give {
     fn start(&self, lines: &mut [Line], picked: &[usize]) -> Result<()> {
         let _one = self.all.one.lock().unwrap_or_else(|e| e.into_inner());
         let web = self.all.store.chat(&self.chat.id)?.web;
+        self.all.hold_threads(&self.chat.id);
         for n in picked {
             // the person may have asked something in it while the list was waiting
             if lines[*n].chat.as_ref().is_some_and(|c| self.all.busy(c)) {
@@ -122,7 +136,8 @@ impl Tool for Give {
     }
 
     fn hint(&self) -> String {
-        "This is the main chat of the project, where the person says what they want. When that has several parts that can be worked on apart, or they ask for threads or agents, share it out with start_threads: one thread for each part, all in one call. Answer everything else yourself, right here. If you miss something without which the threads would go the wrong way, ask the person first.".into()
+        let first = if self.knows_nothing().unwrap_or(false) { UNKNOWN } else { "" };
+        format!("{HINT}{first}")
     }
 
     async fn run(&self, inputs: Value, at: &At<'_>) -> Outcome {
