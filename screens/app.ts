@@ -242,18 +242,7 @@ try {
       open()
       await tap('Scan the code')
       await tap('While using the app')
-      const here = async () => (await other.phones({ ask: 'state' })).phones[0]?.here
-      try {
-        await until('the PC knows the phone and shows it its chats', here)
-      } catch (e) {
-        await report()
-        for (const again of ['Try now', 'Scan the code']) {
-          await tap(again)
-          await until(`it works after "${again}"`, here).then(() => console.log(`It works after "${again}"`), (e) => console.log(String(e)))
-          await report()
-        }
-        throw e
-      }
+      await until('the PC knows the phone and shows it its chats', async () => (await other.phones({ ask: 'state' })).phones[0]?.here)
       await until('the phone says so', () => written().includes('This phone is connected'))
     } finally {
       other.stop()
