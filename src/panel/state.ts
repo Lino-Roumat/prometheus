@@ -1,11 +1,12 @@
 // What the side panel shows, for each chat. Forgotten when Prometheus closes.
 
 import { useMemo, useSyncExternalStore } from 'react'
+import { send } from '../chat/send'
 import { onPhone } from '../phone/on'
 import { projectOf } from '../projects/state'
-import { get, goTo, openChat, openProject, saveSetting, useApp } from '../store'
+import { attempt, get, goTo, openChat, openProject, saveSetting, useApp } from '../store'
 import { text } from '../text'
-import type { OpenChat } from '../types'
+import type { Model, OpenChat } from '../types'
 import { contentsOf, type Contents } from './contents'
 import { findItems, type Found, type Place } from './items'
 
@@ -34,8 +35,10 @@ interface Look {
   mine: string | null
   /** The person opened the chat at something, so an answer that is being written there is theirs too. */
   picked: boolean
+  /** The answer that a change was asked of in the panel. */
+  asked: string | null
 }
-const START: Look = { on: 0, at: { is: 'all' }, wide: false, from: null, picked: false, watched: null, followed: null, mine: null }
+const START: Look = { asked: null, on: 0, at: { is: 'all' }, wide: false, from: null, picked: false, watched: null, followed: null, mine: null }
 
 export type Part = 'project' | 'chat'
 
@@ -163,6 +166,13 @@ export function usePanel() {
     toVersion: (n: number) => place?.item.versions[n] && go(place.item.versions[n].ref),
     wide: now.wide && now.at.is !== 'all',
     widen: () => change(chatId, { wide: !now.wide }),
+    asked: now.asked,
+    /** Asks for a change without leaving what is shown. False when it could not be sent. */
+    ask: async (words: string, model: Model): Promise<boolean> => {
+      const open = await attempt(send({ chatId, model, text: words }))
+      if (open) change(chatId, { asked: open.messages.at(-1)!.id })
+      return !!open
+    },
     back: () => {
       if (project) return openProject(project.id)
       if (now.from) return goTo('creations')

@@ -40,7 +40,7 @@ pub const NO_CALLS: &str = include_str!("no_calls.js");
 /// Runs before the page. What a sealed page cannot have would stop many of them at their first line,
 /// so it gets stand-ins. What it keeps and what goes wrong in it is told to the screen, which believes only
 /// the few shapes it knows.
-const FIRST: &str = include_str!("preview.js");
+const FIRST: &str = concat!(include_str!("preview.js"), ";\n", include_str!("point.js"));
 
 /// How many pages stay ready to be shown.
 const KEPT: usize = 12;

@@ -20,8 +20,8 @@ dialog.tour.lit::backdrop { background: none; }
 
 .tour-picture { flex: 0 1 20rem; min-height: 0; padding: 0 2.25rem; display: flex; flex-direction: column; justify-content: safe center; gap: 16px; overflow: hidden; border-bottom: 1px solid var(--line); border-radius: 11px 11px 0 0; background: var(--bg); }
 .tour-picture > * { flex: none; zoom: .8; }
-.tour-picture > :is(.question, .answer) { font-size: 1.125rem; line-height: 1.6; }
-.tour-picture :is(.under, button) { opacity: 1; }
+.tour-picture > .question { font-size: 1.125rem; line-height: 1.6; }
+.tour-picture button { opacity: 1; }
 .tour-here { height: 2.5rem; padding: 0 .75rem 0 .5rem; display: flex; align-items: center; gap: .5rem; border-radius: 8px; background: var(--pri); color: var(--prit); font-weight: 500; }
 /* thin lines would vanish in a smaller picture */
 .tour-picture .tree { --hair: 1.3px; }
@@ -33,3 +33,9 @@ dialog.tour.lit::backdrop { background: none; }
 .tour-panes > div { min-width: 0; padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 14px; line-height: 1.5; }
 .tour-panes > div + div { border-left: 1px solid var(--line); }
 .tour-panes b { font-weight: 500; }
+/* something a model made, with its one button pointed at or changed */
+.tour-made { padding: 20px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.tour-made > span { padding: 8px 16px; border-radius: 8px; background: var(--soft); font-weight: 500; outline: 3px solid #f55529; outline-offset: 3px; }
+.tour-made.after > span { padding: 12px 28px; font-size: 1.25rem; background: #f97316; color: #1c1917; outline: 0; }
+.tour-window .change-bar { margin: 0 12px 12px; }
+.tour-typed { flex: 1; padding: 8px 10px; }

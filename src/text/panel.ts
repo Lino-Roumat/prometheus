@@ -42,6 +42,12 @@ export const panel = {
   codeIn: (language: string) => (NAMES[language] ? `${NAMES[language]} code` : 'Code'),
   writing: (kind: string) => `${kind}, being written`,
   cut: (kind: string) => `${kind}, not finished`,
+  /** For a change to something from before. */
+  changing: {
+    live: (kind: string) => `${kind}, being changed`,
+    cut: (kind: string) => `${kind}, the change was not finished`,
+    missed: (kind: string) => `${kind}, the change didn’t fit`,
+  },
   versionOf: (kind: string, n: number, of: number) => `${kind}, version ${n} of ${of}`,
   versions: 'Versions',
   count: (n: number, of: number) => `${n} of ${of}`,
@@ -60,7 +66,35 @@ export const panel = {
   repair: 'Ask to repair it',
   /** Goes to the model as a question. */
   repairAsk: (title: string, words: string, line: string) =>
-    `“${title}” doesn’t work. It says: ${words}${line ? `\n\nIt happens in this line:\n\n\`${line.replace(/`/g, '')}\`` : ''}\n\nFind the cause, then write all of it again, repaired.`,
+    `“${title}” doesn’t work. It says: ${words}${line ? `\n\nIt happens in this line:\n\n\`${line.replace(/`/g, '')}\`` : ''}\n\nFind the cause and repair it.`,
+  /** Changing something by pointing at it. */
+  point: {
+    open: 'Change something in it',
+    close: 'Stop changing',
+    label: 'What should change',
+    /** By what can be pointed at. */
+    page: 'Click on what should change, or just say it',
+    words: 'Select what should change, or just say it',
+    there: 'What should change there?',
+    send: 'Change it',
+    remove: (name: string) => `Leave out: ${name}`,
+    kinds: { button: 'button', link: 'link', title: 'title', picture: 'picture', field: 'field', text: 'text', page: 'The whole page', part: 'part' },
+    named: (kind: string, words: string) => `The ${kind} “${words}”`,
+    unnamed: (kind: string) => `A ${kind}`,
+    spot: (x: number, y: number, wide: number, high: number) => `A place in the picture, ${x} from the left and ${y} from the top (it is ${wide} wide and ${high} high)`,
+    these: (words: string) => `The words “${words}”`,
+    within: (name: string, title: string) => `${name} in “${title}”`,
+    /** Goes to the model after what was pointed at. Without it, small models change all buttons that look alike. */
+    only: 'Change nothing else.',
+    asked: 'You asked for a change. It comes in as soon as it is ready.',
+    now: 'It is being changed.',
+    inChat: 'Nothing was changed. The answer is in the chat.',
+    toChat: 'Show the chat',
+    missed: 'The change didn’t fit, so nothing was changed.',
+    whole: 'Write all of it again',
+    /** Goes to the model as a question. */
+    wholeAsk: (title: string) => `Your last change to “${title}” didn’t fit, because its SEARCH lines are not exactly in the newest version. Write all of “${title}” again, with that change in it.`,
+  },
   larger: 'Fill the window',
   smaller: 'Show the chat',
   cutAbout: 'The answer stopped before the end, so this may be incomplete.',

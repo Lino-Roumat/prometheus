@@ -1,7 +1,7 @@
 //! What the pretend models say. A word in the last question chooses:
 //! "Write this:" gives back exactly what follows it.
 //! "slowly" writes for a few seconds, "code" writes a file, "break" loses the connection halfway,
-//! "busy" is refused, "nothing" gives an empty answer, "toolong" stops at the length limit.
+//! "busy" is refused, "nothing" at the start gives an empty answer, "toolong" stops at the length limit.
 //! "Use:" asks for tools, as in "Use: look_up {"word":"tides"} + look_up {"word":"moon"} then look_up {}",
 //! where "+" is at the same time and "then" is after reading what was found. It ends by saying what it found,
 //! or nothing at all if the question holds "silent". A tool after "cut" is asked for with too many words.
@@ -142,7 +142,7 @@ fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
             if all.len() > 2000 { out.push(Line::Text(all)) } else { out.extend(words(&all)) }
         }
         _ if q.contains("Write this:") => out.extend(words(q.split_once("Write this:").unwrap().1.trim_start())),
-        _ if q.contains("nothing") => {}
+        _ if q.starts_with("nothing") => {}
         _ if q.contains("code") => out.extend(words(CODE)),
         _ if q.contains("break") => {
             out.extend(words("Half of an answer that "));

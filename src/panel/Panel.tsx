@@ -11,6 +11,7 @@ import { text } from '../text'
 import { Button, CopyButton, IconButton, Pick } from '../ui/parts'
 import { useKnownSources } from '../web/state'
 import { titleOf } from './Card'
+import { ChangeBar, ChangeNote, usePointing } from './ChangeBar'
 import { CodeView } from './CodeView'
 import type { ChangedFile } from './contents'
 import { FileView } from './FileView'
@@ -61,24 +62,34 @@ function Head({ title, hint = title, children }: { title: string; hint?: string;
 }
 
 /** Code, a document or a web page that a model wrote. */
-function PieceView({ place: { item, version } }: { place: Place }) {
+function PieceView({ place: { item, version }, hidesChat }: { place: Place; hidesChat: () => boolean }) {
   const { found, toVersion } = usePanel()
   const sources = useKnownSources()
   const v = item.versions[version]!
   const count = item.versions.length
   const title = titleOf(item)
+  const pointing = usePointing(item, v.content)
+  // a newer one is being written, or this one never was to its end
+  const can = version === count - 1 && !v.live && !v.cut && !item.changing
   return (
     <>
       <Head title={title}>
         <Versions at={version} count={count} go={toVersion} />
+        {can && <IconButton icon="point" label={pointing.on ? t.point.close : t.point.open} aria-pressed={pointing.on} onClick={() => pointing.turn(!pointing.on)} />}
         <CopyButton value={v.content} label={text.copy} />
         <SaveButton key={v.ref} item={item} content={v.content} />
       </Head>
       {version < count - 1 && <div className="panel-note"><span>{t.isOlder}</span><Button onClick={() => toVersion(count - 1)}>{t.toLatest}</Button></div>}
       {v.cut && <div className="panel-note"><span>{t.cutAbout}</span></div>}
-      {(item.kind === 'web' || item.kind === 'diagram') && <PageView items={found.items} item={item} version={version} title={title} />}
-      {item.kind === 'code' && <CodeView key={v.ref} code={v.content} language={item.language} file={item.name ?? undefined} live={v.live} />}
-      {item.kind === 'document' && <div key={v.ref} className="panel-document" tabIndex={0}><Markdown text={v.content} sources={sources} /></div>}
+      <ChangeNote item={item} title={title} hidesChat={hidesChat} />
+      {pointing.runs && <PageView items={found.items} item={item} version={version} title={title} pointing={pointing} />}
+      {!pointing.runs && (
+        <div ref={pointing.box} className="panel-piece">
+          {item.kind === 'code' && <CodeView key={v.ref} code={v.content} language={item.language} file={item.name ?? undefined} live={v.live} />}
+          {item.kind === 'document' && <div key={v.ref} className="panel-document" tabIndex={0}><Markdown text={v.content} sources={sources} /></div>}
+        </div>
+      )}
+      {can && pointing.on && <ChangeBar title={title} pointing={pointing} />}
     </>
   )
 }
@@ -134,12 +145,13 @@ function Inside({ onUse }: { onUse: () => void }) {
   const change = at.is === 'change' && changed.find((c) => c.path === at.path)
   const file = at.is === 'file' && files.find((f) => f.id === at.id)
   const one = place || change || file
+  const hidesChat = () => !box.current?.previousElementSibling?.clientWidth
   return (
     <aside ref={box} className={one ? (wide ? 'panel wide' : 'panel') : 'panel all'} aria-label={t.label} onPointerDownCapture={onUse} onFocusCapture={onUse}>
-      {place && <PieceView place={place} />}
+      {place && <PieceView key={place.item.id} place={place} hidesChat={hidesChat} />}
       {change && at.is === 'change' && <ChangeView file={change} messageId={at.messageId} />}
       {file && <><Head title={file.name} /><FileView key={file.id} file={file} /></>}
-      {!one && <Lists hidesChat={() => !box.current?.previousElementSibling?.clientWidth} />}
+      {!one && <Lists hidesChat={hidesChat} />}
     </aside>
   )
 }

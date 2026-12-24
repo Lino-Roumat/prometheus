@@ -1,7 +1,7 @@
 // The seal of a page is stricter on a phone, see phone/src/seal.rs, and what a page counts on has to work in it too.
 
 import type { Page } from 'playwright/test'
-import { DIAGRAM, HABITS, PAGES } from './made'
+import { DIAGRAM, GAME, HABITS, PAGES, swap } from './made'
 import { back, expect, menu, say, test } from './phones'
 
 const button = (phone: Page, name: string) => phone.getByRole('button', { name, exact: true })
@@ -54,4 +54,28 @@ test('a creation goes on from the PC to the phone', async ({ page: pc, add }) =>
   await expect(phone.getByRole('listitem')).toHaveCount(2)
   await button(phone, 'Flowchart').tap()
   await expect(inside(phone).locator('svg .node')).toHaveCount(4)
+})
+
+test('a creation is changed on the phone by pointing at it', async ({ add }) => {
+  const { phone } = await add('strata')
+  await make(phone, GAME)
+  await phone.getByRole('article').last().getByRole('button', { name: 'The Lighthouse' }).tap()
+  await button(phone, 'Change something in it').tap()
+  await inside(phone).getByRole('button', { name: 'Climb' }).tap()
+  await expect(phone.locator('.change-bar .chip')).toHaveText(['The button “Climb”'])
+  await expect(inside(phone).getByText('Steps: 0')).toBeVisible()
+  await phone.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/phone.png` : undefined })
+  await phone.getByRole('textbox', { name: 'What should change' }).fill(`Write this:\n${swap('The Lighthouse', ['<button id="climb">Climb</button>', '<button id="climb">Go up</button>'])}`)
+  await button(phone, 'Change it').tap()
+  await expect(inside(phone).getByRole('button', { name: 'Go up' })).toBeVisible()
+  await inside(phone).getByRole('button', { name: 'Go up' }).tap()
+  await expect(inside(phone).getByText('Steps: 1')).toBeVisible()
+  await phone.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/phone2.png` : undefined })
+
+  await button(phone, 'Change something in it').tap()
+  await phone.getByRole('textbox', { name: 'What should change' }).fill('Write this: Which colour?')
+  await button(phone, 'Change it').tap()
+  await expect(phone.getByText('Nothing was changed. The answer is in the chat.')).toBeVisible()
+  await button(phone, 'Show the chat').tap()
+  await expect(phone.getByRole('article').last()).toContainText('Which colour?')
 })

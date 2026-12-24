@@ -8,6 +8,7 @@ import { Changed } from '../agent/Changed'
 import { Sent } from '../github/Sent'
 import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
+import { readParts } from '../panel/pointed'
 import { onPhone } from '../phone/on'
 import { Back, Started } from '../threads/Started'
 import { branch } from '../threads/state'
@@ -66,10 +67,16 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
 
   // Prometheus asked by itself, when the threads were done
   if (m.writtenBy === 'results') return <div className="question by-itself" data-message={m.id}><Back brings={m.brings} /></div>
-  const files = m.files.length > 0 && <div className="chips">{m.files.map((f) => <FileChip key={f.id} file={f} />)}</div>
+  const said = readParts(m.body)
+  const files = m.files.length + said.parts.length > 0 && (
+    <div className="chips">
+      {m.files.map((f) => <FileChip key={f.id} file={f} />)}
+      {said.parts.map((p, n) => <span key={n} className="chip" title={p.code}><Icon name="point" size={16} /><span>{p.name}</span></span>)}
+    </div>
+  )
   if (editing) {
     const send = async () => {
-      if ((words.trim() || m.files.length) && (await again(m.id, words))) setEditing(false)
+      if ((words.trim() || m.files.length) && (await again(m.id, words.trimEnd() + said.rest))) setEditing(false)
     }
     return (
       <div className="question editing" data-message={m.id}>
@@ -93,23 +100,23 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
   return (
     <div className="question" data-message={m.id} onContextMenu={menu.open}>
       {menu.render(<>
-        <button className="item" onClick={() => void navigator.clipboard.writeText(window.getSelection()?.toString() || m.body)}>{text.copy}</button>
-        <button className="item" disabled={busy} onClick={() => { setWords(m.body); setEditing(true) }}>{t.edit}</button>
+        <button className="item" onClick={() => void navigator.clipboard.writeText(window.getSelection()?.toString() || said.words)}>{text.copy}</button>
+        <button className="item" disabled={busy} onClick={() => { setWords(said.words); setEditing(true) }}>{t.edit}</button>
       </>)}
       {m.writtenBy === 'job' && <small className="muted written-by">{text.threads.given(giver)}</small>}
       <Back brings={m.brings} />
       {files}
-      {m.body && (
+      {said.words && (
         <div className="bubble">
-          <div ref={body} className={tall && !whole ? 'words cut' : 'words'}>{m.body}</div>
+          <div ref={body} className={tall && !whole ? 'words cut' : 'words'}>{said.words}</div>
           {tall && <button type="button" className="quiet" onClick={() => setWhole(!whole)}>{whole ? t.less : t.more}</button>}
         </div>
       )}
       <div className="under">
         <Versions m={m} busy={busy} />
         <span className="question-actions">
-          <CopyButton value={m.body} label={t.copyQuestion} />
-          <IconButton icon="pen" label={t.edit} disabled={busy} onClick={() => { setWords(m.body); setEditing(true) }} />
+          <CopyButton value={said.words} label={t.copyQuestion} />
+          <IconButton icon="pen" label={t.edit} disabled={busy} onClick={() => { setWords(said.words); setEditing(true) }} />
         </span>
       </div>
     </div>

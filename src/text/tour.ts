@@ -12,6 +12,16 @@ export const tour = {
   done: 'Done',
   notes: 'Read more',
 
+  changes: {
+    point: ['Point at what should change', 'Open something Prometheus made for you and press this button. Click the part you mean, or select words in a document, and say what you want.'],
+    quick: ['Small changes are quick', 'The model now writes only the part that changes, not the whole thing again. So you wait less, and the rest stays exactly as it was.'],
+    /** What the pictures show. */
+    title: 'The Lighthouse',
+    story: 'The lamp went out at midnight. Somebody has to climb the stairs.',
+    button: 'Climb',
+    ask: 'Make it bigger and orange',
+  },
+
   itself: ['A tour with every update', 'From now on, each new version shows you what is new, right here in the app. You can take the tour again whenever you like.'],
 
   overview: {
@@ -25,21 +35,5 @@ export const tour = {
     said: ['Plan the three acts', 'Three threads are on it.', 'Make the storm longer', 'It now lasts the whole night.'],
     file: 'map.png',
     instructions: 'The hero is called Ada, and she never gives up.',
-  },
-
-  projects: {
-    main: ['Projects that work with you', 'A project now has one main chat. Say there what you want to make, and Prometheus shares the work out to threads.'],
-    start: ['You decide what starts', 'Ask for something with several parts, and you see a list first. Leave out what you don’t want. Nothing begins without you.'],
-    results: ['The results come back', 'Each thread shows how far it is. When all of them are done, the main chat puts everything together for you.'],
-    branch: ['Try another idea', '“Branch from here”, under any answer, opens a new chat with everything up to that point. The original stays as it is.'],
-    /** What the pictures show. */
-    model: 'Qwen 3.5',
-    threads: [
-      ['Act one', 'Write how the hero leaves home.'],
-      ['Act two', 'Write the journey, and what goes wrong.'],
-      ['Act three', 'Write the last fight and the ending.'],
-    ],
-    question: 'How does act one begin?',
-    answer: 'In act one, the hero finds a map in the old lighthouse and leaves home the same night.',
   },
 } as const

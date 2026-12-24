@@ -113,6 +113,8 @@
 [data-on='phone'] .panel .versions { order: 9; flex: 1 0 calc(100% - 16px); height: 44px; margin: 4px 8px; justify-content: space-between; }
 [data-on='phone'] .page { margin: 0; border-width: 0 0 1px; border-radius: 0; }
 [data-on='phone'] .page-note { padding: 12px var(--edge) calc(14px + var(--below)); }
+[data-on='phone'] .change-bar { margin: 12px 12px calc(12px + var(--below)); }
+[data-on='phone'] .page-note:has(+ .change-bar) { padding-bottom: 0; }
 [data-on='phone'] .panel-document { padding: 20px var(--edge) calc(28px + var(--below)); }
 [data-on='phone'] .panel-row { min-height: 52px; padding-inline: var(--edge); }
 [data-on='phone'] .panel-all h3 { padding-inline: var(--edge); }

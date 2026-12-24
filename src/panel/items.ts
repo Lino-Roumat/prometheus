@@ -2,7 +2,8 @@
 
 import { told } from '../steps/say'
 import type { Message } from '../types'
-import { findPieces, type Kind, type Part, type Piece } from './find'
+import { changed, type Swap } from './edits'
+import { findPieces, ownTitle, type Kind, type Part, type Piece } from './find'
 
 export interface Version {
   /** Where it was written: the answer, and which piece of it. */
@@ -24,12 +25,18 @@ export interface Item {
   named: boolean
   language: string
   versions: Version[]
+  /** A model is writing a change to it right now. The change goes in when the answer is done. */
+  changing: boolean
+  /** The last change had no clear place in it, so nothing was changed. */
+  missed: boolean
 }
 export type Shown = { type: 'text'; text: string } | { type: 'card'; ref: string }
 
 export interface Place {
   item: Item
   version: number
+  /** For a change that is not in this version: it is being written, stopped before its end, or had no clear place. */
+  change?: 'live' | 'cut' | 'missed'
 }
 
 export interface Found {
@@ -70,6 +77,23 @@ function sameThing(items: Item[], p: Piece, messageId: string): Item | undefined
   })
 }
 
+/** Which of them a change is about. Its exact words say more than its name does. `before` is what this answer changed already. */
+function changedBy(items: Item[], p: Piece, before: Map<Item, Changing>, ended: boolean): Item | undefined {
+  const named = p.name ? items.filter((i) => i.name && plainName(i.name) === plainName(p.name!)) : []
+  // so far nothing says that it isn't written whole
+  if (!p.content.trim()) return named[0]
+  const others = items.filter((i) => !named.includes(i)).reverse()
+  const near = [...named, ...others.filter((i) => i.kind === p.kind), ...others.filter((i) => i.kind !== p.kind)]
+  const fits = (i: Item) => changed(i.versions.at(-1)!.content, [...(before.get(i)?.swaps ?? []), ...p.swaps!]) !== null
+  return ((p.closed || ended) && near.find(fits)) || near[0]
+}
+
+interface Changing {
+  refs: string[]
+  swaps: Swap[]
+  cut: boolean
+}
+
 export function findItems(messages: Message[], running: string | null): Found {
   const items: Item[] = []
   const answers: Found['answers'] = new Map()
@@ -77,23 +101,49 @@ export function findItems(messages: Message[], running: string | null): Found {
   let at = 0
   for (const m of messages) {
     if (m.role !== 'assistant') continue
-    answers.set(m.id, partsOf(m).map((p): Shown => {
+    const changes = new Map<Item, Changing>()
+    // small models sometimes leave out the last marks, but this one had no more to say
+    const ended = m.state === 'done' && !m.problem
+    answers.set(m.id, partsOf(m).flatMap((p): Shown | Shown[] => {
       if (p.type === 'text') return p
       const ref = `${m.id}/${p.at}`
+      const about = p.swaps && changedBy(items, p, changes, ended)
+      if (about) {
+        const { refs, swaps, cut } = changes.get(about) ?? { refs: [], swaps: [], cut: false }
+        changes.set(about, { refs: [...refs, ref], swaps: [...swaps, ...p.swaps!], cut: cut || !(p.closed || ended) })
+        // models write a block for each place that changes, and one card stands for all of them
+        return refs.length ? [] : { type: 'card', ref }
+      }
+      // about something that isn't here
+      if (p.swaps?.length) return { type: 'text', text: `\`\`\`${p.language}\n${p.content}\n\`\`\`` }
       const version: Version = { ref, messageId: m.id, content: p.content, live: !p.closed && m.id === running, cut: !p.closed && m.id !== running, at: at++ }
       let item = sameThing(items, p, m.id)
       if (!item) {
-        item = { id: ref, kind: p.kind, name: p.name, named: p.named, language: p.language, versions: [version] }
+        item = { id: ref, kind: p.kind, name: p.name, named: p.named, language: p.language, versions: [version], changing: false, missed: false }
         items.push(item)
       } else {
         if (p.named) [item.name, item.named] = [p.name, true]
         else if (!item.named && p.name) item.name = p.name
         // written again without a change
         if (item.versions.at(-1)!.content !== p.content) item.versions.push(version)
+        item.missed = false
       }
       places.set(ref, { item, version: item.versions.length - 1 })
       return { type: 'card', ref }
     }))
+    // all changes of an answer go in together, once it is done, because a half of them could break it
+    for (const [item, { refs, swaps, cut }] of changes) {
+      const last = item.versions.at(-1)!
+      const content = m.id === running || cut ? null : changed(last.content, swaps)
+      const change = m.id === running ? 'live' : cut ? 'cut' : content === null ? 'missed' : undefined
+      item.changing = change === 'live'
+      item.missed = change === 'missed'
+      if (content !== null && content !== last.content) {
+        item.versions.push({ ref: refs[0]!, messageId: m.id, content, live: false, cut: false, at: at++ })
+        if (!item.named) item.name = ownTitle(item.kind, content) ?? item.name
+      }
+      for (const ref of refs) places.set(ref, { item, version: item.versions.length - 1, change })
+    }
   }
   return { items, answers, places }
 }
