@@ -15,10 +15,10 @@
 .archive-empty svg { color: var(--mu); }
 
 .quiet.to-archive { display: flex; align-items: center; gap: 8px; color: var(--mu); }
-.chat-list > .to-archive { margin: 12px 0 0; }
+.chat-list > .to-archive { margin: 12px 0 0 6px; }
 .projects > .to-archive { margin: 20px 18px; }
 
-.away-bar { flex: none; padding: 8px 24px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); background: var(--soft); font-size: .875rem; }
+.away-bar { flex: none; padding: 8px 24px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); background: var(--act); font-size: .875rem; }
 .away-bar span { flex: 1; min-width: 0; line-height: 1.45; }
 .away-bar svg { flex: none; color: var(--mu); }
 .away-bar .button { height: 2.25rem; font-size: .875rem; }

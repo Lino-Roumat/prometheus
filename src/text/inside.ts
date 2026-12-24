@@ -66,17 +66,19 @@ export const inside = {
       if (what === 'connector') return n === 1 ? 'Disconnect this?' : 'Disconnect these?'
       return `${how === 'archive' ? 'Archive' : 'Delete'} ${all}?`
     },
-    why: (what: string, how: string) =>
-      how === 'archive'
-        ? 'Out of your lists, but not lost. You find it in the archive, and can bring it back at any time.'
+    why: (what: string, how: string, n: number) => {
+      const [it, is] = n === 1 ? ['it', 'It stays'] : ['them', 'They stay']
+      return how === 'archive'
+        ? `Out of your lists, but not lost. You find ${it} in the archive, and can bring ${it} back at any time.`
         : ({
-            conversation: 'Gone for good, with everything made in it. It stays in the daily copies of the last seven days.',
-            project: 'It loses its instructions, its files and what was remembered about it for good. Its chats stay in your list, and its folder on your PC is not touched.',
-            creation: 'Out of every list for good. The answer that made it stays in its chat.',
-            file: 'The project will no longer have it. The original on your PC is not touched.',
+            conversation: `Gone for good, with everything made in ${it}. ${is} in the daily copies of the last seven days.`,
+            project: 'The instructions, the files and what was remembered about it are gone for good. The chats stay in your list, and the folder on your PC is not touched.',
+            creation: `Out of every list for good. The answer that made ${it} stays in its chat.`,
+            file: `The project will no longer have ${it}. The original on your PC is not touched.`,
             memory: 'Prometheus will no longer know this. You can still take it back below the answer.',
             connector: 'The sign-in or key is removed from this PC. Your chats stay.',
-          })[what] ?? '',
+          })[what] ?? ''
+    },
     here: 'You are in one of these chats now. It closes when it is deleted.',
     take: (name: string) => `Include ${name}`,
     about: (a: { at?: number; chats?: number; files?: number; kind?: string; project?: string } | null): string =>

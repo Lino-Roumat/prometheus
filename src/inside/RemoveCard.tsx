@@ -35,7 +35,7 @@ export function RemoveCard({ step }: { step: Step }) {
     <section className="ask-card remove-card" aria-label={text.agent.ask.label}>
       <div>
         <h2><Icon name={how === 'archive' ? 'box' : 'bin'} />{t.title(what, how, items.length)}</h2>
-        <p className="muted">{t.why(what, how)}</p>
+        <p className="muted">{t.why(what, how, items.length)}</p>
       </div>
       <ul>
         {items.map((x, n) => (
