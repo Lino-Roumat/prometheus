@@ -7,6 +7,10 @@ $ready = Join-Path $env:RUNNER_TEMP 'ready.txt'
 $env:PROMETHEUS_READY_FILE = $ready
 # lets the tests below look inside the window
 $env:PROMETHEUS_CHECK_PORT = '9222'
+# an installer opens the app through the desktop of Windows, which only knows what is set for the whole account
+foreach ($name in 'PROMETHEUS_READY_FILE', 'PROMETHEUS_CHECK_PORT') {
+  [Environment]::SetEnvironmentVariable($name, (Get-Item "Env:$name").Value, 'User')
+}
 
 function Install($setup, $arguments = '/S') {
   Start-Process $setup.FullName $arguments -Wait
@@ -25,6 +29,20 @@ function Wait-Screen($run) {
 function Open-App {
   Remove-Item $ready -ErrorAction SilentlyContinue
   $run = Start-Process $app -PassThru
+  Wait-Screen $run
+  $run
+}
+# The app closed or was replaced, and the installer opens it again. Nobody clicks anything meanwhile.
+function Wait-Again($what) {
+  $until = (Get-Date).AddSeconds(120)
+  while (-not (Test-Path $ready)) {
+    if ((Get-Date) -gt $until) {
+      Get-Process | Where-Object MainWindowTitle | Format-Table Name, StartTime, ProductVersion, MainWindowTitle | Out-String | Write-Host
+      throw "$what did not open the app again"
+    }
+    Start-Sleep -Milliseconds 300
+  }
+  $run = Get-Process prometheus | Select-Object -First 1
   Wait-Screen $run
   $run
 }
@@ -52,15 +70,62 @@ if ($before) {
   Close-App $run
 }
 
-if ($before) { Install $setup '/S /UPDATE' } else { Install $setup }
+if ($before) {
+  # opened by hand over an older version, it asks nothing and suggests no uninstalling. Prometheus before 1.12.0
+  # starts it nearly the same way.
+  Remove-Item $ready
+  Start-Process $setup.FullName
+  $run = Wait-Again 'The installer'
+} else {
+  Install $setup
+  $run = Open-App
+}
 $installed = (Get-Item $app).VersionInfo.ProductVersion
 if ($installed -notlike "$version*") { throw "$installed is installed, not $version" }
-$run = Open-App
 if ($before) {
   node screens/installed-update.ts read
   if ($LASTEXITCODE -ne 0) { throw "What was saved in $before is gone" }
   Write-Host "Updated from $before, and what was saved is still there."
 }
+
+# An update the way the app does it: first at a start, then with the button. There is nothing newer than this
+# version yet, so the app is told to take the same one again.
+$env:PROMETHEUS_CHECK_UPDATE = '1'
+function Offer {
+  $at = "$env:LOCALAPPDATA\app.prometheus.desktop\updates\ready"
+  New-Item $at -ItemType Directory -Force | Out-Null
+  Copy-Item $setup.FullName "$at\Prometheus-setup.exe"
+  $digest = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+  @{ version = $version; size = $setup.Length; commit = 'a' * 40; digest = $digest } | ConvertTo-Json | Set-Content "$at\release.json" -Encoding ascii
+}
+function Copies { @(Get-ChildItem "$env:APPDATA\app.prometheus.desktop\copies\*T*.db").Count }
+$copies = Copies
+Close-App $run
+Offer
+Remove-Item $ready
+$run = Start-Process $app -PassThru
+if (-not $run.WaitForExit(30000)) { throw 'The app did not make room for its update' }
+$run = Wait-Again 'The update at a start'
+node screens/installed-restart.ts went
+if ($LASTEXITCODE -ne 0) { throw 'The app does not say that it was updated' }
+if ((Copies) -ne $copies + 1) { throw 'No copy was made before the update' }
+
+Close-App $run
+Offer
+$run = Open-App
+Remove-Item $ready
+node screens/installed-restart.ts press
+if ($LASTEXITCODE -ne 0) { throw 'There is no button for the update' }
+if (-not $run.WaitForExit(30000)) { throw 'The app did not close for its update' }
+$run = Wait-Again 'The button'
+node screens/installed-restart.ts went back
+if ($LASTEXITCODE -ne 0) { throw 'The app did not come back the way it was' }
+Remove-Item Env:PROMETHEUS_CHECK_UPDATE
+if ($before) {
+  node screens/installed-update.ts read
+  if ($LASTEXITCODE -ne 0) { throw "What was saved in $before is gone" }
+}
+Write-Host 'Updated itself at a start and with the button.'
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

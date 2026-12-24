@@ -1,0 +1,5 @@
+/* The button of a new version, beside those of the window, and the news after it went in. */
+.update-button { flex: none; align-self: center; height: 2rem; margin: 0 12px; padding: 0 .75rem; border-radius: 6px; display: flex; align-items: center; gap: .5rem; background: var(--pri); color: var(--prit); font-weight: 500; white-space: nowrap; }
+.update-button:hover:enabled { opacity: .86; }
+.notice .quiet { flex: none; min-height: 2.5rem; font-weight: 500; white-space: nowrap; }
+.notice[role='status'] { align-items: center; }

@@ -6,24 +6,15 @@ import { onPhone } from '../phone/on'
 import { attempt, chosenModel, get, notify, useApp } from '../store'
 import { text } from '../text'
 import { projectOf } from '../projects/state'
-import type { FileInfo } from '../types'
 import { IconButton } from '../ui/parts'
 import { EffortMenu } from './EffortMenu'
 import { FileChip } from './FileChip'
+import { drafts, EMPTY, type Draft } from './drafts'
 import { useDrop } from './drop'
 import { addFile } from './files'
 import { ModelMenu } from './ModelMenu'
 import { send as ask } from './send'
 import { Globe } from '../web/Globe'
-
-interface Draft {
-  words: string
-  files: FileInfo[]
-}
-
-/** What was typed in each chat and not sent yet. */
-const drafts = new Map<string, Draft>()
-const EMPTY: Draft = { words: '', files: [] }
 
 export function Composer({ chatId, projectId, placeholder }: { chatId?: string; projectId?: string; placeholder: string }) {
   const id = chatId ?? projectId ?? 'new'

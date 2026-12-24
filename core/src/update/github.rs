@@ -1,8 +1,10 @@
-//! Manual updates. Only native code chooses the release, download URL and installer path.
-//! Trust GitHub's HTTPS API and the project's release workflow, never a URL from a chat.
+//! What is published on GitHub, and getting it. Only this file chooses the release, its address and where it goes.
+//! It trusts GitHub's HTTPS API and the project's release workflow, never an address from a chat.
+
+use super::{invalid, newer, Release, Source, CURRENT};
 use crate::problem::{Problem, Result};
+use async_trait::async_trait;
 use reqwest::{redirect, Client};
-use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::io::Write;
@@ -13,37 +15,13 @@ const API: &str = "https://api.github.com/repos/Lino-Roumat/prometheus";
 const DOWNLOAD: &str = "https://github.com/Lino-Roumat/prometheus/releases/download";
 const ACTIONS: u64 = 41898282;
 const MAX_SIZE: u64 = 256 * 1024 * 1024;
-const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
 /// Whether new versions of this app come from a repository.
 pub(crate) fn comes_from(repo: &str) -> bool {
     API.rsplit("/repos/").next().is_some_and(|ours| ours.eq_ignore_ascii_case(repo))
 }
 
-fn invalid() -> Problem { Problem::new("update_unverified") }
 fn network(_: reqwest::Error) -> Problem { Problem::new("update_network") }
-
-fn version(s: &str) -> Result<[u32; 3]> {
-    let mut parts = s.split('.');
-    let mut numbers = [0; 3];
-    for n in &mut numbers {
-        let p = parts.next().ok_or_else(invalid)?;
-        *n = p.parse().map_err(|_| invalid())?;
-        if p != n.to_string() { return Err(invalid()); }
-    }
-    if parts.next().is_some() { return Err(invalid()); }
-    Ok(numbers)
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-pub struct Release {
-    pub version: String,
-    size: u64,
-    #[serde(skip)]
-    commit: String,
-    #[serde(skip)]
-    digest: String,
-}
 
 fn actions(user: &Value) -> bool {
     user["id"] == ACTIONS && user["login"] == "github-actions[bot]"
@@ -52,7 +30,7 @@ fn actions(user: &Value) -> bool {
 fn release(data: &Value, current: &str) -> Result<Option<Release>> {
     let tag = data["tag_name"].as_str().and_then(|v| v.strip_prefix('v')).ok_or_else(invalid)?;
     if data["draft"] != false || data["prerelease"] != false { return Err(invalid()); }
-    if version(tag)? <= version(current)? { return Ok(None); }
+    if !newer(tag, current)? { return Ok(None); }
     let commit = data["target_commitish"].as_str().ok_or_else(invalid)?;
     if !actions(&data["author"]) || commit.len() != 40 || !commit.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err(invalid());
@@ -95,10 +73,6 @@ async fn get(c: &Client, path: &str) -> Result<Value> {
     serde_json::from_slice(&bytes).map_err(|_| invalid())
 }
 
-pub async fn check() -> Result<Option<Release>> {
-    release(&get(&client()?, "releases/latest").await?, CURRENT)
-}
-
 impl Release {
     fn run(&self, data: &Value) -> Result<u64> {
         data["workflow_runs"].as_array().ok_or_else(invalid)?.iter()
@@ -111,91 +85,46 @@ impl Release {
         let expected = format!("Publish v{} SHA256 {}", self.version, self.digest);
         jobs["jobs"].as_array().is_some_and(|jobs| jobs.iter().any(|j| j["name"] == expected && j["conclusion"] == "success"))
     }
+}
 
-    fn verified(&self, received: u64, hash: Sha256) -> Result<()> {
-        if received != self.size || hex(&hash.finalize()) != self.digest { return Err(invalid()); }
-        Ok(())
+pub struct GitHub;
+
+#[async_trait]
+impl Source for GitHub {
+    async fn latest(&self) -> Result<Option<Release>> {
+        release(&get(&client()?, "releases/latest").await?, CURRENT)
     }
 
     /// The release job records the Windows build's hash separately from the mutable release asset.
     /// No OAuth token, local paths, model information or chat content goes in these requests.
-    pub async fn download(&self, cache: &Path) -> Result<Installer> {
+    async fn fetch(&self, new: &Release, to: &Path, got: &(dyn Fn(u64) + Send + Sync)) -> Result<()> {
         let c = client()?;
-        if release(&get(&c, "releases/latest").await?, CURRENT)?.as_ref() != Some(self) { return Err(invalid()); }
-        let runs = format!("actions/workflows/release.yml/runs?head_sha={}&event=workflow_dispatch&branch=main&status=success", self.commit);
-        let id = self.run(&get(&c, &runs).await?)?;
-        if !self.published(&get(&c, &format!("actions/runs/{id}/jobs")).await?) { return Err(invalid()); }
+        let runs = format!("actions/workflows/release.yml/runs?head_sha={}&event=workflow_dispatch&branch=main&status=success", new.commit);
+        let id = new.run(&get(&c, &runs).await?)?;
+        if !new.published(&get(&c, &format!("actions/runs/{id}/jobs")).await?) { return Err(invalid()); }
 
-        let url = format!("{DOWNLOAD}/v{0}/Prometheus_{0}_x64-setup.exe", self.version);
-        let mut response = c.get(url).timeout(Duration::from_secs(300)).send().await.map_err(network)?;
+        let url = format!("{DOWNLOAD}/v{0}/Prometheus_{0}_x64-setup.exe", new.version);
+        let mut response = c.get(url).timeout(Duration::from_secs(1800)).send().await.map_err(network)?;
         if response.status() != reqwest::StatusCode::OK { return Err(Problem::new("update_network")); }
-        std::fs::create_dir_all(cache)?;
-        let dir = tempfile::Builder::new().prefix("update-").tempdir_in(cache)?;
-        let path = dir.path().join("Prometheus-setup.exe");
-        let mut out = std::fs::File::create_new(&path)?;
+        let mut out = std::fs::File::create_new(to)?;
         let mut hash = Sha256::new();
         let mut received = 0;
         while let Some(chunk) = response.chunk().await.map_err(network)? {
             received += chunk.len() as u64;
-            if received > self.size { return Err(invalid()); }
+            if received > new.size { return Err(invalid()); }
             out.write_all(&chunk)?;
             hash.update(&chunk);
+            got(received);
         }
-        self.verified(received, hash)?;
+        new.verified(received, hash)?;
         out.sync_all()?;
-        Ok(Installer { _folder: dir })
-    }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-pub struct Installer {
-    _folder: tempfile::TempDir,
-}
-
-/// A running Windows installer cannot delete itself. Clean only our setup file at next startup.
-pub fn clean(cache: &Path) {
-    for entry in std::fs::read_dir(cache).into_iter().flatten().flatten() {
-        if entry.file_name().to_string_lossy().starts_with("update-") && entry.file_type().is_ok_and(|t| t.is_dir()) {
-            let _ = std::fs::remove_file(entry.path().join("Prometheus-setup.exe"));
-            let _ = std::fs::remove_dir(entry.path());
-        }
-    }
-}
-
-impl Installer {
-    /// Recheck the file under a Windows lock after backup, then start the interactive wizard.
-    #[cfg(not(windows))]
-    pub fn launch(self, _: &Release) -> Result<()> {
-        Err(Problem::new("update_launch"))
-    }
-
-    #[cfg(windows)]
-    pub fn launch(self, release: &Release) -> Result<()> {
-        use std::os::windows::fs::OpenOptionsExt;
-        use std::io::Read;
-        let path = self._folder.path().join("Prometheus-setup.exe");
-        let mut file = std::fs::OpenOptions::new().read(true).share_mode(1).open(&path)?;
-        let mut hash = Sha256::new();
-        let mut buf = [0; 65536];
-        loop {
-            let n = file.read(&mut buf)?;
-            if n == 0 { break; }
-            hash.update(&buf[..n]);
-        }
-        release.verified(file.metadata()?.len(), hash)?;
-        std::process::Command::new(&path).arg("/UPDATE").current_dir(self._folder.path()).spawn()
-            .map_err(|_| Problem::new("update_launch"))?;
-        // Windows holds the executable open while the wizard runs.
-        let _ = self._folder.keep();
         Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::hex;
     use super::*;
     use serde_json::json;
 
@@ -216,7 +145,7 @@ mod tests {
         let data = metadata();
         let new = |v: &Value| release(v, "1.9.9");
         let offer = new(&data).unwrap().unwrap();
-        assert_eq!(serde_json::to_value(offer).unwrap(), json!({"version":"1.10.0","size":3}));
+        assert_eq!((offer.version.as_str(), offer.size), ("1.10.0", 3));
         assert_eq!(release(&data, "1.10.0").unwrap(), None);
         assert_eq!(release(&data, "2.0.0").unwrap(), None);
         for (path, value) in [

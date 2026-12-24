@@ -2,6 +2,7 @@
 
 use crate::problem::Problem;
 use crate::store::{Chat, Project, Step};
+use crate::update::Update;
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -41,6 +42,8 @@ pub enum Event {
     Elsewhere,
     /// Something about the phones that may come in changed. Only the PC hears this.
     Phones,
+    /// A new version of Prometheus is on its way, or ready. Only the PC hears this.
+    Update { update: Update },
     Problem { problem: Problem },
 }
 

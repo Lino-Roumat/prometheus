@@ -7,6 +7,7 @@ import { memory } from './memory'
 import { panel } from './panel'
 import { phone } from './phone'
 import { projects } from './projects'
+import { updates } from './updates'
 import { web } from './web'
 import { steps } from './steps'
 import { stuck } from './stuck'
@@ -27,6 +28,7 @@ export const en = {
   panel,
   phone,
   projects,
+  updates,
   web,
   steps,
   stuck,
@@ -212,22 +214,6 @@ export const en = {
     exported: (n: number) => `Saved ${count(n, 'chat')}.`,
     about: 'About',
     version: (v: string) => `Prometheus ${v}`,
-    updates: {
-      label: 'Prometheus updates',
-      idle: 'Checks GitHub only when you ask. No sign-in needed.',
-      check: 'Check for updates',
-      checking: 'Checking…',
-      current: 'Prometheus is up to date.',
-      available: (v: string, bytes: number) => `Version ${v} is available · ${(bytes / 1_000_000).toFixed(1)} MB`,
-      update: 'Update now',
-      title: (v: string) => `Update to Prometheus ${v}?`,
-      about: 'Save your work first. Prometheus will verify the download, back up your data and close. Follow the Windows installer to finish.',
-      unsigned: 'The installer is unsigned. Prometheus checks its checksum against the GitHub release and the Windows build. Windows may show a warning.',
-      busy: 'Wait for active chats to finish before installing.',
-      install: 'Download and install',
-      installing: 'Downloading and verifying the installer, then backing up your data. Keep Prometheus open.',
-      started: 'The installer has started.',
-    },
   },
 
   connect: {

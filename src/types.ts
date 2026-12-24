@@ -254,7 +254,19 @@ export interface Settings {
   memoryCloud?: boolean
   /** Web search in new chats. On unless turned off. */
   web?: boolean
+  /** New versions come by themselves. They do unless turned off. */
+  updates?: boolean
+  /** Where the person was when Prometheus closed for an update. */
+  back?: { chat: string | null; words: Record<string, string> } | null
 }
+
+/** What is known about a newer Prometheus, and how the last update went. See core/src/update/mod.rs. */
+export type Update = { went: { version: string; well: boolean } | null } & (
+  | { state: 'idle' | 'looking' | 'current' }
+  | { state: 'fetching'; version: string; percent: number }
+  | { state: 'ready'; version: string }
+  | { state: 'trouble'; problem: Problem }
+)
 
 /** A page an answer may lean on. The model writes its number, like [2]. */
 export interface WebSource {
@@ -361,6 +373,7 @@ export type CoreEvent =
   | { type: 'download'; projectId: string; percent: number }
   | { type: 'elsewhere' }
   | { type: 'phones' }
+  | { type: 'update'; update: Update }
   | { type: 'problem'; problem: Problem }
   // these three are said on the phone itself, by src/phone/door.ts
   | { type: 'away' }

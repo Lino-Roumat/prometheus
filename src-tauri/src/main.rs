@@ -5,13 +5,14 @@
 mod fence;
 mod keys;
 mod phone;
+mod updates;
 
 use fence::Fenced;
 use prometheus_core::agent::runner::Runner;
 use prometheus_core::models::Addresses;
 use prometheus_core::preview::{with_libraries, Previews, HEADERS, NO_CALLS};
 use prometheus_core::problem::{Problem, Result};
-use prometheus_core::{update, App, Config};
+use prometheus_core::{App, Config};
 use prometheus_line::Ways;
 use prometheus_phone::{tailscale::Tailscale, Phones};
 use serde_json::Value;
@@ -22,41 +23,13 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::StateFlags;
+use updates::Updates;
 
 /// The core, or the reason it could not open the saved data. The window opens either way, to say so.
 type Core = Result<App>;
 
 fn core(c: &Core) -> Result<&App> {
     c.as_ref().map_err(Clone::clone)
-}
-
-#[derive(Default)]
-struct Updates {
-    offered: tokio::sync::Mutex<Option<update::Release>>,
-    calls: tokio::sync::RwLock<()>,
-}
-
-#[tauri::command]
-async fn check_update(updates: State<'_, Updates>) -> Result<Value> {
-    let mut offer = updates.offered.try_lock().map_err(|_| Problem::new("update_busy"))?;
-    *offer = None;
-    *offer = update::check().await?;
-    Ok(serde_json::to_value(&*offer)?)
-}
-
-#[tauri::command]
-async fn install_update(app: AppHandle, core_: State<'_, Core>, updates: State<'_, Updates>, version: String) -> Result<()> {
-    let mut offer = updates.offered.try_lock().map_err(|_| Problem::new("update_busy"))?;
-    let release = offer.take().filter(|r| r.version == version).ok_or_else(|| Problem::new("update_unverified"))?;
-    let core = core(&core_)?;
-    let cache = app.path().app_local_data_dir().map_err(|_| Problem::new("files"))?.join("updates");
-    let installer = release.download(&cache).await?;
-    // No new chat or write can start between the final idle check and the installer.
-    let _exclusive = updates.calls.try_write().map_err(|_| Problem::new("update_busy"))?;
-    core.backup_for_update().await?;
-    installer.launch(&release)?;
-    app.exit(0);
-    Ok(())
 }
 
 #[tauri::command]
@@ -251,7 +224,6 @@ fn main() {
         .plugin(tauri::plugin::Builder::<_, ()>::new("no-calls").js_init_script_on_all_frames(NO_CALLS).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(Updates::default())
         .manage(Previews::default())
         .manage(phone::StaysOn::default())
         .on_window_event(phone::closing)
@@ -259,8 +231,10 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             let folder = app.path().app_data_dir()?;
-            if let Ok(local) = app.path().app_local_data_dir() {
-                update::clean(&local.join("updates"));
+            let updates = Updates::new(&handle, app.path().app_local_data_dir()?.join("updates"));
+            if updates.at_start(&folder) {
+                // the installer opens the new version as soon as this one is gone
+                std::process::exit(0);
             }
             let fenced = Arc::new(Fenced::new(Arc::new(keys::WindowsKeys), folder.clone()));
             app.manage(fenced.clone());
@@ -278,14 +252,16 @@ fn main() {
             let core: Core = tauri::async_runtime::block_on(async { App::open(config) });
             let opened = core.is_ok();
             app.manage(core);
+            app.manage(updates);
             if opened {
+                updates::keep_looking(app.handle());
                 let home = Arc::new(phone::Pc::new(app.handle().clone()));
                 // when the password store can't be read, no phone comes in, and everything else goes on
                 let _ = tauri::async_runtime::block_on(async { phones.open(home) });
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, check_update, install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_data, start_fresh, start_again, open_link, ready, minimize, maximize, close, phone::phones])
+        .invoke_handler(tauri::generate_handler![call, updates::update, updates::check_update, updates::seen_update, updates::install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_data, start_fresh, start_again, open_link, ready, minimize, maximize, close, phone::phones])
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {

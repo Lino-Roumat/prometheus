@@ -20,6 +20,7 @@ import { text } from './text'
 import { Icon } from './ui/Icon'
 import { IconButton } from './ui/parts'
 import { useLook } from './ui/look'
+import { UpdateButton } from './updates/UpdateButton'
 
 function Title() {
   const title = useApp((s) => (s.view === 'chat' ? s.open?.chat.title : '')) ?? ''
@@ -52,6 +53,7 @@ function TopBar() {
     <header className="topbar">
       <Title />
       {inChat && <PanelButton />}
+      <UpdateButton />
       <div className="window-buttons">
         <IconButton icon="minimize" size={16} label={text.minimize} onClick={() => void shell('minimize')} />
         <IconButton icon="maximize" size={16} label={text.maximize} onClick={() => void shell('maximize')} />
