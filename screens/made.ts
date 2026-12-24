@@ -83,3 +83,21 @@ export const BROKEN_DIAGRAM = '```mermaid How it breaks\ngraph TD\n  A[[[ --> %%
 /** The mistake is in line 5 of the page. */
 export const BROKEN = '```html Clock\n<!doctype html>\n<title>Clock</title>\n<p id="time"></p>\n<script>\n  document.getElementById(\'time\').textContent = nowInWords()\n</script>\n```'
 export const REPAIRED = BROKEN.replace('nowInWords()', "'noon'")
+
+/** A change to something from before, the way core/src/chat/prompt.rs asks for it. */
+export const swap = (title: string, [find, put]: [string, string], language = 'html') => `\`\`\`${language} ${title}\n<<<<<<< SEARCH\n${find}\n=======\n${put}\n>>>>>>> REPLACE\n\`\`\``
+
+export const GAME = page('<style>\nbody { font: 16px system-ui; padding: 24px }\ncanvas { display: block; width: 200px; height: 100px; margin: 16px 0; background: #123 }\n</style>', `<h1>The Lighthouse</h1>
+<p>The lamp went out at midnight. Somebody has to climb the stairs.</p>
+<button id="climb">Climb</button>
+<button id="rest" disabled>Rest</button>
+<canvas id="tower" width="400" height="200"></canvas>
+<p id="steps"></p>
+<script>
+let steps = Number(localStorage.getItem('steps') || 0)
+const show = () => { document.getElementById('steps').textContent = 'Steps: ' + steps }
+document.getElementById('climb').addEventListener('click', () => { steps++; localStorage.setItem('steps', steps); show() })
+show()
+</script>`, 'The Lighthouse')
+
+export const STORY = '```markdown The story\n# The story\n\n- **Ada**, 14, who never gives up.\n- **The keeper**, who never sleeps.\n\n## Act one\n\nAda finds a map in the old lighthouse.\n\n## Act two\n\nThe sea freezes.\n```'

@@ -31,6 +31,16 @@
 .page-note { flex: none; min-height: 3.25rem; padding: 8px 12px 8px 20px; display: flex; align-items: center; gap: 12px; font-size: .8125rem; color: var(--mu); }
 .page-note span { flex: 1; }
 .page-note .quiet { flex: none; }
+.panel-note.working { padding-left: 12px; }
+.panel-note.working .nano { flex: none; margin: -6px 0 0; }
+.panel > header .icon-button[aria-pressed='true'] { background: var(--act); color: var(--tx); }
+/* only there to know what was selected in it */
+.panel-piece { display: contents; }
+.change-bar { flex: none; margin: 12px 16px 16px; }
+.change-bar > div:last-child { display: flex; align-items: flex-end; }
+.change-bar .chip { max-width: 100%; }
+.change-bar textarea { flex: 1; min-width: 0; padding-bottom: 8px; }
+.page + .page-note + .change-bar { margin-top: 0; }
 .panel-wait { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--mu); }
 
 .panel-code { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; padding: 18px 0; font: .84375rem/1.7 var(--mono); outline-offset: -4px; }

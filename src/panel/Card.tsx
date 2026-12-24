@@ -33,10 +33,10 @@ function Card({ at }: { at: string }) {
   const { found, place, on, go } = usePanel()
   const mine = found.places.get(at)
   if (!mine) return null
-  const { item, version } = mine
+  const { item, version, change } = mine
   const v = item.versions[version]!
   const kind = whatIs(item)
-  const about = v.live ? t.writing(kind) : v.cut ? t.cut(kind) : item.versions.length > 1 ? t.versionOf(kind, version + 1, item.versions.length) : kind
+  const about = change ? t.changing[change](kind) : v.live ? t.writing(kind) : v.cut ? t.cut(kind) : item.versions.length > 1 ? t.versionOf(kind, version + 1, item.versions.length) : kind
   return (
     <button type="button" className="card" aria-pressed={on && place?.item === item && place.version === version} onClick={() => go(at)}>
       <Icon name={ICONS[item.kind]} />

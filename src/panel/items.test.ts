@@ -68,3 +68,64 @@ test('a creation keeps its id through its versions, and other pieces around it d
   const waves = items(one, two)[1]!
   expect(waves).toMatchObject({ id: `${one.id}/35`, versions: [{ ref: `${one.id}/35` }, { ref: `${two.id}/0` }] })
 })
+
+const change = (name: string, ...swaps: [string, string][]) => '```html' + `${name}\n${swaps.map(([find, put]) => `<<<<<<< SEARCH\n${find}\n=======\n${put}\n>>>>>>> REPLACE`).join('\n')}\n` + '```'
+
+test('a change makes a new version of all of it, and the id stays the same', () => {
+  const one = page('Waves', 1)
+  const two = answer(change(' Waves', ['const speed = 1', 'const speed = 2']))
+  const { items, places, answers } = findItems([one, two], null)
+  expect(items).toHaveLength(1)
+  expect(items[0]).toMatchObject({ id: `${one.id}/0`, name: 'Waves', versions: [{}, { ref: `${two.id}/0`, messageId: two.id }], missed: false, changing: false })
+  expect(items[0]!.versions[1]!.content).toBe(items[0]!.versions[0]!.content.replace('speed = 1', 'speed = 2'))
+  expect(places.get(`${two.id}/0`)).toMatchObject({ version: 1 })
+  expect(answers.get(two.id)).toEqual([{ type: 'card', ref: `${two.id}/0` }])
+  // the title is one of the things that can change
+  expect(findItems([one, answer(change('', ['<title>Waves</title>', '<title>Sea</title>']))], null).items).toMatchObject([{ name: 'Sea' }])
+})
+
+test('a change goes to what its words are in, whatever it is called', () => {
+  const clock = answer('```html\n<!doctype html><title>Clock</title>\n<p>12:00, the time now</p>\n```')
+  for (const name of ['', ' index.html', ' Clock']) expect(items(page('Waves', 1), clock, answer(change(name, ['const speed = 1', 'const speed = 3']))).map((i) => i.versions.length)).toEqual([2, 1])
+})
+
+test('several changes in one answer go in together or not at all', () => {
+  const [a, b] = [change('', ['const speed = 1', 'const speed = 2']), change('', ['<h1>Waves</h1>', '<h1>Sea</h1>'])]
+  const both = items(page('Waves', 1), answer(`${a}\n\nAnd:\n\n${b}`))[0]!
+  expect(both.versions).toHaveLength(2)
+  expect(both.versions[1]!.content).toMatch(/<h1>Sea[^]*speed = 2/)
+  const m = answer(`${a}\n\nAnd:\n\n${b}\n\n${b}`)
+  expect(findItems([page('Waves', 1), m], null).answers.get(m.id)).toMatchObject([{ type: 'card', ref: `${m.id}/0` }, { type: 'text' }])
+  const half = findItems([page('Waves', 1), answer(`${a}\n\n${change('', ['<h1>Lakes</h1>', '<h1>Sea</h1>'])}`)], null)
+  expect(half.items[0]).toMatchObject({ versions: [{}], missed: true })
+  expect([...half.places.values()].map((p) => p.change)).toEqual([undefined, 'missed', 'missed'])
+  // all of it written again helps
+  expect(items(page('Waves', 1), answer(change('', ['x', 'y'])), page('Waves', 5))[0]).toMatchObject({ versions: [{}, {}], missed: false })
+})
+
+test('while a change is written, what is there stays', () => {
+  const one = page('Waves', 1)
+  for (const words of ['```html Waves', '```html Waves\n<<<', '```html Waves\n<<<<<<< SEARCH\nconst speed', change(' Waves', ['const speed = 1', 'const speed = 2'])]) {
+    const m = answer(words)
+    const { items, places } = findItems([one, m], m.id)
+    expect(items, words).toMatchObject([{ changing: true, versions: [{ live: false }] }])
+    expect(places.get(`${m.id}/0`)!.change).toBe('live')
+  }
+  const m = answer('```html Waves\n<<<<<<< SEARCH\nconst speed')
+  expect(findItems([one, m], null)).toMatchObject({ items: [{ changing: false, missed: false, versions: [{}] }] })
+})
+
+test('a change whose last marks were left out goes in, unless its answer broke off', () => {
+  const one = page('Waves', 1)
+  const words = '```html\n<<<<<<< SEARCH\nconst speed = 1\n=======\nconst speed = 2'
+  const versions = (body: string, state: string, problem: unknown = null) => items(one, { ...answer(body), state, problem } as Message)[0]!.versions.length
+  expect([versions(words, 'done'), versions(words, 'stopped'), versions(words, 'done', { code: 'cut_short' })]).toEqual([2, 1, 1])
+  // what goes there was never said
+  expect([versions(words.split('\n=')[0]!, 'done'), versions(`${words.split('\n=')[0]}\n>>>>>>> REPLACE\n\`\`\``, 'done')]).toEqual([1, 1])
+})
+
+test('a change to something that isn’t here is shown as it is', () => {
+  const m = answer(change('', ['a', 'b']))
+  expect(findItems([m], null)).toMatchObject({ items: [] })
+  expect(findItems([m], null).answers.get(m.id)).toMatchObject([{ type: 'text', text: m.body }])
+})

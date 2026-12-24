@@ -42,6 +42,10 @@ pub struct Maker {
     pub body: String,
     pub created_at: i64,
     pub steps: Vec<StepAt>,
+    /// It was written before its chat was branched off, and is only here because a change after it needs it.
+    pub copied: bool,
+    /// The model wrote it to its end.
+    pub ended: bool,
 }
 
 #[derive(Serialize, Debug)]
@@ -65,6 +69,9 @@ pub struct Makers {
     /// Where to go on, when there is more.
     pub next: Option<usize>,
 }
+
+/// How a change to something from before begins, see src/panel/edits.ts.
+const CHANGES: &str = "<<<<";
 
 /// Makes sure there is a row for a creation. The first part of its id is the answer it is in.
 fn known(tx: &Transaction, id: &str) -> Result<()> {
@@ -129,7 +136,8 @@ impl Store {
     }
 
     /// The finished answers with a block of code in them, from the version of each chat that is on screen.
-    /// A branch only counts for what was written in it, or everything before it would be there twice.
+    /// A branch only counts for what was written in it, or everything before it would be there twice. When that is
+    /// a change to something from before, what was copied comes along.
     /// `from` is how many chats to pass over, the one used last being the first. `project` for only its chats.
     pub fn makers(&self, from: usize, project: Option<&str>) -> Result<Makers> {
         let db = self.db();
@@ -138,8 +146,8 @@ impl Store {
             "WITH RECURSIVE line (id, parent, depth) AS (
                SELECT m.id, m.parent_id, 0 FROM chats c JOIN messages m ON m.id = c.head WHERE c.id = ?1
                UNION ALL SELECT m.id, m.parent_id, depth + 1 FROM line JOIN messages m ON m.id = line.parent)
-             SELECT m.id, m.body, m.created_at FROM line JOIN messages m ON m.id = line.id
-             WHERE m.role = 'assistant' AND m.copy_of IS NULL AND m.state NOT IN ('waiting', 'running') AND (instr(m.body, '```') OR instr(m.body, '~~~')) ORDER BY depth DESC",
+             SELECT m.id, m.body, m.created_at, m.copy_of IS NOT NULL, m.state = 'done' AND m.problem IS NULL FROM line JOIN messages m ON m.id = line.id
+             WHERE m.role = 'assistant' AND m.state NOT IN ('waiting', 'running') AND (instr(m.body, '```') OR instr(m.body, '~~~')) ORDER BY depth DESC",
         )?;
         let mut steps = db.prepare("SELECT round, body_at FROM steps WHERE message_id = ?1 ORDER BY position")?;
         let mut out = Makers::default();
@@ -149,7 +157,10 @@ impl Store {
                 out.next = Some(n);
                 break;
             }
-            let mut answers = line.query_map([chat], |r| Ok(Maker { id: r.get(0)?, body: r.get(1)?, created_at: r.get(2)?, steps: vec![] }))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut answers = line.query_map([chat], |r| Ok(Maker { id: r.get(0)?, body: r.get(1)?, created_at: r.get(2)?, copied: r.get(3)?, ended: r.get(4)?, steps: vec![] }))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            if !answers.iter().any(|a| !a.copied && a.body.contains(CHANGES)) {
+                answers.retain(|a| !a.copied);
+            }
             for a in &mut answers {
                 size += a.body.len();
                 a.steps = steps.query_map([&a.id], |r| Ok(StepAt { round: r.get(0)?, body_at: r.get(1)? }))?.collect::<rusqlite::Result<_>>()?;

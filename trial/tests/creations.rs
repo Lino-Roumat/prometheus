@@ -69,3 +69,22 @@ async fn all_chats_are_looked_through_for_creations() {
     assert_eq!(found["chats"][0]["answers"].as_array().unwrap().len(), 1);
     assert_ne!(format!("{}/6", found["chats"][0]["answers"][0]["id"].as_str().unwrap()), id);
 }
+
+#[tokio::test]
+async fn a_change_in_a_branch_brings_what_it_changes() {
+    let t = Trial::new(&["ollama"]).await;
+    let (chat, id) = made(&t, None).await;
+    let branch = t.call("branch", json!({ "id": id.split('/').next().unwrap() })).await["chat"]["id"].as_str().unwrap().to_string();
+    let answers = |found: &Value| found["chats"].as_array().unwrap().iter().find(|c| c["chatId"] == json!(branch)).map(|c| c["answers"].as_array().unwrap().iter().map(|a| a["copied"].as_bool().unwrap()).collect::<Vec<_>>());
+    assert_eq!(answers(&t.call("creations", json!({ "from": 0 })).await), None, "nothing was written in it");
+    made(&t, Some(&branch)).await;
+    assert_eq!(answers(&t.call("creations", json!({ "from": 0 })).await), Some(vec![false]));
+    t.ask(Some(&branch), GEMMA, "Write this: ```html Clock\n<<<<<<< SEARCH\n<p>now</p>\n=======\n<p>later</p>\n>>>>>>> REPLACE\n```").await;
+    t.done(&branch).await;
+    assert_eq!(answers(&t.call("creations", json!({ "from": 0 })).await), Some(vec![true, false, false]));
+    assert_ne!(chat, branch);
+    // the model is told how to write one, but not before there is something to change
+    let asked = t.world.state.questions("ollama");
+    let told = |n: usize| asked[n]["messages"][0]["content"].as_str().unwrap().contains("<<<<<<< SEARCH\n");
+    assert_eq!((told(0), told(asked.len() - 1)), (false, true));
+}

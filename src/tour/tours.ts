@@ -3,8 +3,8 @@
 import type { ComponentType } from 'react'
 import type { View } from '../store'
 import { text } from '../text'
+import { Pointing, Quick } from './changes'
 import { Aside, Deeper, Page, SideBySide } from './overview'
-import { Branching, Proposed, Working } from './projects'
 
 const t = text.tour
 
@@ -25,6 +25,10 @@ export interface Tour {
 }
 
 export const tours: Tour[] = [
+  { version: '1.16.0', stops: [
+    { words: t.changes.point, picture: Pointing },
+    { words: t.changes.quick, picture: Quick },
+  ] },
   { version: '1.15.0', stops: [
     { words: t.overview.page, picture: Page },
     { words: t.overview.deeper, picture: Deeper },
@@ -33,11 +37,5 @@ export const tours: Tour[] = [
   ] },
   { version: '1.14.0', stops: [
     { words: t.itself, go: 'settings', at: 'tour' },
-  ] },
-  { version: '1.13.0', stops: [
-    { words: t.projects.main, go: 'projects', at: 'projects' },
-    { words: t.projects.start, picture: Proposed },
-    { words: t.projects.results, picture: Working },
-    { words: t.projects.branch, picture: Branching },
   ] },
 ]

@@ -100,7 +100,7 @@ async fn files_are_read_changed_and_made_without_asking_and_undone() {
     assert_eq!(w.read("src/sail.js").unwrap(), "let sail = 1\nlet mast = 3\n");
     let asked = &w.t.world.state.questions("strata")[0];
     let told = asked["messages"][0]["content"].as_str().unwrap();
-    assert!(told.contains("Never say that something works") && !told.contains("write all of it again"));
+    assert!(told.contains("Never say that something works") && !told.contains("<<< SEARCH"));
 
     let seen = w.t.call("see_change", json!({ "id": m["id"], "path": "src/sail.js" })).await;
     assert_eq!(seen, json!({ "diff": " let sail = 1\n-let mast = 2\n+let mast = 3\n", "added": 1, "removed": 1 }));

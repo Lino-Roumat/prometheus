@@ -8,7 +8,7 @@ const long = (n: number) => Array.from({ length: n }, (_, i) => `line ${i};`).jo
 test('a named file is a piece, however short', () => {
   expect(findPieces('Here:\n\n```glsl water.glsl\nfloat a;\nfloat b;\n```\n\nDone.')).toEqual([
     { type: 'text', text: 'Here:\n\n' },
-    { type: 'piece', kind: 'code', name: 'water.glsl', named: true, language: 'glsl', content: 'float a;\nfloat b;', closed: true, at: 7 },
+    { type: 'piece', kind: 'code', name: 'water.glsl', named: true, language: 'glsl', content: 'float a;\nfloat b;', swaps: null, closed: true, at: 7 },
     { type: 'text', text: '\nDone.' },
   ])
 })

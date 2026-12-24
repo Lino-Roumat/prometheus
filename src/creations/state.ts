@@ -16,7 +16,8 @@ export interface Creation {
 }
 interface Mark { id: string; pinned: boolean; hidden: boolean }
 interface Makers {
-  chats: { chatId: string; answers: Pick<Message, 'id' | 'body' | 'createdAt' | 'steps'>[] }[]
+  /** `copied` is only there because a change needs it. It is listed in the chat it was copied from. */
+  chats: { chatId: string; answers: (Pick<Message, 'id' | 'body' | 'createdAt' | 'steps'> & { copied: boolean; ended: boolean })[] }[]
   marked: Mark[]
   next: number | null
 }
@@ -27,8 +28,9 @@ const isShown = (item: Item) => item.kind !== 'code'
 function inChats(chats: Makers['chats']): Omit<Creation, 'pinned'>[] {
   return chats.flatMap(({ chatId, answers }) => {
     const when = new Map(answers.map((a) => [a.id, a.createdAt]))
-    const { items } = findItems(answers.map((a) => ({ ...a, role: 'assistant' }) as Message), null)
-    return items.filter(isShown).map((item) => ({ item, chatId, at: when.get(item.versions.at(-1)!.messageId)! }))
+    const { items } = findItems(answers.map((a) => ({ ...a, role: 'assistant', state: a.ended ? 'done' : 'stopped' }) as unknown as Message), null)
+    const own = new Set(answers.filter((a) => !a.copied).map((a) => a.id))
+    return items.filter((item) => isShown(item) && item.versions.some((v) => own.has(v.messageId))).map((item) => ({ item, chatId, at: when.get(item.versions.at(-1)!.messageId)! }))
   })
 }
 

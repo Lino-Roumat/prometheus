@@ -13,15 +13,20 @@ use crate::tools::Tools;
 use crate::wire::{call_id, Picture, ToolCall, Turn};
 use base64::{engine::general_purpose::STANDARD, Engine};
 
+/// How to change something without writing all of it again. `src/panel/edits.ts` puts such changes in.
+/// Only for a chat with something to change in it: a small model that knew of this answered "hi" with such a change.
+const CHANGES: &str = " To change an earlier file, don't write all of it again. Write only the lines that change, like this:\n\n```html\n<<<<<<< SEARCH\nthe lines to change, copied exactly\n=======\nthe new lines\n>>>>>>> REPLACE\n```\n\nUse one such part for each place that changes. Everything else stays as it is.";
+
 /// Kept short on purpose: small local models pay for every extra word in speed and attention.
-fn instructions(files: bool) -> String {
+fn instructions(files: bool, history: &[Message]) -> String {
     let today = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc()).date();
     let first = format!("Today is {today}. Answer in the language of the question, in Markdown.");
     if files {
         return first;
     }
+    let changes = if history.iter().any(|m| m.role == "assistant" && m.body.contains("```")) { CHANGES } else { "" };
     // without the first of these sentences a small model answers "hi" with a web page
-    format!("{first} Most questions only need words. When asked to make something, write a web page, app, game or chart as one ```html file, a diagram as ```mermaid, a document as ```markdown Its title, and any other file with its name after the language, like ```python main.py. The ```html file runs without internet, but Chart.js, D3, three.js, React and Tailwind load from their usual address, and localStorage is kept. To change an earlier file, write all of it again under the same name.")
+    format!("{first} Most questions only need words. When asked to make something, write a web page, app, game or chart as one ```html file, a diagram as ```mermaid, a document as ```markdown Its title, and any other file with its name after the language, like ```python main.py. The ```html file runs without internet, but Chart.js, D3, three.js, React and Tailwind load from their usual address, and localStorage is kept.{changes}")
 }
 
 /// `apart` when the files come with the last question instead.
@@ -133,11 +138,11 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
 
 /// Everything up to the question this answer belongs to, and what had to be left out.
 pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>, tools: &Tools) -> Result<(Vec<Turn>, Left)> {
-    let mut system = Turn::new("system", instructions(tools.iter().any(|t| t.writes_files())));
+    let history = store.messages_before(&answer.id)?;
+    let mut system = Turn::new("system", instructions(tools.iter().any(|t| t.writes_files()), &history));
     for hint in tools.iter().map(|t| t.hint()).filter(|h| !h.is_empty()) {
         system.text.push_str(&format!("\n\n{hint}"));
     }
-    let history = store.messages_before(&answer.id)?;
     let chat = store.chat(&answer.chat_id)?;
     let project = chat.project_id.as_ref().map(|id| store.project(id)).transpose()?;
     // what tools find needs room too

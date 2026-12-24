@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { call } from '../host'
 import { attempt } from '../store'
+import { asPointed, type Pointed } from './pointed'
 
 export type Kept = Record<string, string>
 export interface Trouble { words: string; line: number; own: boolean }
-interface Said { keep?: unknown; trouble?: unknown; line?: unknown; own?: unknown; blocked?: unknown }
+interface Said { point?: unknown; keep?: unknown; trouble?: unknown; line?: unknown; own?: unknown; blocked?: unknown }
 
 const isChanges = (v: unknown): v is Record<string, string | null> =>
   !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => x === null || typeof x === 'string')
@@ -34,13 +35,15 @@ function forget(id: string) {
   writing = writing.then(() => attempt(call('creation_forget', { id })))
 }
 
-/** What the person did in it, on its way in and out, and what goes wrong in it. */
-export function useCreation(id: string, frame: RefObject<HTMLIFrameElement | null>) {
+/** What the person did in it, on its way in and out, what goes wrong in it, and what they point at in it. */
+export function useCreation(id: string, frame: RefObject<HTMLIFrameElement | null>, onPoint?: (parts: Pointed[] | null) => void) {
   const [kept, setKept] = useState<Kept | null>(null)
   const [keeps, setKeeps] = useState(false)
   const [trouble, setTrouble] = useState<Trouble | null>(null)
   const [blocked, setBlocked] = useState(false)
   const here = useRef(true)
+  const point = useRef(onPoint)
+  point.current = onPoint
 
   const read = async () => {
     await writing
@@ -66,6 +69,9 @@ export function useCreation(id: string, frame: RefObject<HTMLIFrameElement | nul
         setTrouble((t) => t ?? { words: words.slice(0, 400), line: typeof line === 'number' ? line : 0, own: own === true })
       }
       if (typeof said.blocked === 'string') setBlocked(true)
+      if (said.point === null) point.current?.(null)
+      const parts = asPointed(said.point)
+      if (parts) point.current?.(parts)
     }
     window.addEventListener('message', hear)
     return () => {

@@ -1,6 +1,7 @@
 // Finds the files, documents and web pages inside an answer. Nothing about them is saved apart:
 // the answer's own words are the only copy.
 
+import { FRAGMENT, swapsOf, type Swap } from './edits'
 import { isComponent } from './libraries'
 
 /** `web` is anything that runs: pages, apps, games, drawings. */
@@ -15,6 +16,8 @@ export interface Piece {
   named: boolean
   language: string
   content: string
+  /** When it only changes something from before, what it changes. */
+  swaps: Swap[] | null
   /** False while its end has not been written. */
   closed: boolean
   /** Where it begins in the answer. What a creation keeps is found by this, so it must never change. */
@@ -28,8 +31,6 @@ const LONG = 15
 const IN_PLACE = new Set(['', 'text', 'txt', 'plaintext', 'console', 'output', 'log', 'diff', 'bash', 'sh', 'shell', 'cmd', 'bat', 'powershell', 'ps1'])
 const FILE = /[\w()@+-][\w./\\()@+ -]*\.[a-z][a-z0-9]{0,9}/i
 const ONLY_FILE = /^[\w()@+-][\w./\\()@+-]*\.[a-z][a-z0-9]{0,9}$/i
-/** "The rest stays the same": a fragment, not a file to open or keep. */
-const FRAGMENT = /^\s*(?:\/\/|#|--|;|<!--|\/\*|\{\/\*)?\s*(?:\.\.\.|…)\s*(?:$|.*(?:rest|existing|same|remaining|previous|unchanged|other)|(?:-->|\*\/))/im
 
 const extension = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? ''
 
@@ -75,7 +76,7 @@ const ANY_PAGE = /^(?:index|main|app|page|component)\.[a-z]+$/i
 const words = (html: string) => html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&(?:quot|#34);/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim()
 
 /** What a page or document calls itself. */
-function ownTitle(kind: Kind, content: string): string | null {
+export function ownTitle(kind: Kind, content: string): string | null {
   if (kind === 'diagram') return /^\s*(?:pie\s+(?:showData\s+)?)?(?:title|accTitle)\s*:?\s+(.+?)\s*$/m.exec(content)?.[1]?.replace(/^["']|["']$/g, '') ?? null
   if (kind === 'document') return /^#{1,2}\s+(.+?)\s*#*$/m.exec(content)?.[1]?.replace(/[*_`]/g, '') ?? null
   if (kind !== 'web') return null
@@ -98,11 +99,14 @@ function toPiece(info: string, above: string, content: string, closed: boolean, 
   const { language, name: said } = readInfo(info)
   const top = nameOnTop(language, content)
   if (top) content = content.split('\n').slice(1).join('\n')
+  const swaps = swapsOf(content, closed)
   const file = said ?? top ?? nameAbove(above) ?? nameInside(content)
   const type = typeOf(file && ONLY_FILE.test(file) ? extension(file) : language, content, closed)
   const component = /^(jsx|tsx)$/.test(type)
   const lines = content.split('\n').length
   const kind = kindOf(type, content, closed)
+  // the first mark may still be on its way
+  if (swaps?.length || (swaps && /^\s*<</.test(content))) return { type: 'piece', kind, name: file, named: !!file, language: language || type, content, swaps, closed, at }
   // a few tags shown as an example are not a page
   const page = /<!doctype html|<html[\s>]|<body[\s>]|<svg[\s>]/i.test(content)
   const enough = file
@@ -113,7 +117,7 @@ function toPiece(info: string, above: string, content: string, closed: boolean, 
     : lines >= LONG && !IN_PLACE.has(language)
   if (!enough || FRAGMENT.test(content)) return null
   const title = file && !(kind === 'web' && ANY_PAGE.test(file)) ? null : ownTitle(kind, content)
-  return { type: 'piece', kind, name: title ?? file, named: !!file && !title, language: component ? type : language || type, content, closed, at }
+  return { type: 'piece', kind, name: title ?? file, named: !!file && !title, language: component ? type : language || type, content, swaps, closed, at }
 }
 
 const OPENS = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`\n]*)$/

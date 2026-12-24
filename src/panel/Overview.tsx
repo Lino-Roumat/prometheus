@@ -7,6 +7,7 @@ import { siteOf } from '../web/sources'
 import { useKnownSources } from '../web/state'
 import { ICONS, titleOf, whatIs } from './Card'
 import { kindOf } from './contents'
+import { readParts } from './pointed'
 import { Group, Row } from './rows'
 import { toggle, useContents, usePanel } from './state'
 
@@ -41,7 +42,7 @@ export function Overview({ hidesChat }: { hidesChat: () => boolean }) {
         <Row key={s.n} icon={<Icon name="globe" />} name={s.title} about={siteOf(s.url)} hint={s.url} onClick={() => void attempt(shell('open_link', { url: s.url }))} />
       ))} />
       <Group every title={t.questions} rows={questions.map((q) => (
-        <Row key={q.id} name={q.body.trim().split('\n')[0] || q.files.map((f) => f.name).join(', ')} onClick={() => toQuestion(q.id)} />
+        <Row key={q.id} name={readParts(q.body).words.trim().split('\n')[0] || q.files.map((f) => f.name).join(', ')} onClick={() => toQuestion(q.id)} />
       ))} />
     </div>
   )

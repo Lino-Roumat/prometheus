@@ -49,12 +49,13 @@ export function Switch({ label, on, disabled, onChange }: { label: string; on: b
   return <button type="button" className="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}><span /></button>
 }
 
-/** Closes something when the person clicks elsewhere or presses Escape. */
-export function useAway(onAway: () => void) {
+/** Closes something that is open when the person clicks elsewhere or presses Escape. Otherwise that key is for others. */
+export function useAway(open: boolean, onAway: () => void) {
   const ref = useRef<HTMLDivElement>(null)
   const away = useRef(onAway)
   away.current = onAway
   useEffect(() => {
+    if (!open) return
     const down = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) away.current()
     }
@@ -69,7 +70,7 @@ export function useAway(onAway: () => void) {
       document.removeEventListener('pointerdown', down, true)
       document.removeEventListener('keydown', key, true)
     }
-  }, [])
+  }, [open])
   return ref
 }
 
@@ -77,7 +78,7 @@ export function useAway(onAway: () => void) {
 export function Popover({ button, children, className = '', title = '' }: { title?: string; button: (p: { onClick: () => void; 'aria-expanded': boolean }) => ReactNode; children: (close: () => void) => ReactNode; className?: string }) {
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
-  const ref = useAway(close)
+  const ref = useAway(open, close)
   return (
     <div className="popover" ref={ref}>
       {button({ onClick: () => setOpen(!open), 'aria-expanded': open })}
