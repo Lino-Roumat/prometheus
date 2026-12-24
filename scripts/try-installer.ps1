@@ -7,6 +7,10 @@ $ready = Join-Path $env:RUNNER_TEMP 'ready.txt'
 $env:PROMETHEUS_READY_FILE = $ready
 # lets the tests below look inside the window
 $env:PROMETHEUS_CHECK_PORT = '9222'
+# an installer opens the app through the desktop of Windows, which only knows what is set for the whole account
+foreach ($name in 'PROMETHEUS_READY_FILE', 'PROMETHEUS_CHECK_PORT') {
+  [Environment]::SetEnvironmentVariable($name, (Get-Item "Env:$name").Value, 'User')
+}
 
 function Install($setup, $arguments = '/S') {
   Start-Process $setup.FullName $arguments -Wait
@@ -33,7 +37,7 @@ function Wait-Again($what) {
   $until = (Get-Date).AddSeconds(120)
   while (-not (Test-Path $ready)) {
     if ((Get-Date) -gt $until) {
-      Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle | Out-String | Write-Host
+      Get-Process | Where-Object MainWindowTitle | Format-Table Name, StartTime, ProductVersion, MainWindowTitle | Out-String | Write-Host
       throw "$what did not open the app again"
     }
     Start-Sleep -Milliseconds 300
