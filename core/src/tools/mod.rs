@@ -76,6 +76,9 @@ pub struct Reply {
     /// What to do instead, in their words.
     #[serde(default)]
     pub words: String,
+    /// The ones they chose, counted from 0, when the question was a list. None means all of it.
+    #[serde(default)]
+    pub picked: Option<Vec<usize>>,
 }
 
 impl At<'_> {

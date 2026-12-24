@@ -16,8 +16,9 @@ import { ModelMenu } from './ModelMenu'
 import { send as ask } from './send'
 import { Globe } from '../web/Globe'
 
-export function Composer({ chatId, projectId, placeholder }: { chatId?: string; projectId?: string; placeholder: string }) {
-  const id = chatId ?? projectId ?? 'new'
+/** With a project and no chat, `main` begins its main chat, and without it a thread. */
+export function Composer({ chatId, projectId, main, placeholder }: { chatId?: string; projectId?: string; main?: boolean; placeholder: string }) {
+  const id = chatId ?? (projectId && (main ? projectId : `new:${projectId}`)) ?? 'new'
   const [draft, setDraft] = useState(drafts.get(id) ?? EMPTY)
   const [reading, setReading] = useState(0)
   const [sending, setSending] = useState(false)
@@ -25,7 +26,8 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
   const model = useApp(chosenModel)
   const busy = useApp((s) => !!chatId && s.busy.includes(chatId))
   const folder = useApp((s) => projectOf(s, projectId ?? s.open?.chat.projectId)?.folder)
-  const cannotWork = folder && model && !model.tools
+  const sharesOut = useApp((s) => main || !!(chatId && s.open?.chat.main))
+  const cannot = model && !model.tools && (folder ? text.agent.folder.noTools : sharesOut ? text.threads.cannot : null)
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
 
@@ -71,7 +73,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
     if (!ready) return
     setSending(true)
     try {
-      await ask({ chatId, projectId, text: draft.words, files: draft.files.map((f) => f.id), model })
+      await ask({ chatId, projectId, main, text: draft.words, files: draft.files.map((f) => f.id), model })
       drafts.delete(id)
       setDraft(EMPTY)
     } catch (e) {
@@ -90,7 +92,7 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
           {reading > 0 && <span className="muted">{text.box.reading}</span>}
         </div>
       )}
-      {cannotWork && <p className="cannot">{text.agent.folder.noTools(model.name)}</p>}
+      {cannot && <p className="cannot">{cannot(model.name)}</p>}
       <textarea
         ref={area} disabled={opening} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : question ? text.agent.ask.instead : placeholder} value={draft.words}
         onChange={(e) => { const words = e.target.value; change((d) => ({ ...d, words })) }}

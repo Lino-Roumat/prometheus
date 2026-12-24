@@ -1,0 +1,47 @@
+/* The threads of a project: their list, the card that asks to start them, and where they come from and go to. */
+.stand { flex: none; display: flex; align-items: center; gap: 7px; color: var(--mu); }
+.stand[data-stand='asks'] { color: var(--tx); font-weight: 500; }
+
+.threads ul { list-style: none; margin: 0 -12px; padding: 0; }
+.threads li > button { width: 100%; min-height: 2.5rem; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 6px; }
+.threads li > button:hover { background: var(--act); }
+.threads li > button > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.threads li small { flex: none; color: var(--mu); }
+.threads li .stand[data-stand='asks'] { color: var(--tx); }
+.threads li[data-under='true'] > button { padding-left: 28px; }
+.threads .quiet { align-self: flex-start; margin-left: -10px; color: var(--mu); }
+.branch-mark { display: flex; flex: none; color: var(--mu); }
+
+.threads-card ol { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.threads-card li { border-top: 1px solid var(--line); }
+.threads-card li > div { display: flex; align-items: center; gap: 14px; }
+.threads-card li input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--pri); }
+.threads-card li button { flex: 1; min-width: 0; min-height: 3.5rem; padding: 6px 0; display: flex; align-items: center; gap: 12px; }
+.threads-card li button svg { flex: none; color: var(--mu); }
+.threads-card li button > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.threads-card li b { font-weight: 500; overflow-wrap: anywhere; }
+.threads-card li small { color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.threads-card li[data-left='true'] button { opacity: .5; }
+.threads-card li p { margin: 0; padding: 0 28px 14px 32px; font-size: .875rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+
+.started { padding: 0 20px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); font-size: .9375rem; }
+.started > button { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 14px; }
+.started > button span { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.started > button svg { flex: none; color: var(--mu); }
+.started > button:hover svg { color: var(--tx); }
+.started > * + * { border-top: 1px solid var(--line); }
+.started > div { padding: 10px 0; }
+.started .button { font-size: .875rem; }
+
+.by-itself { align-self: stretch; max-width: none; align-items: stretch; }
+.back-from { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .875rem; }
+.question:not(.by-itself) > .back-from { justify-content: flex-end; margin-bottom: 8px; }
+.back-from .chip { height: 2.125rem; }
+.back-from button.chip:hover { background: var(--soft2); }
+.back-from [data-done='false'] { color: var(--mu); }
+.written-by { margin-bottom: 6px; }
+
+.branched { margin: 8px 0; display: flex; align-items: center; gap: 12px; font-size: .875rem; line-height: 1.5; color: var(--mu); }
+.branched::after { content: ''; flex: 1; min-width: 12px; border-top: 1px solid var(--line); }
+.branched p { max-width: 36rem; overflow-wrap: anywhere; }
+.branched button { color: var(--tx); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }

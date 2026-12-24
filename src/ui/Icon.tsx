@@ -10,6 +10,7 @@ const PATHS = {
   up: <path d="M12 19V5M6 11l6-6 6 6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 5.5v-1h-11v11h1" /></>,
+  branch: <><circle cx="7" cy="6" r="2" /><circle cx="7" cy="18" r="2" /><circle cx="17" cy="8" r="2" /><path d="M7 8v8M17 10c0 4-10 2-10 6" /></>,
   redo: <path d="M5 12a7 7 0 1 0 2.1-5L5 9M5 4.5V9h4.5" />,
   pen: <path d="M4.5 19.5l1-4L16 5l3 3L8.5 18.5z" />,
   bin: <path d="M4.5 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500" />,

@@ -1,7 +1,7 @@
 // How the steps of the coding agent look.
 
 import type { ReactNode } from 'react'
-import { field, value, type Kind } from '../steps/field'
+import { beforeChange, field, value, type Kind } from '../steps/field'
 import { text } from '../text'
 import type { Step } from '../types'
 import { Diff } from './Diff'
@@ -38,7 +38,7 @@ const more = (inside: (s: Step) => ReactNode) => (s: Step) => {
 
 const files = (now: (p: string) => string, done: (s: Step) => string, together: (p: string[]) => string): Kind => ({
   mood: 'code',
-  now: (s) => (value(s, 'copying') ? t.copying : now(path(s))),
+  now: (s) => beforeChange(s) ?? now(path(s)),
   line: line(done),
   together: (all) => together(paths(all)),
   more: more((s) => field(s, 'diff') && <Diff text={field(s, 'diff')!} />),
@@ -91,7 +91,7 @@ export const agentKinds: Record<string, Kind> = {
   delete: { ...files(t.deleting, (s) => t.deleted(path(s)), t.deletedAll), mood: 'run' },
   run: {
     mood: 'run',
-    now: (s) => (value(s, 'copying') ? t.copying : why(s, t.running)),
+    now: (s) => beforeChange(s) ?? why(s, t.running),
     line: (s) => {
       const words = why(s, t.ran)
       if (s.state === 'refused') return t.no.run

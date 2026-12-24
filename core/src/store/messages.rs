@@ -1,4 +1,4 @@
-use super::{changes, files, memory, new_id, now, search, steps, FileInfo, MemoryStep, Step, Store};
+use super::{changes, files, memory, new_id, now, search, steps, threads, Brought, FileInfo, MemoryStep, NewChat, Step, Store};
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -27,7 +27,7 @@ impl State {
             State::Failed => "failed",
         }
     }
-    fn parse(s: &str) -> State {
+    pub(super) fn parse(s: &str) -> State {
         match s {
             "done" => State::Done,
             "waiting" => State::Waiting,
@@ -99,6 +99,21 @@ pub struct Message {
     pub files: Vec<FileInfo>,
     /// Every version of this message, oldest first, its own id included.
     pub versions: Vec<String>,
+    /// It came along when this chat was branched off.
+    pub copied: bool,
+    /// Who wrote a question when it was not the person: `JOB` or `RESULTS`.
+    pub written_by: Option<String>,
+    /// The threads whose results come with this question.
+    pub brings: Vec<Brought>,
+}
+
+/// A question about to be asked.
+#[derive(Default)]
+pub struct NewQuestion<'a> {
+    pub body: &'a str,
+    pub files: &'a [String],
+    pub written_by: Option<&'a str>,
+    pub brings: &'a [Brought],
 }
 
 /// An answer about to be written, with the question it belongs to.
@@ -120,7 +135,7 @@ pub struct Finish<'a> {
     pub usage: Option<&'a Usage>,
 }
 
-const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at, files_left, facts_left, usage";
+const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at, files_left, facts_left, usage, copy_of IS NOT NULL, written_by, brings";
 
 fn read(r: &Row) -> rusqlite::Result<Message> {
     Ok(Message {
@@ -142,6 +157,9 @@ fn read(r: &Row) -> rusqlite::Result<Message> {
         files_left: r.get::<_, Option<String>>(15)?.and_then(|t| serde_json::from_str(&t).ok()),
         facts_left: r.get(16)?,
         usage: r.get::<_, Option<String>>(17)?.and_then(|t| serde_json::from_str(&t).ok()),
+        copied: r.get(18)?,
+        written_by: r.get(19)?,
+        brings: r.get::<_, Option<String>>(20)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
         memory: None,
         steps: vec![],
         changes: None,
@@ -150,7 +168,7 @@ fn read(r: &Row) -> rusqlite::Result<Message> {
     })
 }
 
-fn load(db: &Connection, id: &str) -> Result<Message> {
+pub(super) fn load(db: &Connection, id: &str) -> Result<Message> {
     let mut m = db.prepare_cached(&format!("SELECT {COLUMNS} FROM messages WHERE id = ?1"))?.query_row([id], read)?;
     m.files = files::of_message(db, id)?;
     if m.role == "assistant" {
@@ -170,13 +188,16 @@ fn set_head(db: &Connection, chat_id: &str, head: &str) -> Result<()> {
     Ok(())
 }
 
-fn insert_question(db: &Connection, chat_id: &str, parent: Option<&str>, body: &str, attached: &[String]) -> Result<String> {
+fn insert_question(db: &Connection, chat_id: &str, parent: Option<&str>, q: &NewQuestion) -> Result<String> {
     let id = new_id();
+    let brings = (!q.brings.is_empty()).then(|| serde_json::to_string(q.brings)).transpose()?;
     db.execute(
-        "INSERT INTO messages (id, chat_id, parent_id, role, body, state, created_at) VALUES (?1, ?2, ?3, 'user', ?4, 'done', ?5)",
-        params![id, chat_id, parent, body, now()],
+        "INSERT INTO messages (id, chat_id, parent_id, role, body, state, created_at, written_by, brings, learned) VALUES (?1, ?2, ?3, 'user', ?4, 'done', ?5, ?6, ?7, ?8)",
+        // only the person's own words say something about them
+        params![id, chat_id, parent, q.body, now(), q.written_by, brings, q.written_by.is_some()],
     )?;
-    files::attach(db, &id, attached)?;
+    files::attach(db, &id, q.files)?;
+    threads::set_brought(db, chat_id, q.brings)?;
     search::index_message(db, &id)?;
     Ok(id)
 }
@@ -233,23 +254,23 @@ impl Store {
     }
 
     /// The first question of a new chat, with its answer ready to be written. Returns (chat, answer).
-    pub fn start_chat(&self, title: &str, project: Option<&str>, body: &str, attached: &[String], a: &NewAnswer) -> Result<(String, String)> {
+    pub fn start_chat(&self, c: &NewChat, q: &NewQuestion, a: &NewAnswer) -> Result<(String, String)> {
         let mut db = self.db();
         let tx = db.transaction()?;
         let chat = new_id();
-        Self::insert_chat(&tx, &chat, title, project, a)?;
-        let question = insert_question(&tx, &chat, None, body, attached)?;
+        Self::insert_chat(&tx, &chat, c, a)?;
+        let question = insert_question(&tx, &chat, None, q)?;
         let answer = insert_answer(&tx, &chat, &question, a)?;
         tx.commit()?;
         Ok((chat, answer))
     }
 
     /// Another question at the end of a chat. Returns the answer's id.
-    pub fn ask(&self, chat_id: &str, body: &str, attached: &[String], a: &NewAnswer) -> Result<String> {
+    pub fn ask(&self, chat_id: &str, q: &NewQuestion, a: &NewAnswer) -> Result<String> {
         let mut db = self.db();
         let tx = db.transaction()?;
         let head: Option<String> = tx.query_row("SELECT head FROM chats WHERE id = ?1", [chat_id], |r| r.get(0))?;
-        let question = insert_question(&tx, chat_id, head.as_deref(), body, attached)?;
+        let question = insert_question(&tx, chat_id, head.as_deref(), q)?;
         let answer = insert_answer(&tx, chat_id, &question, a)?;
         tx.commit()?;
         Ok(answer)
@@ -264,7 +285,7 @@ impl Store {
             return Err(Problem::new("bad_request"));
         }
         let attached: Vec<String> = old.files.into_iter().map(|f| f.id).collect();
-        let question = insert_question(&tx, &old.chat_id, old.parent_id.as_deref(), body, &attached)?;
+        let question = insert_question(&tx, &old.chat_id, old.parent_id.as_deref(), &NewQuestion { body, files: &attached, brings: &old.brings, written_by: None })?;
         let answer = insert_answer(&tx, &old.chat_id, &question, a)?;
         tx.commit()?;
         Ok(answer)

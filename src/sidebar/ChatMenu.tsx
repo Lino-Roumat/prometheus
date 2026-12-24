@@ -3,7 +3,7 @@ import { call } from '../host'
 import { onPhone } from '../phone/on'
 import { MoveDialog } from '../projects/Dialogs'
 import { projectOf } from '../projects/state'
-import { attempt, get, goTo, putChat, refreshChats, set, useApp } from '../store'
+import { attempt, get, goTo, openProject, putChat, refreshChats, set, useApp } from '../store'
 import { text } from '../text'
 import type { Chat } from '../types'
 import { Icon, type IconName } from '../ui/Icon'
@@ -17,8 +17,8 @@ export async function changeChat(id: string, change: { title?: string; pinned?: 
   if (chat) putChat(chat)
 }
 
-async function remove(id: string) {
-  if (get().open?.chat.id === id) goTo('home')
+async function remove({ id, projectId }: Chat) {
+  if (get().open?.chat.id === id) projectId ? openProject(projectId) : goTo('home')
   await attempt(call('delete_chat', { id }))
   set({ busy: get().busy.filter((b) => b !== id) })
   await refreshChats()
@@ -65,7 +65,7 @@ export function useChatMenu(chat: Chat, rename?: () => void) {
       </>, chat.title, [project, text.projects.when(chat.updatedAt)].filter(Boolean).join(', '))}
       {open === 'name' && <RenameDialog chat={chat} onClose={close} />}
       {open === 'move' && <MoveDialog chat={chat} onMove={(projectId) => void changeChat(chat.id, { projectId })} onClose={close} />}
-      {open === 'delete' && <Ask title={t.removeAsk} about={t.removeAbout(chat.title)} yes={t.remove} onYes={() => void remove(chat.id)} onClose={close} />}
+      {open === 'delete' && <Ask title={t.removeAsk} about={t.removeAbout(chat.title)} yes={t.remove} onYes={() => void remove(chat)} onClose={close} />}
     </>
   )
   return { ...menu, content }

@@ -1,7 +1,7 @@
 //! Everything in one zip: pages anyone can read, the attached files, and one complete file for other programs.
 
 use crate::problem::{Problem, Result};
-use crate::store::{Kind, Memory, Message, Project, Store};
+use crate::store::{Kind, Memory, Message, Project, Store, JOB};
 use crate::web;
 use serde_json::json;
 use std::collections::HashSet;
@@ -31,8 +31,16 @@ fn page(title: &str, messages: &[Message]) -> String {
     let mut out = format!("# {title}\n");
     let mut known = vec![];
     for m in messages {
-        let who = if m.role == "user" { "You" } else { m.model_name.as_deref().unwrap_or("Answer") };
+        let who = match m.written_by.as_deref() {
+            Some(JOB) => "The main chat",
+            Some(_) => "Prometheus",
+            None if m.role == "user" => "You",
+            None => m.model_name.as_deref().unwrap_or("Answer"),
+        };
         out.push_str(&format!("\n## {who}\n\n"));
+        for b in m.brings.iter().filter(|b| b.answer.is_some()) {
+            out.push_str(&format!("*Result of the thread: {}*\n\n", b.name));
+        }
         for f in &m.files {
             out.push_str(&format!("*Attached: {}*\n\n", f.name));
         }

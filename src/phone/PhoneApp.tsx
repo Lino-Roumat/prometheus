@@ -24,19 +24,24 @@ import { PhoneProject } from './PhoneProject'
 
 const t = text.phone
 
+/** What the open chat holds. The back button leaves it. */
+function PanelWay() {
+  const { on, toggle } = usePanel()
+  useBack(on, toggle)
+  return <PanelButton />
+}
+
 /** The name of a chat, under the project it is in. */
 function ChatBar({ chat }: { chat: Chat }) {
   const project = useApp((s) => projectOf(s, chat.projectId))
   const menu = useChatMenu(chat)
-  const { on, toggle } = usePanel()
-  useBack(on, toggle)
   return (
     <>
       <div className="bar-title">
         {project && <button type="button" onClick={() => openProject(project.id)}>{project.name}</button>}
         <h1>{chat.title}</h1>
       </div>
-      <PanelButton />
+      <PanelWay />
       <IconButton icon="more" size={22} label={t.chatOptions} aria-expanded={menu.shown} onClick={menu.open} />
       {menu.content}
     </>
@@ -47,13 +52,15 @@ function Bar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void })
   const view = useApp((s) => s.view)
   const chat = useApp((s) => s.open?.chat)
   const project = useApp((s) => projectOf(s, s.projectId))
-  const up = view === 'project' ? 'projects' : view === 'memory' ? 'settings' : null
+  const up = view === 'project' ? () => goTo('projects') : view === 'memory' ? () => goTo('settings') : view === 'home' && project ? () => openProject(project.id) : null
+  const name = project && (view === 'home' ? [project.name, text.threads.new] : chat && [text.threads.main, project.name])
   return (
     <header className="topbar">
-      {up ? <IconButton icon="back" size={22} label={t.back} onClick={() => goTo(up)} /> : <IconButton icon="menu" size={22} label={t.openMenu} onClick={onMenu} />}
-      {view === 'chat' && chat ? <ChatBar key={chat.id} chat={chat} /> : <span className="space" />}
+      {up ? <IconButton icon="back" size={22} label={t.back} onClick={up} /> : <IconButton icon="menu" size={22} label={t.openMenu} onClick={onMenu} />}
+      {view === 'chat' && chat ? <ChatBar key={chat.id} chat={chat} /> : name ? <div className="bar-title"><span>{name[0]}</span><h1>{name[1]}</h1></div> : <span className="space" />}
+      {view === 'project' && chat && <PanelWay key={chat.id} />}
       {view === 'project' && project && <ProjectMenu key={project.id} project={project} />}
-      {view === 'home' && <IconButton icon="search" size={22} label={text.side.search} onClick={onSearch} />}
+      {view === 'home' && !project && <IconButton icon="search" size={22} label={text.side.search} onClick={onSearch} />}
     </header>
   )
 }

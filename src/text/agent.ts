@@ -11,6 +11,7 @@ const few = (paths: string[], many: (n: number) => string) => (paths.length > 3 
 export const agent = {
   steps: {
     copying: 'Saving a copy of the project first',
+    waits: 'Waiting until another chat is done with the folder',
     copied: 'Saved a copy of the project, so everything can be undone',
     looking: 'Looking at the files',
     looked: 'Looked at the files',

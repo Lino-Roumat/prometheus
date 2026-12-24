@@ -23,7 +23,7 @@ import { useLook } from './ui/look'
 import { UpdateButton } from './updates/UpdateButton'
 
 function Title() {
-  const title = useApp((s) => (s.view === 'chat' ? s.open?.chat.title : '')) ?? ''
+  const title = useApp((s) => (s.view === 'chat' ? s.open?.chat.title : s.view === 'home' && s.projectId ? text.threads.new : '')) ?? ''
   const inMemory = useApp((s) => s.view === 'memory')
   const project = useApp((s) => projectOf(s, s.view === 'chat' ? s.open?.chat.projectId : s.projectId))
   if (inMemory) {
@@ -48,7 +48,7 @@ function Title() {
 }
 
 function TopBar() {
-  const inChat = useApp((s) => s.view === 'chat')
+  const inChat = useApp((s) => s.view === 'chat' || (s.view === 'project' && !!s.open))
   return (
     <header className="topbar">
       <Title />

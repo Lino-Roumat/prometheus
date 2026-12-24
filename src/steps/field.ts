@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Step } from '../types'
 import type { Mood } from '../ui/Nano'
+import { text } from '../text'
 
 /** How the steps of one tool look. */
 export interface Kind {
@@ -19,6 +20,9 @@ export interface Kind {
 
 /** What a step shows comes from its tool, and may be from an older Prometheus. */
 export const value = (s: Step, name: string): unknown => (s.shown as Record<string, unknown> | null)?.[name]
+
+/** What a step says before it changes the project: that it waits for another chat, or saves a copy first. */
+export const beforeChange = (s: Step): string | null => (value(s, 'waits') ? text.agent.steps.waits : value(s, 'copying') ? text.agent.steps.copying : null)
 
 export function field(s: Step, name: string): string | null {
   const v = value(s, name)

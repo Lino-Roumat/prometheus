@@ -17,9 +17,11 @@ export interface State {
   view: View
   chats: Chat[]
   projects: Project[]
-  /** The project whose page is open. */
+  /** The project whose page is open, or that the chat about to start goes to. */
   projectId: string | null
   busy: string[]
+  /** The ones of these that wait for their turn. */
+  waiting: string[]
   /** Steps that wait for the person, in any chat. */
   asking: Question[]
   opening: boolean
@@ -55,7 +57,7 @@ export interface State {
 }
 
 let state: State = {
-  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], opening: false, open: null, sources: null, settings: withOwnLook({}), favourites: [],
+  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], waiting: [], asking: [], opening: false, open: null, sources: null, settings: withOwnLook({}), favourites: [],
   presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, update: null, restarting: false, away: false, welcome: false,
 }
 const watchers = new Set<() => void>()
@@ -106,8 +108,8 @@ async function readAll(): Promise<{ read: Start; newer: boolean }> {
   const newer = before !== heard
   // a list of chats that is still on its way was read before this one
   changes++
-  const { busy, asking, chats } = state
-  return { read: { ...read, ...(newer && state.ready && { busy, asking, chats }) }, newer }
+  const { busy, waiting, asking, chats } = state
+  return { read: { ...read, ...(newer && state.ready && { busy, waiting, asking, chats }) }, newer }
 }
 
 async function load() {
@@ -139,10 +141,12 @@ async function renew(): Promise<void> {
     // the PC was updated meanwhile, and this screen belongs to the older version
     if (onPhone && s.version !== state.version) return location.reload()
     set({ ...s, settings: withOwnLook(s.settings), notice: state.notice ?? s.notice, away: false })
-    const { open, projectId } = state
-    if (open && !s.chats.some((c) => c.id === open.chat.id)) goTo('home')
-    else if (open) await reload(open.chat.id)
+    const { open, projectId, view } = state
     if (projectId && !s.projects.some((p) => p.id === projectId)) goTo('projects')
+    // its main chat was begun, or put away, on another screen
+    else if (view === 'project' && projectId && mainOf(state, projectId)?.id !== open?.chat.id) openProject(projectId)
+    else if (open && !s.chats.some((c) => c.id === open.chat.id)) goTo('home')
+    else if (open) await reload(open.chat.id)
   })()
   await renewing
   renewing = null
@@ -187,6 +191,7 @@ function onEvent(e: CoreEvent) {
     return
   }
   const open = state.open?.chat.id === e.chatId ? state.open : null
+  if (e.type === 'begun') return void (open && reload(e.chatId))
   if (e.type === 'memory') {
     set({ justSaved: e.messageId })
     if (open) void reload(e.chatId)
@@ -195,7 +200,7 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'finished') {
     heard++
     latest.set(e.messageId, 'finished')
-    set({ busy: state.busy.filter((id) => id !== e.chatId), asking: state.asking.filter((q) => q.chat !== e.chatId) })
+    set({ busy: state.busy.filter((id) => id !== e.chatId), waiting: state.waiting.filter((id) => id !== e.chatId), asking: state.asking.filter((q) => q.chat !== e.chatId) })
     void refreshChats()
     if (open) void reload(e.chatId)
     return
@@ -209,6 +214,8 @@ function onEvent(e: CoreEvent) {
   const progress: Progress = e.type === 'phase' ? { messageId: e.messageId, phase: e.phase, behind: e.behind } : { messageId: e.messageId, phase: null, behind: null }
   latest.set(e.messageId, progress)
   if (!state.busy.includes(e.chatId)) set({ busy: [...state.busy, e.chatId] })
+  const waits = e.type === 'phase' && e.phase === 'waiting'
+  if (waits !== state.waiting.includes(e.chatId)) set({ waiting: waits ? [...state.waiting, e.chatId] : state.waiting.filter((id) => id !== e.chatId) })
   if (!open) return
   if (e.type === 'phase') return set({ open: { ...open, running: progress } })
   change(open, e.messageId, progress, (m) => addWords(m, e))
@@ -259,7 +266,10 @@ export function show(open: OpenChat) {
   const id = open.chat.id
   const busy = state.busy.filter((b) => b !== id)
   const running = open.running && latest.get(open.running.messageId) !== 'finished'
-  set({ opening: false, open, view: 'chat', projectId: null, busy: running ? [...busy, id] : busy })
+  // the main chat of a project is on the page of that project
+  const { main, projectId } = open.chat
+  const chats = state.chats.some((c) => c.id === id) ? state.chats : [open.chat, ...state.chats]
+  set({ opening: false, open, chats, view: main ? 'project' : 'chat', projectId: main ? projectId : null, busy: running ? [...busy, id] : busy })
   set({ open: withNews(open) })
 }
 
@@ -302,7 +312,11 @@ export function goTo(view: Exclude<View, 'chat' | 'project'>) {
 export function openProject(id: string) {
   goTo('projects')
   set({ view: 'project', projectId: id })
+  const main = mainOf(state, id)
+  if (main) void openChat(main.id)
 }
+
+export const mainOf = (s: State, projectId: string | null): Chat | undefined => s.chats.find((c) => c.main && c.projectId === projectId)
 
 // ---- models
 

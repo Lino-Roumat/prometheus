@@ -12,16 +12,18 @@ mod search;
 mod services;
 mod settings;
 mod steps;
+mod threads;
 mod zipped;
 
-pub use chats::{Chat, ChatChange};
+pub use chats::{Chat, ChatChange, NewChat};
 pub use creations::CreationMark;
 pub use files::{FileInfo, NewFile, StoredFile};
 pub use memory::{Fact, Kind, Lesson, Memory, MemoryStep};
-pub use messages::{FilesLeft, Finish, Message, NewAnswer, State, Usage};
+pub use messages::{FilesLeft, Finish, Message, NewAnswer, NewQuestion, State, Usage};
 pub use projects::{Project, ProjectChange, Pull, Repo};
 pub use services::Service;
 pub use steps::{NewStep, Step, StepState, Used};
+pub use threads::{Brought, JOB, RESULTS};
 
 use crate::problem::{Problem, Result};
 use rusqlite::{Connection, OpenFlags};
@@ -30,7 +32,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Each entry upgrades the data by one version. Only ever add to the end.
-const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql"), include_str!("steps.sql"), include_str!("web.sql"), include_str!("agent.sql"), include_str!("github.sql"), include_str!("usage.sql"), include_str!("creations.sql")];
+const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql"), include_str!("steps.sql"), include_str!("web.sql"), include_str!("agent.sql"), include_str!("github.sql"), include_str!("usage.sql"), include_str!("creations.sql"), include_str!("threads.sql")];
 
 /// Settings the app keeps for itself, such as the models last seen in a closed app.
 pub const PRIVATE: &str = "seen:";
@@ -134,6 +136,7 @@ fn validate(db: &Connection) -> Result<()> {
         "SELECT repo FROM projects",
         "SELECT usage FROM messages",
         "SELECT creations.hidden, kept.value FROM creations, kept",
+        "SELECT chats.main, chats.branch_of, messages.copy_of, messages.brings, jobs.brought FROM chats, messages, jobs",
     ];
     for sql in required.iter().take(have as usize) {
         if let Err(e) = db.prepare(sql) {

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { text } from '../text'
+import { Branched } from '../threads/Started'
 import { IconButton } from '../ui/parts'
 import { talk } from './talk'
 import { Composer } from './Composer'
@@ -59,11 +60,14 @@ export function ChatPage() {
     <>
       <div className="messages" ref={box} tabIndex={-1}>
         <div className="column" ref={inside}>
-          {open.messages.map((m, n) =>
-            m.role === 'user'
-              ? <Question key={m.id} m={m} busy={busy} />
-              : <Answer key={m.id} m={m} busy={busy} last={n === open.messages.length - 1} running={open.running?.messageId === m.id ? open.running : null} />,
-          )}
+          {open.messages.map((m, n) => (
+            <Fragment key={m.id}>
+              {m.role === 'user'
+                ? <Question m={m} busy={busy} />
+                : <Answer m={m} busy={busy} last={n === open.messages.length - 1} running={open.running?.messageId === m.id ? open.running : null} />}
+              {m.copied && !open.messages[n + 1]?.copied && <Branched from={open.chat.branchOf} />}
+            </Fragment>
+          ))}
         </div>
       </div>
       <div className="dock">

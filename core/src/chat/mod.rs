@@ -20,6 +20,7 @@ mod rounds;
 mod title;
 mod using;
 
+pub(crate) use fit::cut;
 pub use fit::tokens;
 pub use parts::closest;
 pub use title::from_question as first_title;
@@ -40,9 +41,11 @@ use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
 pub struct Answers {
-    store: Arc<Store>,
-    hub: Arc<Hub>,
-    tell: Tell,
+    pub(crate) store: Arc<Store>,
+    pub(crate) hub: Arc<Hub>,
+    pub(crate) tell: Tell,
+    /// Held from looking whether a chat is free until its answer has begun, so that two never begin at once.
+    pub(crate) one: Arc<Mutex<()>>,
     gate: Gate,
     toolbox: Arc<Toolbox>,
     /// Steps that wait for the person.
@@ -75,7 +78,7 @@ pub struct Progress {
 
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell, toolbox: Toolbox) -> Answers {
-        Answers { store, hub, tell, gate: Gate::default(), toolbox: Arc::new(toolbox), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
+        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
     }
 
     /// Models that turned out not to accept tools say so from then on.
@@ -142,6 +145,11 @@ impl Answers {
     /// The chats being answered now.
     pub fn busy_chats(&self) -> Vec<String> {
         self.running.lock().unwrap().keys().cloned().collect()
+    }
+
+    /// Those of them that wait for their turn.
+    pub fn waiting_chats(&self) -> Vec<String> {
+        self.running.lock().unwrap().iter().filter(|(_, r)| r.phase == Some(Phase::Waiting)).map(|(id, _)| id.clone()).collect()
     }
 
     /// Brings messages read from the store up to the last word the screen was sent, so the next words fit on.

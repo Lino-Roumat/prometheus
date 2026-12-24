@@ -1,0 +1,157 @@
+//! What the chats of a project are to each other: its main chat, the jobs that one gave to threads, and
+//! chats that were branched off from others.
+
+use super::{chats, messages, new_id, now, search, Chat, Message, State, Store};
+use crate::problem::{Problem, Result};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+/// Who wrote a question, when it was not the person: the main chat for one of its threads, or Prometheus
+/// when it brings results to the main chat.
+pub const JOB: &str = "job";
+pub const RESULTS: &str = "results";
+
+/// A thread that comes back to the main chat with a question there. What it found stays in the thread.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Brought {
+    pub thread: String,
+    pub name: String,
+    /// Its result. None when it did not finish.
+    pub answer: Option<String>,
+}
+
+/// The results in `brings` went to the main chat. Those that did not finish may still come.
+pub(super) fn set_brought(db: &Connection, main: &str, brings: &[Brought]) -> Result<()> {
+    for b in brings.iter().filter(|b| b.answer.is_some()) {
+        db.execute("UPDATE jobs SET brought = 1 WHERE main_id = ?1 AND thread_id = ?2", params![main, b.thread])?;
+    }
+    Ok(())
+}
+
+impl Store {
+    pub fn main_chat(&self, project: &str) -> Result<Option<String>> {
+        Ok(self.db().query_row("SELECT id FROM chats WHERE project_id = ?1 AND main = 1", [project], |r| r.get(0)).optional()?)
+    }
+
+    /// The main chat becomes a thread like the others, so that the next question begins a new one.
+    /// `title` tells it from that.
+    pub fn end_main(&self, project: &str, title: &str) -> Result<()> {
+        let Some(id) = self.main_chat(project)? else { return Ok(()) };
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        tx.execute("UPDATE chats SET main = 0, title = ?2 WHERE id = ?1", params![id, title])?;
+        search::index_title(&tx, &id, title)?;
+        Ok(tx.commit()?)
+    }
+
+    /// The other chats of a project, the first one made first. Its main chat is not one of them, and neither are
+    /// those a local model wrote in when it is for a model online.
+    pub fn threads(&self, project: &str, but: &str, online: bool) -> Result<Vec<Chat>> {
+        let db = self.db();
+        let mut q = db.prepare(&format!("SELECT {} FROM chats WHERE project_id = ?1 AND main = 0 AND id <> ?2
+             AND NOT (?3 AND EXISTS (SELECT 1 FROM messages WHERE chat_id = chats.id AND place = 'local')) ORDER BY created_at, id", chats::COLUMNS))?;
+        let all = q.query_map(params![project, but, online], chats::read)?.collect::<rusqlite::Result<_>>()?;
+        Ok(all)
+    }
+
+    pub fn add_job(&self, main: &str, thread: &str) -> Result<()> {
+        self.db().execute("INSERT INTO jobs (id, main_id, thread_id, created_at) VALUES (?1, ?2, ?3, ?4)", params![new_id(), main, thread, now()])?;
+        Ok(())
+    }
+
+    /// The threads whose results the main chat still waits for, in the order they were given their jobs.
+    pub fn open_jobs(&self, main: &str) -> Result<Vec<Chat>> {
+        let db = self.db();
+        let mut q = db.prepare(&format!(
+            "SELECT {} FROM chats WHERE id IN (SELECT thread_id FROM jobs WHERE main_id = ?1 AND brought = 0) ORDER BY (SELECT max(rowid) FROM jobs WHERE thread_id = chats.id)",
+            chats::COLUMNS
+        ))?;
+        let all = q.query_map([main], chats::read)?.collect::<rusqlite::Result<_>>()?;
+        Ok(all)
+    }
+
+    /// The main chats that wait for this thread.
+    pub fn mains_of(&self, thread: &str) -> Result<Vec<String>> {
+        let db = self.db();
+        let mut q = db.prepare_cached("SELECT DISTINCT main_id FROM jobs WHERE thread_id = ?1 AND brought = 0")?;
+        let all = q.query_map([thread], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(all)
+    }
+
+    /// The last message of the version of a chat on screen.
+    pub fn last_message(&self, chat: &str) -> Result<Option<Message>> {
+        let db = self.db();
+        let head: Option<String> = db.query_row("SELECT head FROM chats WHERE id = ?1", [chat], |r| r.get(0))?;
+        head.map(|id| messages::load(&db, &id)).transpose()
+    }
+
+    /// Whether this answer is work the main chat gave, and not something the person asked here.
+    pub fn is_job(&self, answer: &str) -> Result<bool> {
+        let by: Option<Option<String>> =
+            self.db().query_row("SELECT q.written_by FROM messages a JOIN messages q ON q.id = a.parent_id WHERE a.id = ?1", [answer], |r| r.get(0)).optional()?;
+        Ok(by.flatten().as_deref() == Some(JOB))
+    }
+
+    /// A new chat with everything up to this answer. The chat it comes from stays as it is.
+    pub fn branch(&self, answer: &str) -> Result<String> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let last = messages::load(&tx, answer)?;
+        if last.role != "assistant" || matches!(last.state, State::Waiting | State::Running) {
+            return Err(Problem::new("bad_request"));
+        }
+        let chat = new_id();
+        tx.execute(
+            "INSERT INTO chats (id, title, model, effort, created_at, updated_at, project_id, web, branch_of)
+             SELECT ?1, title, model, effort, ?3, ?3, project_id, web, id FROM chats WHERE id = ?2",
+            params![chat, last.chat_id, now()],
+        )?;
+        let title: String = tx.query_row("SELECT title FROM chats WHERE id = ?1", [&chat], |r| r.get(0))?;
+        search::index_title(&tx, &chat, &title)?;
+        let path: Vec<String> = tx
+            .prepare(
+                "WITH RECURSIVE up (id, parent_id, depth) AS (
+                   SELECT id, parent_id, 0 FROM messages WHERE id = ?1
+                   UNION ALL SELECT m.id, m.parent_id, depth + 1 FROM messages m JOIN up ON m.id = up.parent_id)
+                 SELECT id FROM up ORDER BY depth DESC",
+            )?
+            .query_map([answer], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut parent: Option<String> = None;
+        for old in path {
+            let id = new_id();
+            // what was remembered and what was changed in the project belong to the answer that did it
+            tx.execute(
+                "INSERT INTO messages (id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out,
+                   created_at, files_left, learned, facts_left, usage, copy_of, written_by, brings)
+                 SELECT ?1, ?2, ?3, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out,
+                   created_at, files_left, 1, facts_left, usage, coalesce(copy_of, id), written_by, brings FROM messages WHERE id = ?4",
+                params![id, chat, parent, old],
+            )?;
+            tx.execute("INSERT INTO message_files (message_id, file_id, position) SELECT ?1, file_id, position FROM message_files WHERE message_id = ?2", params![id, old])?;
+            tx.execute(
+                "INSERT INTO steps (id, message_id, position, round, tool, inputs, state, shown, result, body_at, thinking_at, total_ms)
+                 SELECT lower(hex(randomblob(16))), ?1, position, round, tool, inputs, state, shown, result, body_at, thinking_at, total_ms FROM steps WHERE message_id = ?2",
+                params![id, old],
+            )?;
+            search::index_message(&tx, &id)?;
+            parent = Some(id);
+        }
+        tx.execute("UPDATE chats SET head = ?2 WHERE id = ?1", params![chat, parent])?;
+        tx.commit()?;
+        Ok(chat)
+    }
+
+    /// A branch goes by the name of its chat until something is asked in it.
+    pub fn name_branch(&self, chat: &str, title: &str) -> Result<()> {
+        let fresh: bool = self.db().query_row(
+            "SELECT named = 0 AND EXISTS (SELECT 1 FROM messages WHERE id = chats.head AND copy_of IS NOT NULL) FROM chats WHERE id = ?1",
+            [chat],
+            |r| r.get(0),
+        )?;
+        if fresh {
+            self.suggest_title(chat, title)?;
+        }
+        Ok(())
+    }
+}

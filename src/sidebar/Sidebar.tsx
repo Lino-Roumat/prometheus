@@ -5,16 +5,17 @@ import { text } from '../text'
 import { useProjectPopup } from '../projects/ProjectPopup'
 import { Picture } from '../projects/Picture'
 import { byName } from '../projects/state'
-import type { Chat } from '../types'
+import type { Chat, Project } from '../types'
 import { Icon } from '../ui/Icon'
 import { Logo } from '../ui/Nano'
 import { IconButton } from '../ui/parts'
-import { Busy } from './Busy'
+import { Busy, BusyProject } from './Busy'
 import { changeChat, useChatMenu } from './ChatMenu'
+import { recent } from './recent'
 
 const t = text.side
 
-export function Row({ chat, when }: { chat: Chat; when?: string }) {
+function Row({ chat }: { chat: Chat }) {
   const [naming, setNaming] = useState(false)
   const menu = useChatMenu(chat, () => setNaming(true))
   const current = useApp((s) => s.open?.chat.id === chat.id)
@@ -35,13 +36,12 @@ export function Row({ chat, when }: { chat: Chat; when?: string }) {
     )
   }
   return (
-    <div className={when ? 'project-chat-row' : 'chat-row'} data-current={current} onContextMenu={menu.open}>
-      <button type="button" className={when ? undefined : 'chat-link'} aria-current={current ? 'page' : undefined} onClick={() => void openChat(chat.id)} onDoubleClick={() => !onPhone && setNaming(true)}>
+    <div className="chat-row" data-current={current} onContextMenu={menu.open}>
+      <button type="button" className="chat-link" aria-current={current ? 'page' : undefined} onClick={() => void openChat(chat.id)} onDoubleClick={() => !onPhone && setNaming(true)}>
         <span>{chat.title}</span>
         <Busy chat={chat.id} />
-        {when && <small>{when}</small>}
       </button>
-      {!when && !onPhone && <div className="popover"><IconButton icon="more" size={16} label={t.more(chat.title)} aria-expanded={menu.shown} onClick={menu.open} /></div>}
+      {!onPhone && <div className="popover"><IconButton icon="more" size={16} label={t.more(chat.title)} aria-expanded={menu.shown} onClick={menu.open} /></div>}
       {menu.content}
     </div>
   )
@@ -54,10 +54,21 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
   const projects = useApp((s) => s.projects)
   const projectId = useApp((s) => s.projectId)
   const pinned = projects.filter((p) => p.pinned).sort(byName)
+  const project = (p: Project) => (
+    <div key={p.id} className="chat-row" data-current={p.id === projectId}>
+      <button type="button" className="chat-link pinned-project" onContextMenu={e => projectMenu.open(e, p)} aria-current={p.id === projectId ? 'page' : undefined} onClick={() => openProject(p.id)}>
+        <Picture icon={p.icon} colour={p.colour} /><span>{p.name}</span><BusyProject id={p.id} />
+      </button>
+    </div>
+  )
   const group = (name: string, list: Chat[]) => list.length > 0 && (
     <section aria-label={name}>
       <h2>{name}</h2>
-      {list.map((c) => <Row key={c.id} chat={c} />)}
+      {list.map((c) => {
+        // a project is where its main chat is
+        const p = c.main && projects.find((p) => p.id === c.projectId)
+        return p ? project(p) : <Row key={c.id} chat={c} />
+      })}
     </section>
   )
   return (
@@ -74,17 +85,11 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         {pinned.length > 0 && (
           <section aria-label={text.projects.pinned}>
             <h2>{text.projects.pinned}</h2>
-            {pinned.map((p) => (
-              <div key={p.id} className="chat-row" data-current={p.id === projectId}>
-                <button type="button" className="chat-link pinned-project" onContextMenu={e => projectMenu.open(e, p)} aria-current={p.id === projectId ? 'page' : undefined} onClick={() => openProject(p.id)}>
-                  <Picture icon={p.icon} colour={p.colour} /><span>{p.name}</span>
-                </button>
-              </div>
-            ))}
+            {pinned.map(project)}
           </section>
         )}
         {group(t.pinned, chats.filter((c) => c.pinned))}
-        {group(t.recent, chats.filter((c) => !c.pinned))}
+        {group(t.recent, recent(chats).filter((c) => !c.pinned && !(c.main && pinned.some((p) => p.id === c.projectId))))}
         {!chats.length && <p className="muted">{t.empty}</p>}
       </div>
       <div className="side-links bottom">

@@ -9,17 +9,17 @@ import { byName, saveProject } from './state'
 
 const t = text.projects
 
-/** Makes a project, or changes the name and the line under it. */
+/** Makes a project, or changes its name, the line under it and its picture. */
 export function ProjectDialog({ old, onClose }: { old?: Project; onClose: () => void }) {
   const made = useApp((s) => s.projects.length)
   const [name, setName] = useState(old?.name ?? '')
   const [about, setAbout] = useState(old?.about ?? '')
-  const [look, setLook] = useState<Look>({ icon: 'cube', colour: COLOURS[(made + 2) % COLOURS.length]! })
+  const [look, setLook] = useState<Look>(old ?? { icon: 'cube', colour: COLOURS[(made + 2) % COLOURS.length]! })
   const [saving, setSaving] = useState(false)
   const save = async () => {
     if (!name.trim() || saving) return
     setSaving(true)
-    const p = await saveProject(old?.id ?? null, old ? { name, about } : { name, about, ...look })
+    const p = await saveProject(old?.id ?? null, { name, about, icon: look.icon, colour: look.colour })
     setSaving(false)
     if (!p) return
     onClose()
@@ -31,7 +31,7 @@ export function ProjectDialog({ old, onClose }: { old?: Project; onClose: () => 
         <h2>{old ? t.rename : t.new}</h2>
         <label className="field">{t.name}<input value={name} autoFocus maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field">{t.about}<input value={about} placeholder={t.aboutHint} maxLength={160} onChange={(e) => setAbout(e.target.value)} /></label>
-        {!old && <div className="look-field"><Tile {...look} large /><div><LookPicker look={look} onPick={(l) => setLook({ ...look, ...l })} /></div></div>}
+        <div className="look-field"><Tile {...look} large /><div><LookPicker look={look} onPick={(l) => setLook({ ...look, ...l })} /></div></div>
         <div className="actions">
           <Button onClick={onClose}>{text.cancel}</Button>
           <Button kind="main" type="submit" disabled={!name.trim() || saving}>{old ? text.save : t.create}</Button>
