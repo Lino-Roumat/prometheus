@@ -2,6 +2,7 @@
 //! its own git settings say is not believed: see `trusted`.
 
 use super::wire::{address, Door};
+use crate::agent::is_secret;
 use crate::problem::{Problem, Result};
 use git2::build::CheckoutBuilder;
 use git2::{AutotagOption, BranchType, Config, ConfigLevel, ErrorCode, FetchOptions, FetchPrune, Oid, RemoteCallbacks, Repository, RepositoryInitOptions, RepositoryState, StatusOptions};
@@ -20,7 +21,7 @@ pub struct Folder {
 pub struct Here {
     /// None in the rare case that the folder holds an old moment and no branch.
     pub branch: Option<String>,
-    /// Files that differ from the last thing saved in git.
+    /// Files that differ from the last thing saved in git, without those that are never sent.
     pub changed: usize,
     /// How often something was saved in git that GitHub does not have, as far as is known here.
     pub unsent: usize,
@@ -37,7 +38,7 @@ pub fn broken(e: git2::Error) -> Problem {
 
 /// The person's own git settings, and what Windows needs. Never those in the project: a program could point
 /// them at files outside of it.
-fn trusted(data: &Path) -> Result<Config> {
+pub(super) fn trusted(data: &Path) -> Result<Config> {
     let own = data.join("git.conf");
     let windows = if cfg!(windows) { "\tfilemode = false\n\tsymlinks = false\n\tignorecase = true\n\tlongpaths = true\n" } else { "" };
     let words = format!("[core]\n{windows}");
@@ -138,7 +139,9 @@ impl Folder {
         let mut what = StatusOptions::new();
         // nothing is written down, or undo would think the person changed something
         what.include_untracked(true).recurse_untracked_dirs(true).exclude_submodules(true).update_index(false);
-        let changed = self.git.statuses(Some(&mut what)).map_err(broken)?.len();
+        // new files with passwords are never sent, so they are not waiting for it either
+        let waits = |s: &git2::StatusEntry| !s.status().is_wt_new() || !s.path().is_ok_and(is_secret);
+        let changed = self.git.statuses(Some(&mut what)).map_err(broken)?.iter().filter(waits).count();
         let head = self.at("HEAD");
         let there = branch.as_deref().and_then(|b| self.there(b)).or_else(|| self.there(main));
         let unsent = head.zip(there).and_then(|(h, t)| self.git.graph_ahead_behind(h, t).ok()).map_or(0, |(ahead, _)| ahead);

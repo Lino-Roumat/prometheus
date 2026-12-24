@@ -21,7 +21,7 @@ pub enum Part {
     Checks,
 }
 
-fn text<'a>(v: &'a Value, key: &str) -> &'a str {
+pub fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("").trim()
 }
 
@@ -208,20 +208,8 @@ impl GitHub {
         if sha.is_empty() {
             return Err(Problem::new("github_trouble"));
         }
-        let mut runs = self.api.list(&format!("{base}/commits/{sha}/check-runs"), Some("check_runs"), 100).await?;
-        // older services report in another way
-        let old = self.api.get(&format!("{base}/commits/{sha}/status")).await?;
-        for s in old["statuses"].as_array().into_iter().flatten() {
-            let end = match text(s, "state") {
-                "success" => json!("success"),
-                "pending" => Value::Null,
-                _ => json!("failure"),
-            };
-            runs.push(json!({ "name": s["context"], "conclusion": end, "output": { "summary": s["description"] } }));
-        }
-        let repeated = self.sort_out(&base, &sha, &mut runs).await;
-        let bad = |r: &&Value| matches!(text(r, "conclusion"), "failure" | "timed_out" | "startup_failure" | "action_required");
-        let failed: Vec<&Value> = runs.iter().filter(bad).collect();
+        let (runs, repeated) = self.runs(repo, &sha).await?;
+        let failed: Vec<&Value> = runs.iter().filter(|r| went_wrong(r)).collect();
         let waiting = runs.iter().filter(|r| r["conclusion"].is_null()).count();
         (shown["failed"], shown["waiting"], shown["count"]) = (json!(failed.len()), json!(waiting), json!(runs.len()));
         if runs.is_empty() {
@@ -246,6 +234,24 @@ impl GitHub {
         Ok((out.join("\n"), shown))
     }
 
+    /// How every test went on one version, and whether some ran more than once.
+    pub(super) async fn runs(&self, repo: &Repo, sha: &str) -> Result<(Vec<Value>, bool)> {
+        let base = format!("/repos/{}", repo.name);
+        let mut runs = self.api.list(&format!("{base}/commits/{sha}/check-runs"), Some("check_runs"), 100).await?;
+        // older services report in another way
+        let old = self.api.get(&format!("{base}/commits/{sha}/status")).await?;
+        for s in old["statuses"].as_array().into_iter().flatten() {
+            let end = match text(s, "state") {
+                "success" => json!("success"),
+                "pending" => Value::Null,
+                _ => json!("failure"),
+            };
+            runs.push(json!({ "name": s["context"], "conclusion": end, "output": { "summary": s["description"] } }));
+        }
+        let repeated = self.sort_out(&base, sha, &mut runs).await;
+        Ok((runs, repeated))
+    }
+
     /// Tests can run more than once on the same version, and only the last time counts. Two that have the same
     /// name may belong to different workflows, and then both count. Answers with whether any were taken out.
     async fn sort_out(&self, base: &str, sha: &str, runs: &mut Vec<Value>) -> bool {
@@ -259,6 +265,10 @@ impl GitHub {
         runs.retain(|r| flow(r).is_none_or(|f| *seen.entry((f, text(r, "name").to_string())).or_insert(suite(r)) == suite(r)));
         all > runs.len()
     }
+}
+
+pub fn went_wrong(run: &Value) -> bool {
+    matches!(text(run, "conclusion"), "failure" | "timed_out" | "startup_failure" | "action_required")
 }
 
 /// What the step that failed wrote. Cleaning up comes after it and says nothing.

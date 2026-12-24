@@ -36,6 +36,8 @@ const PATHS = {
   larger: <path d="M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6" />,
   smaller: <path d="M19 10h-5V5M14 10l6-6M5 14h5v5M10 14l-6 6" />,
   creations: <><path d="M12 3.500l2.200 5.300 5.300 2.200-5.300 2.200L12 18.500l-2.200-5.300L4.500 11l5.300-2.200z" /><path d="M18.500 16v4.500M16.250 18.250h4.500" /></>,
+  box: <path d="M4 5h16v4H4zM5.5 9v10h13V9M10 13h4" />,
+  lock: <><rect x="5.5" y="10.500" width="13" height="9" rx="1.500" /><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500" /></>,
   pin: <path d="M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6" />,
 }
 

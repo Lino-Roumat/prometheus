@@ -1,8 +1,11 @@
-//! What a model can do on GitHub. It only reaches the repository of the project it works in.
+//! What a model can do in the repository of the project it works in. Merging has its own file, `merge.rs`, and
+//! what can be done with whole repositories is in `keeper.rs`.
 
 use super::bring::{on, To};
 use super::folder::Folder;
 use super::look::Part;
+use super::merge::Merge;
+use super::why::{broke, together, why};
 use super::GitHub;
 use crate::agent::{number, spec, word, Session, ROUNDS};
 use crate::problem::Problem;
@@ -16,70 +19,28 @@ use tokio::runtime::Handle;
 
 /// What all of them need.
 pub struct Desk {
-    github: Arc<GitHub>,
+    pub github: Arc<GitHub>,
     project: Project,
-    repo: Repo,
+    pub repo: Repo,
     session: Arc<Session>,
 }
 
 pub fn all(github: &Arc<GitHub>, project: &Project, repo: &Repo, session: &Arc<Session>) -> Tools {
     let desk = Arc::new(Desk { github: github.clone(), project: project.clone(), repo: repo.clone(), session: session.clone() });
-    vec![Arc::new(List(desk.clone())), Arc::new(Read(desk.clone())), Arc::new(Latest(desk.clone())), Arc::new(Send(desk.clone())), Arc::new(Comment(desk))]
-}
-
-/// What the model is told when something did not work.
-fn why(p: &Problem) -> String {
-    let detail = p.detail.as_deref().unwrap_or("");
-    let said = match p.code.as_str() {
-        "github_not_connected" | "github_signed_out" => "The person has to connect GitHub again, in Settings under Connectors.",
-        "github_not_allowed" => "GitHub does not let Prometheus do this. The person can check in Settings, under Connectors, that this repository was chosen.",
-        "github_missing" => "There is nothing like that in this repository, or Prometheus may not see it.",
-        "github_busy" => "GitHub takes no more questions for a while. Go on without it, or tell the person to try again later.",
-        "github_foreign" => "This pull request comes from someone else's copy of the repository. It can be read, but not brought into the folder.",
-        "github_over" => "This pull request is no longer open. Get the main version instead.",
-        "github_merged" => "The pull request this folder was on is merged. Use get_latest with \"main\" first: what is new in the folder stays. Then send again, as a new pull request.",
-        "github_closed" => "The pull request this folder was on was closed without merging. Ask the person whether to go on with it, or use get_latest with \"main\" and send a new one.",
-        "github_too_many" => "Far too many files would be sent. Most likely something was built or downloaded into the project. Add those folders to .gitignore, then try again.",
-        "github_workflow" => "GitHub does not let Prometheus change files in .github/workflows. Undo that change and tell the person.",
-        "github_half" => "The changes are on GitHub in a branch of their own, but the pull request was not made. Try again with the same title.",
-        "github_pushed" => "GitHub received the branch, but the local checkout could not be updated. Check the branch on GitHub before retrying.",
-        "github_review_size" => "The full text preview exceeds the 2 MB limit. Split the changes into smaller pull requests.",
-        "github_staging" => "A staged edit differs from the working file. Resolve the staging difference in Git first.",
-        "github_sensitive" => "A tracked file that may contain passwords changed. Review it locally and exclude the change before sending.",
-        "github_sensitive_new" => "A file that may contain passwords is taken out, and there are new files beside it. Send the removal in a pull request of its own. Only .gitignore and files like .env.example may come along.",
-        "github_changed" => "The project changed while the person was deciding, so nothing was sent. Look at what is different, then try again.",
-        "folder_behind" => "Someone added to this pull request on GitHub. Use get_latest first, then send again.",
-        "folder_apart" => "This branch has changes here and other changes on GitHub, and they were not put together. Tell the person. Do not try to repair it by force.",
-        "folder_clash" => "Nothing was changed, because files with changes that were not sent are in the way. Send those changes first, or ask the person what to do with them.",
-        "folder_unfinished" => "Git is in the middle of something in this folder, such as a merge. It has to be finished or stopped first.",
-        "folder_locked" => "Another program is using git in this folder. Try again in a moment.",
-        "github_no_copy" => "The folder is no longer a copy of the repository. Tell the person to check it on the project's page.",
-        "unreachable" | "timed_out" => "GitHub could not be reached. Tell the person to check the internet connection.",
-        _ => return format!("This did not work ({}). {detail}", p.code),
-    };
-    if detail.is_empty() { said.into() } else { format!("{said} [{detail}]") }
-}
-
-fn broke(p: Problem, mut shown: Value) -> Outcome {
-    let said = why(&p);
-    shown["problem"] = json!(p);
-    Outcome::failed(said, shown)
-}
-
-fn together(mut a: Value, b: &Value) -> Value {
-    if let (Some(a), Some(b)) = (a.as_object_mut(), b.as_object()) {
-        a.extend(b.clone());
-    }
-    a
+    vec![Arc::new(List(desk.clone())), Arc::new(Read(desk.clone())), Arc::new(Latest(desk.clone())), Arc::new(Send(desk.clone())), Arc::new(Comment(desk.clone())), Arc::new(Merge(desk))]
 }
 
 impl Desk {
+    pub fn folder(&self) -> Option<Folder> {
+        Folder::open(Path::new(self.project.folder.as_ref()?), &self.github.data).ok()
+    }
+
     fn branch(&self) -> Option<String> {
-        Folder::open(Path::new(self.project.folder.as_ref()?), &self.github.data).ok()?.branch()
+        self.folder()?.branch()
     }
 
     /// An answer can go on for long after it began, and the folder may be on another pull request since.
-    fn project(&self) -> Project {
+    pub fn project(&self) -> Project {
         self.github.store.project(&self.project.id).unwrap_or_else(|_| self.project.clone())
     }
 
@@ -92,39 +53,47 @@ impl Desk {
             (None, Some(b)) => format!("the branch {b}"),
             _ => "an old version".into(),
         };
+        let closed = if r.archived { " The repository is archived, so nothing can be sent there." } else { "" };
         format!(
-            "The project's folder is a copy of the GitHub repository {}. It is on {place}.\n- All the code is in the folder, so read it there. Use list_github and read_github for issues, pull requests and test results.\n- To begin something new, use get_latest with \"main\" first. To work on a pull request, use get_latest with its number.\n- What you change stays on this PC until open_pull_request sends it, and the person is asked first. Send when the work is done and checked, or when they ask for it. Don't use git commit, git push or gh for this.\n- You can't merge. The person does that on GitHub, so give them the link.",
+            "The project's folder is a copy of the GitHub repository {}. It is on {place}.{closed}\n- All the code is in the folder, so read it there. Use list_github and read_github for issues, pull requests and test results.\n- To begin something new, use get_latest with \"main\" first. To work on a pull request, use get_latest with its number.\n- What you change stays on this PC until open_pull_request sends it, and the person is asked first. Send when the work is done and checked, or when they ask for it. Don't use git commit, git push or gh for this.\n- Merge a pull request only when the person asked for exactly that, with merge_pull_request. They see it first and decide.",
             r.name
         )
     }
 
-    /// Changes the folder, with the copy for undo made first.
-    async fn change(&self, shown: &Value, at: &At<'_>, how: impl FnOnce() -> Result<(String, Value), Problem> + std::marker::Send + 'static) -> Outcome {
-        let ready = self.session.change(shown, at, |_, _| Ok((String::new(), Value::Null))).await;
-        if ready.state != StepState::Done {
-            return ready;
+    async fn change(&self, shown: &Value, at: &At<'_>, how: impl FnOnce() -> Did + std::marker::Send + 'static) -> Outcome {
+        change(&self.session, shown, at, how).await
+    }
+}
+
+/// What a piece of work did, for the model and for the person.
+pub type Did = Result<(String, Value), Problem>;
+
+/// Changes the folder, with the copy for undo made first.
+pub async fn change(session: &Arc<Session>, shown: &Value, at: &At<'_>, how: impl FnOnce() -> Did + std::marker::Send + 'static) -> Outcome {
+    let ready = session.change(shown, at, |_, _| Ok((String::new(), Value::Null))).await;
+    if ready.state != StepState::Done {
+        return ready;
+    }
+    let mut shown = shown.clone();
+    if ready.shown["copied"] == true {
+        shown["copied"] = json!(true);
+    }
+    at.show(shown.clone());
+    let trouble = Arc::new(std::sync::Mutex::new(None));
+    let (keep, begun) = (trouble.clone(), shown.clone());
+    let did = session.change(&shown, at, move |_, _| match how() {
+        Ok((said, more)) => Ok((said, together(begun, &more))),
+        Err(p) => {
+            let said = why(&p);
+            *keep.lock().unwrap() = Some(p);
+            Err(said)
         }
-        let mut shown = shown.clone();
-        if ready.shown["copied"] == true {
-            shown["copied"] = json!(true);
-        }
-        at.show(shown.clone());
-        let trouble = Arc::new(std::sync::Mutex::new(None));
-        let (keep, begun) = (trouble.clone(), shown.clone());
-        let did = self.session.change(&shown, at, move |_, _| match how() {
-            Ok((said, more)) => Ok((said, together(begun, &more))),
-            Err(p) => {
-                let said = why(&p);
-                *keep.lock().unwrap() = Some(p);
-                Err(said)
-            }
-        });
-        let did = did.await;
-        let trouble = trouble.lock().unwrap().take();
-        match trouble {
-            Some(p) => broke(p, shown),
-            None => did,
-        }
+    });
+    let did = did.await;
+    let trouble = trouble.lock().unwrap().take();
+    match trouble {
+        Some(p) => broke(p, shown),
+        None => did,
     }
 }
 
@@ -318,7 +287,7 @@ impl Tool for Send {
             let adds = ready.adds.is_some();
             let sent = github.send(&project.id, ready, &title, &about, &runtime)?;
             let what = if adds { format!("This was added to pull request #{}", sent.pull.number) } else { format!("Pull request #{} is open", sent.pull.number) };
-            let said = format!("{what}: {}. The folder is on it now, so what you change and send next is added to it. Give the person the link. They merge it on GitHub.{kept}", sent.url);
+            let said = format!("{what}: {}. The folder is on it now, so what you change and send next is added to it. Give the person the link. Whether it is merged is up to them.{kept}", sent.url);
             Ok((said, json!({ "number": sent.pull.number, "url": sent.url, "sent": true })))
         };
         self.0.change(&shown, at, send).await

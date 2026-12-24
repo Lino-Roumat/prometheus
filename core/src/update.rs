@@ -15,6 +15,11 @@ const ACTIONS: u64 = 41898282;
 const MAX_SIZE: u64 = 256 * 1024 * 1024;
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
+/// Whether new versions of this app come from a repository.
+pub(crate) fn comes_from(repo: &str) -> bool {
+    API.rsplit("/repos/").next().is_some_and(|ours| ours.eq_ignore_ascii_case(repo))
+}
+
 fn invalid() -> Problem { Problem::new("update_unverified") }
 fn network(_: reqwest::Error) -> Problem { Problem::new("update_network") }
 

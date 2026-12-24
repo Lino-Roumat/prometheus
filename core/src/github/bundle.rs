@@ -6,7 +6,7 @@ use super::wire::{address, Door};
 use crate::agent::{full_difference, is_secret};
 use crate::problem::{Problem, Result};
 use crate::store::Repo;
-use git2::{Delta, DiffFindOptions, IndexAddOption, Oid, PushOptions, RemoteCallbacks, Signature};
+use git2::{Delta, DiffFindOptions, Index, IndexAddOption, Oid, PushOptions, RemoteCallbacks, Signature, Tree};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::path::Path;
@@ -17,6 +17,8 @@ const MOST: usize = 1000;
 pub const OURS: &str = "prometheus/";
 /// Keep the approval payload bounded. Reject over-budget text instead of silently cutting it.
 const SHOWN: usize = 2 * 1024 * 1024;
+/// GitHub takes no file that is larger.
+const LARGEST: usize = 100 * 1024 * 1024;
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct One {
@@ -28,6 +30,9 @@ pub struct One {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diff: Option<String>,
     pub secret: bool,
+    /// There was no room left to show it. Only when a project goes to GitHub for the first time.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub big: bool,
 }
 
 /// New files that may come along when a file with passwords is taken out. Any other new file could be the
@@ -35,6 +40,33 @@ pub struct One {
 fn comes_along(path: &Path) -> bool {
     let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     name == ".gitignore" || [".example", ".sample", ".template"].iter().any(|e| name.ends_with(e))
+}
+
+/// Puts everything of a folder in git's list of what goes. New files that may hold passwords stay out, and
+/// so does another repository inside this one, which would be sent as an empty name. Answers with the former.
+pub fn gather(index: &mut Index, known: impl Fn(&Path) -> bool) -> Result<Vec<String>> {
+    let kept = RefCell::new(vec![]);
+    let mut choose = |p: &Path, _: &[u8]| {
+        let name = p.to_string_lossy().replace('\\', "/");
+        if known(p) || !is_secret(&name) {
+            return 0;
+        }
+        kept.borrow_mut().push(name);
+        1
+    };
+    index.add_all(["*"], IndexAddOption::DEFAULT, Some(&mut choose)).map_err(broken)?;
+    let mut kept = kept.into_inner();
+    // secrets may have been added by hand
+    let odd: Vec<_> = index.iter().map(|e| (String::from_utf8_lossy(&e.path).into_owned(), e.mode == 0o160000)).collect();
+    for (path, inside) in odd.into_iter().filter(|(path, inside)| (*inside || is_secret(path)) && !known(Path::new(path))) {
+        index.remove_path(Path::new(&path)).map_err(broken)?;
+        if !inside {
+            kept.push(path);
+        }
+    }
+    kept.sort();
+    kept.dedup();
+    Ok(kept)
 }
 
 /// Ready to be sent.
@@ -55,6 +87,12 @@ pub struct Bundle {
 pub struct Person {
     pub name: String,
     pub id: u64,
+}
+
+impl Person {
+    pub fn signature(&self) -> Result<Signature<'static>> {
+        Signature::now(&self.name, &format!("{}+{}@users.noreply.github.com", self.id, self.name)).map_err(broken)
+    }
 }
 
 impl Folder {
@@ -87,28 +125,7 @@ impl Folder {
         let staged = index.write_tree().map_err(broken)?;
         let old = after.iter().map(|id| git.find_commit(*id)?.tree()).collect::<std::result::Result<Vec<_>, _>>().map_err(broken)?;
         let known = |p: &Path| old.iter().any(|t| t.get_path(p).is_ok());
-        let kept = RefCell::new(vec![]);
-        let mut choose = |p: &Path, _: &[u8]| {
-            let name = p.to_string_lossy().replace('\\', "/");
-            if known(p) || !is_secret(&name) {
-                return 0;
-            }
-            kept.borrow_mut().push(name);
-            1
-        };
-        index.add_all(["*"], IndexAddOption::DEFAULT, Some(&mut choose)).map_err(broken)?;
-        // another repository inside this one would be sent as an empty name, and secrets may have been added by hand
-        let odd: Vec<_> = index.iter().filter(|e| {
-            let path = String::from_utf8_lossy(&e.path).into_owned();
-            (e.mode == 0o160000 || is_secret(&path)) && !known(Path::new(&path))
-        }).collect();
-        for e in odd {
-            let path = String::from_utf8_lossy(&e.path).into_owned();
-            index.remove_path(Path::new(&path)).map_err(broken)?;
-            if e.mode != 0o160000 {
-                kept.borrow_mut().push(path);
-            }
-        }
+        let kept = gather(&mut index, known)?;
         let tree = index.write_tree().map_err(broken)?;
         let proposed = git.find_tree(tree).map_err(broken)?;
         // Compare both sides before rename detection. Also check each proposed parent:
@@ -143,10 +160,7 @@ impl Folder {
                 }
             }
         }
-        let files = self.files(from, tree)?;
-        let mut kept = kept.into_inner();
-        kept.sort();
-        kept.dedup();
+        let files = self.files(Some(&base), &proposed, MOST, true)?;
         Ok(Bundle { files, kept, tree, after, head: head.id(), branch: original, staged })
     }
 
@@ -155,11 +169,12 @@ impl Folder {
         newer == older || self.git.graph_descendant_of(newer, older).unwrap_or(false)
     }
 
-    fn files(&self, from: Oid, tree: Oid) -> Result<Vec<One>> {
+    /// What is different in `new`, at most `most` files. With `whole` all of the text has to be shown, or
+    /// nothing goes.
+    pub(super) fn files(&self, old: Option<&Tree>, new: &Tree, most: usize, whole: bool) -> Result<Vec<One>> {
         let git = &self.git;
-        let (old, new) = (git.find_commit(from).and_then(|c| c.tree()).map_err(broken)?, git.find_tree(tree).map_err(broken)?);
-        let mut diff = git.diff_tree_to_tree(Some(&old), Some(&new), None).map_err(broken)?;
-        if diff.deltas().len() > MOST {
+        let mut diff = git.diff_tree_to_tree(old, Some(new), None).map_err(broken)?;
+        if diff.deltas().len() > most {
             return Err(Problem::new("github_too_many").detail(diff.deltas().len().to_string()));
         }
         // a file with passwords that goes stays apart, so that none of it is shown as part of another
@@ -171,6 +186,9 @@ impl Folder {
                 return Ok(Some(String::new()));
             }
             let blob = git.find_blob(id).map_err(broken)?;
+            if blob.size() > LARGEST {
+                return Err(Problem::new("github_huge"));
+            }
             if blob.is_binary() {
                 return Ok(None);
             }
@@ -192,14 +210,26 @@ impl Folder {
             };
             // only one that goes gets this far
             let secret = is_secret(&path);
-            let (mut diff, mut added, mut removed) = (None, 0, 0);
-            let sides = if secret { (None, None) } else { (words(d.old_file().id())?, words(d.new_file().id())?) };
-            if let (Some(a), Some(b)) = sides {
+            let both = || -> Result<_> { Ok(words(d.old_file().id())?.zip(words(d.new_file().id())?)) };
+            let mut o = One { kind, path, added: 0, removed: 0, diff: None, secret, big: false };
+            let sides = match both() {
+                _ if secret => None,
+                Err(p) if p.code == "github_review_size" && !whole => {
+                    o.big = true;
+                    None
+                }
+                other => other.map_err(|p| if p.detail.is_none() { p.detail(&o.path) } else { p })?,
+            };
+            if let Some((a, b)) = sides {
                 let (text, plus, minus) = full_difference(&a, &b);
-                room = room.checked_sub(text.len()).ok_or_else(|| Problem::new("github_review_size"))?;
-                (added, removed, diff) = (plus, minus, Some(text));
+                (o.added, o.removed) = (plus, minus);
+                match room.checked_sub(text.len()) {
+                    Some(left) => (room, o.diff) = (left, Some(text)),
+                    None if whole => return Err(Problem::new("github_review_size")),
+                    None => o.big = true,
+                }
             }
-            out.push(One { kind, path, added, removed, diff, secret });
+            out.push(o);
         }
         Ok(out)
     }
@@ -217,12 +247,18 @@ impl Folder {
             // it is there already, and only the pull request is missing
             after[0].id()
         } else {
-            let from = Signature::now(&who.name, &format!("{}+{}@users.noreply.github.com", who.id, who.name)).map_err(broken)?;
+            let from = who.signature()?;
             let tree = git.find_tree(b.tree).map_err(broken)?;
             git.commit(None, &from, &from, message, &tree, &after.iter().collect::<Vec<_>>()).map_err(broken)?
         };
+        self.push(&repo.name, branch, tip, door)?;
+        self.follow_push(b, branch, tip, &repo.main).map_err(|_| Problem::new("github_pushed").detail(branch))
+    }
+
+    /// Sends a version to a branch on GitHub, and changes nothing here.
+    pub(super) fn push(&self, repo: &str, branch: &str, tip: Oid, door: &Door) -> Result<()> {
         let no = RefCell::new(None);
-        let mut to = git.remote_anonymous(&address(&repo.name)).map_err(broken)?;
+        let mut to = self.git.remote_anonymous(&address(repo)).map_err(broken)?;
         {
             let mut calls = RemoteCallbacks::new();
             calls.push_update_reference(|_, why| {
@@ -237,7 +273,7 @@ impl Folder {
             let code = if why.contains("workflow") { "github_workflow" } else if why.contains("fast-forward") || why.contains("fetch first") { "folder_apart" } else { "github_refused" };
             return Err(Problem::new(code).detail(why));
         }
-        self.follow_push(b, branch, tip, &repo.main).map_err(|_| Problem::new("github_pushed").detail(branch))
+        Ok(())
     }
 
     fn unchanged(&self, b: &Bundle, target: &str) -> Result<()> {
