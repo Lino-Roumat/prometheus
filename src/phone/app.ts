@@ -13,6 +13,8 @@ type Wish =
   | { do: 'scan' }
   /** Tries the PC once more, from the page that comes with the app. */
   | { do: 'again' }
+  /** Writes down at once that this phone is linked. The web view would only do so half a minute later. */
+  | { do: 'keep' }
   /** Forgets the PC. */
   | { do: 'forget' }
   /** The colour of the page, so that the bars of the phone around it look the same. */

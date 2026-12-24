@@ -131,9 +131,27 @@ const say = async (page: Page, words: string) => {
 const files = () => adb('shell', 'ls', '/sdcard/Download')
 
 try {
-  adb('install', '-r', process.argv[2]!)
-  adb('shell', 'pm', 'clear', APP)
   adb('shell', 'cmd', 'uimode', 'night', 'no')
+
+  // First, because the camera of the pretend phone begins with the last picture it saw, even when another one hangs there by then.
+  await step('the app that gets published scans the code and links', async () => {
+    const other = await openPc()
+    try {
+      await showCamera(await other.phones({ ask: 'add' }))
+      adb('install', process.argv[3]!)
+      open()
+      await tap('Scan the code')
+      await tap('While using the app')
+      await until('the PC knows the phone and shows it its chats', async () => (await other.phones({ ask: 'state' })).phones[0]?.here)
+      await until('the phone says so', () => written().includes('This phone is connected'))
+    } finally {
+      other.stop()
+    }
+  })
+
+  // the two are signed differently, so one can't replace the other
+  if (adb('shell', 'pm', 'list', 'packages', APP).trim()) adb('uninstall', APP)
+  adb('install', process.argv[2]!)
   open()
   let page = await screen(phone)
 
@@ -141,10 +159,8 @@ try {
     await main(page.getByRole('heading', { name: 'Link your PC' })).toBeVisible()
   })
 
-  await step('scans the code on the PC', async () => {
-    await showCamera(await pc.phones({ ask: 'add' }))
-    await button(page, 'Scan the code').click()
-    await tap('While using the app')
+  await step('links to the PC whose code it is given', async () => {
+    open('--es', 'scanned', `'${(await pc.phones({ ask: 'add' })).url}'`)
     await main(page.getByRole('heading', { name: 'This phone is connected' })).toBeVisible()
     expect(page.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/)
     const { phones } = await pc.phones({ ask: 'state' })
@@ -152,14 +168,12 @@ try {
     console.log(`      the PC calls it ${phones[0].name}`)
   })
 
-  // the rest can be tried without the camera too
-  if (!(await pc.phones({ ask: 'state' })).phones.length) {
-    if (inFront().endsWith('.Scanner')) press('BACK')
-    open('--es', 'scanned', `'${(await pc.phones({ ask: 'add' })).url}'`)
-  }
+  await step('stays linked when it is closed right after', async () => {
+    page = await reopen(phone)
+    await main(box(page)).toBeVisible()
+  })
 
   await step('chats', async () => {
-    await button(page, 'Start').click()
     await say(page, 'from the app')
     await main(answer(page)).toContainText('You said: from the app')
   })
@@ -233,54 +247,28 @@ try {
     await main(page.getByRole('heading', { name: 'Your PC can’t be reached' })).toBeVisible()
   })
 
-  // ---- only to find out why this fails sometimes
-  const words = () => [...written().matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).slice(0, 4).join(' | ')
-  const waits = async (what: string, is: () => unknown, seconds = 25) => {
-    const began = Date.now()
-    while (Date.now() - began < seconds * 1000) {
-      if (await is()) return console.log(`DIAG ${what}: yes after ${((Date.now() - began) / 1000).toFixed(1)} s`), true
-      await new Promise((ok) => setTimeout(ok, 250))
-    }
-    return console.log(`DIAG ${what}: NO. ${words()}`), false
-  }
-  const others: Awaited<ReturnType<typeof openPc>>[] = []
-  for (let n = 1; n <= 4; n++) {
-    await step(`published ${n}`, async () => {
-      const other = await openPc()
-      others.push(other)
-      const here = async () => (await other.phones({ ask: 'state' })).phones[0]?.here
-      const code = await other.phones({ ask: 'add' })
-      console.log(`DIAG ${n}: ${code.url.split('#')[1]}`)
-      await showCamera(code)
-      adb('uninstall', APP)
-      adb('install', process.argv[3]!)
-      open()
-      await tap('Scan the code')
-      await tap('While using the app')
-      await waits(`${n} left the scanner`, () => !inFront().endsWith('.Scanner'), 40)
-      if (await waits(`${n} linked at once`, here)) return
-      await tap('Try now')
-      if (await waits(`${n} linked after Try now`, here)) return
-      await tap('Scan the code')
-      await waits(`${n} linked after scanning again`, here)
-    })
-  }
-  adb('uninstall', APP)
-  adb('install', process.argv[2]!)
-  for (let n = 1; n <= 6; n++) {
-    await step(`by hand ${n}`, async () => {
-      const other = await openPc()
-      others.push(other)
-      const here = async () => (await other.phones({ ask: 'state' })).phones[0]?.here
+  // ---- only for one run: is the link really lost without { do: 'keep' }?
+  await step('without writing it down (only for one run)', async () => {
+    const other = await openPc()
+    try {
       adb('shell', 'pm', 'clear', APP)
-      const code = await other.phones({ ask: 'add' })
-      open('--es', 'scanned', `'${code.url}'`)
-      if (await waits(`by hand ${n} linked at once`, here)) return
-      await tap('Try now')
-      await waits(`by hand ${n} linked after Try now`, here)
-    })
-  }
-  for (const other of others) other.stop()
+      open()
+      page = await screen(phone)
+      await page.addInitScript(() => {
+        const words = JSON.stringify
+        JSON.stringify = (v: { do?: string }, ...more: []) => words(v?.do === 'keep' ? { do: 'nothing' } : v, ...more)
+      })
+      open('--es', 'scanned', `'${(await other.phones({ ask: 'add' })).url}'`)
+      await main(page.getByRole('heading', { name: 'This phone is connected' })).toBeVisible()
+      console.log(`DIAG the wish became ${await page.evaluate(() => JSON.stringify({ do: 'keep' }))}`)
+      page = await reopen(phone)
+      await main(page.getByRole('heading').or(box(page)).first()).toBeVisible()
+      await new Promise((ok) => setTimeout(ok, 3000))
+      console.log(`DIAG closed right after, without writing it down: ${await page.getByRole('heading').first().innerText()} ${page.url()}`)
+    } finally {
+      other.stop()
+    }
+  })
 } finally {
   pc.stop()
   await phone.close()

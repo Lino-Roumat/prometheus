@@ -4,7 +4,7 @@ import { asProblem } from '../host'
 import { set } from '../store'
 import { text } from '../text'
 import type { Problem } from '../types'
-import { app } from './app'
+import { app, tellApp } from './app'
 import { watchBack } from './back'
 import { pair } from './door'
 import { watchHomeScreen } from './HomeScreen'
@@ -27,6 +27,7 @@ export async function begin(): Promise<boolean> {
   let problem: Problem | null = null
   try {
     await pair(code, await nameOfPhone())
+    tellApp({ do: 'keep' })
   } catch (e) {
     problem = asProblem(e)
     // without an answer the code may still be good: this page can be opened again

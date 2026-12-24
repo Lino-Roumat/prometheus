@@ -209,6 +209,7 @@ class Screen : ComponentActivity() {
         when (wish.getString("do")) {
             "scan" -> scan.launch(Unit)
             "again" -> open()
+            "keep" -> CookieManager.getInstance().flush()
             "forget" -> forget()
             "look" -> look(wish.getString("paper"), wish.getBoolean("dark"))
             "open" -> outside(wish.getString("url").toUri())

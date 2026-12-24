@@ -46,7 +46,7 @@ test('the PC leads the person to a phone that is added, and removes it', async (
   await expect(phone.getByRole('heading', { name: 'Link your PC' })).toBeVisible()
   await expect(phone.getByText('This phone is not linked to your PC, or it was removed there.')).toBeVisible()
   await button(phone, 'Scan the code').tap()
-  expect(await wishes(phone)).toEqual([{ do: 'scan' }])
+  expect(await wishes(phone)).toEqual([{ do: 'keep' }, { do: 'scan' }])
   expect(await tellPc(address, 'shell', 'phones', { what: { ask: 'state' } })).toMatchObject({ phones: [] })
 })
 
@@ -212,7 +212,7 @@ test('the side panel takes the screen, and a page really runs in it', async ({ a
   await inside.getByRole('slider', { name: 'Wave height' }).fill('9')
   await expect(inside.getByText('Height 9')).toBeVisible()
   await panel.getByRole('button', { name: /^Save/ }).tap()
-  expect(await wishes(phone)).toEqual([{ do: 'save', name: 'Wave playground.html', text: expect.stringContaining('Wave height') }])
+  expect(await wishes(phone)).toEqual([{ do: 'keep' }, { do: 'save', name: 'Wave playground.html', text: expect.stringContaining('Wave height') }])
 })
 
 test('the PC goes away in the middle of an answer and comes back', async ({ add }) => {
