@@ -15,7 +15,10 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 
 /// How to change something without writing all of it again. `src/panel/edits.ts` puts such changes in.
 /// Only for a chat with something to change in it: a small model that knew of this answered "hi" with such a change.
-const CHANGES: &str = " To change an earlier file, don't write all of it again. Write only the lines that change, like this:\n\n```html\n<<<<<<< SEARCH\nthe lines to change, copied exactly\n=======\nthe new lines\n>>>>>>> REPLACE\n```\n\nUse one such part for each place that changes. Everything else stays as it is.";
+const CHANGES: &str = "To change an earlier file, don't write all of it again. Write only the lines that change, like this:\n\n```html\n<<<<<<< SEARCH\nthe lines to change, copied exactly\n=======\nthe new lines\n>>>>>>> REPLACE\n```\n\nUse one such part for each place that changes. Everything else stays as it is.";
+
+/// In a chat without anything to change yet. "hi" gets a title and a speech more often when this is left out.
+const WHOLE: &str = "To change an earlier file, write all of it again under the same name.";
 
 /// Kept short on purpose: small local models pay for every extra word in speed and attention.
 fn instructions(files: bool, history: &[Message]) -> String {
@@ -24,9 +27,9 @@ fn instructions(files: bool, history: &[Message]) -> String {
     if files {
         return first;
     }
-    let changes = if history.iter().any(|m| m.role == "assistant" && m.body.contains("```")) { CHANGES } else { "" };
+    let changes = if history.iter().any(|m| m.role == "assistant" && m.body.contains("```")) { CHANGES } else { WHOLE };
     // without the first of these sentences a small model answers "hi" with a web page
-    format!("{first} Most questions only need words. When asked to make something, write a web page, app, game or chart as one ```html file, a diagram as ```mermaid, a document as ```markdown Its title, and any other file with its name after the language, like ```python main.py. The ```html file runs without internet, but Chart.js, D3, three.js, React and Tailwind load from their usual address, and localStorage is kept.{changes}")
+    format!("{first} Most questions only need words. When asked to make something, write a web page, app, game or chart as one ```html file, a diagram as ```mermaid, a document as ```markdown Its title, and any other file with its name after the language, like ```python main.py. The ```html file runs without internet, but Chart.js, D3, three.js, React and Tailwind load from their usual address, and localStorage is kept. {changes}")
 }
 
 /// `apart` when the files come with the last question instead.
