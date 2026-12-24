@@ -154,7 +154,6 @@ try {
     }
   })
 
-  console.log(`DIAG pages known after the published app: ${phone.webViews().map((v) => `${v.pkg()} ${v.pid()}`).join(', ')}`)
   let page!: Page
   await step('opens with how to link a PC', async () => {
     // the two are signed differently, so one can't replace the other
@@ -250,28 +249,6 @@ try {
     pc.stop()
     page = await reopen(phone)
     await main(page.getByRole('heading', { name: 'Your PC can’t be reached' })).toBeVisible()
-  })
-
-  // ---- only for one run: is the link really lost without { do: 'keep' }?
-  await step('without writing it down (only for one run)', async () => {
-    const other = await openPc()
-    try {
-      adb('shell', 'pm', 'clear', APP)
-      page = await openAgain(phone)
-      await page.addInitScript(() => {
-        const words = JSON.stringify
-        JSON.stringify = (v: { do?: string }, ...more: []) => words(v?.do === 'keep' ? { do: 'nothing' } : v, ...more)
-      })
-      open('--es', 'scanned', `'${(await other.phones({ ask: 'add' })).url}'`)
-      await main(page.getByRole('heading', { name: 'This phone is connected' })).toBeVisible()
-      console.log(`DIAG the wish became ${await page.evaluate(() => JSON.stringify({ do: 'keep' }))}`)
-      page = await reopen(phone)
-      await main(page.getByRole('heading').or(box(page)).first()).toBeVisible()
-      await new Promise((ok) => setTimeout(ok, 3000))
-      console.log(`DIAG closed right after, without writing it down: ${await page.getByRole('heading').first().innerText()} ${page.url()}`)
-    } finally {
-      other.stop()
-    }
   })
 } finally {
   pc.stop()
