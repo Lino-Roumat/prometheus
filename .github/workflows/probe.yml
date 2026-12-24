@@ -1,0 +1,54 @@
+# Only while this branch is worked on. Gone before the pull request.
+name: Probe
+on:
+  push:
+    branches: [claude/project-thread-ou1s5n]
+    paths: ['fence/examples/probe.rs', '.github/workflows/probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: cargo build -p prometheus-fence --example probe
+      - shell: powershell
+        run: |
+          $pw = 'Pr0be-' + [guid]::NewGuid(); $user = 'probeuser'
+          net user $user $pw /add | Out-Null
+          $sid = (Get-LocalUser $user).SID.Value
+          $cred = New-Object PSCredential("$env:COMPUTERNAME\$user", (ConvertTo-SecureString $pw -AsPlainText -Force))
+          New-Item -ItemType Directory C:\probe | Out-Null
+          icacls C:\probe /grant "${user}:(OI)(CI)F" | Out-Null
+          function As-User($code) {
+            Remove-Item C:\probe\out.txt -ErrorAction SilentlyContinue
+            Set-Content C:\probe\run.ps1 "`$ErrorActionPreference='Continue'; & { $code } *>&1 | Out-File C:\probe\out.txt"
+            $p = Start-Process powershell -Credential $cred -WorkingDirectory C:\probe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','C:\probe\run.ps1' -PassThru
+            $p.WaitForExit(60000) | Out-Null
+            Get-Content C:\probe\out.txt | Out-String
+          }
+          $dns = '$n = [guid]::NewGuid().ToString("N") + ".github.io"; try { "FOUND " + [Net.Dns]::GetHostAddresses($n)[0] } catch { "NO " + $_.Exception.InnerException.Message }; try { "LOCALHOST " + [Net.Dns]::GetHostAddresses("localhost")[0] } catch { "NO LOCALHOST " + $_ }; whoami'
+          Write-Host '== DNS before'; As-User $dns
+          @"
+          rpc
+          filter
+          add rule layer=um actiontype=block
+          add condition field=if_uuid matchtype=equal data=45776b01-5956-4485-9f80-f428f7d60129
+          add condition field=remote_user_token matchtype=equal data=D:(A;;CC;;;$sid)
+          add filter
+          quit
+          "@ | Set-Content C:\probe\rpc.txt -Encoding ascii
+          netsh -f C:\probe\rpc.txt
+          netsh rpc filter show filter
+          Write-Host '== DNS after, as the user'; As-User $dns
+          Write-Host '== DNS after, as us'; Invoke-Expression $dns
+
+          $go = 'foreach ($p in 5501, 5502) { $c = New-Object Net.Sockets.TcpClient; try { "$p " + ($c.ConnectAsync("127.0.0.1", $p).Wait(4000) -and $c.Connected) } catch { "$p no: " + $_.Exception.InnerException.InnerException.Message } }'
+          $mine = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 5501); $mine.Start()
+          $both = '$l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 5502); $l.Start(); ' + $go
+          Write-Host '== Ports before: 5501 is ours, 5502 is the user''s own'; As-User $both
+          target\debug\examples\probe.exe $sid
+          Write-Host '== Ports after, as the user'; As-User $both
+          $c = New-Object Net.Sockets.TcpClient; Write-Host '== and as us' ($c.ConnectAsync('127.0.0.1', 5501).Wait(4000))
