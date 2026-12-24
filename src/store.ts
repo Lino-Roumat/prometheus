@@ -1,10 +1,11 @@
 // What the screen knows. The core owns the truth; this is the part being looked at.
 
 import { useSyncExternalStore } from 'react'
+import { putBack } from './chat/drafts'
 import { asProblem, call, listen, shell } from './host'
 import { keepLook, withOwnLook } from './phone/look'
 import { onPhone } from './phone/on'
-import type { Chat, CoreEvent, Effort, GitHubStatus, Message, Model, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step } from './types'
+import type { Chat, CoreEvent, Effort, GitHubStatus, Message, Model, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
 import { addWords, putStep } from './words'
 
 export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory' | 'creations'
@@ -43,6 +44,10 @@ export interface State {
   downloads: Record<string, { repo: string; percent: number | null }>
   /** The answer after which something was just remembered. */
   justSaved: string | null
+  /** null on a phone, and until it is known. */
+  update: Update | null
+  /** Prometheus is about to close for a new version. */
+  restarting: boolean
   /** On a phone: the PC doesn't answer. */
   away: boolean
   /** On a phone: it was added just now. */
@@ -51,7 +56,7 @@ export interface State {
 
 let state: State = {
   ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], asking: [], opening: false, open: null, sources: null, settings: withOwnLook({}), favourites: [],
-  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, away: false, welcome: false,
+  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, update: null, restarting: false, away: false, welcome: false,
 }
 const watchers = new Set<() => void>()
 
@@ -110,6 +115,8 @@ async function load() {
   try {
     const all = await readAll()
     newer = all.newer
+    // what was typed before an update must be there when the message boxes are drawn
+    if (!onPhone) putBack(all.read.settings.back?.words ?? {})
     set({ ...all.read, settings: withOwnLook(all.read.settings), ready: true, stuck: null, away: false })
   } catch (e) {
     return set({ stuck: asProblem(e) })
@@ -165,6 +172,7 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'problem') return set({ notice: e.problem })
   if (e.type === 'models') return void lookForModels()
   if (e.type === 'elsewhere') return void renew()
+  if (e.type === 'update') return set({ update: e.update })
   if (e.type === 'phones') return phoneWatchers.forEach((w) => w())
   if (e.type === 'away') return set({ away: true })
   if (e.type === 'removed') return set({ ready: false, stuck: { code: 'phone_unknown' } })

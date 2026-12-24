@@ -1,78 +1,41 @@
-import { useState } from 'react'
-import { asProblem, shell } from '../host'
-import { useApp } from '../store'
+import { shell } from '../host'
+import { attempt, saveSetting, useApp } from '../store'
 import { explain, text } from '../text'
-import { Button, Dialog } from '../ui/parts'
+import type { Update } from '../types'
+import { restart } from '../updates/restart'
+import { Button, Switch } from '../ui/parts'
+import { Row } from './SettingsPage'
 
-type Release = { version: string; size: number }
-const t = text.settings.updates
+const t = text.updates
+const look = () => void attempt(shell('check_update'))
 
-/** Checking is always manual. The native side keeps the offer and chooses the download. */
+function how(update: Update | null, itself: boolean): string {
+  switch (update?.state) {
+    case 'looking': return t.checking
+    case 'current': return t.current
+    case 'fetching': return t.fetching(update.version, update.percent)
+    case 'ready': return t.ready(update.version)
+    case 'trouble': return explain(update.problem).text
+    default: return itself ? t.idle : t.idleOff
+  }
+}
+
+/** Which version this is, and whether new ones come by themselves. */
 export function Updates() {
   const version = useApp((s) => s.version)
-  const busy = useApp((s) => s.busy.length > 0)
-  const [offer, setOffer] = useState<Release | null>(null)
-  const [checking, setChecking] = useState(false)
-  const [installing, setInstalling] = useState(false)
-  const [confirm, setConfirm] = useState(false)
-  const [message, setMessage] = useState(t.idle)
-
-  async function check() {
-    setChecking(true)
-    setMessage(t.checking)
-    try {
-      const next = await shell<Release | null>('check_update')
-      setOffer(next)
-      setMessage(next ? t.available(next.version, next.size) : t.current)
-    } catch (e) {
-      setMessage(explain(asProblem(e)).text)
-    } finally {
-      setChecking(false)
-    }
-  }
-
-  async function install() {
-    if (!offer || installing || busy) return
-    setInstalling(true)
-    try {
-      await shell('install_update', { version: offer.version })
-      setMessage(t.started)
-    } catch (e) {
-      setMessage(explain(asProblem(e)).text)
-    } finally {
-      setInstalling(false)
-      setConfirm(false)
-      setOffer(null)
-    }
-  }
-
+  const update = useApp((s) => s.update)
+  const itself = useApp((s) => s.settings.updates ?? true)
+  const restarting = useApp((s) => s.restarting)
+  const under = update?.state === 'looking' || update?.state === 'fetching'
+  const turn = (on: boolean) => void saveSetting({ updates: on }).then(() => on && look())
   return (
-    <div className="setting" role="group" aria-label={t.label}>
-      <div>
-        <b>{text.settings.version(version)}</b>
-        <span className="muted" role="status">{message}</span>
-      </div>
-      {offer ? (
-        <Button kind="main" onClick={() => setConfirm(true)}>{t.update}</Button>
-      ) : (
-        <Button disabled={checking} onClick={() => void check()}>{checking ? t.checking : t.check}</Button>
-      )}
-      {offer && confirm && (
-        <Dialog title={t.title(offer.version)} onClose={() => setConfirm(false)} locked={installing}>
-          <h2>{t.title(offer.version)}</h2>
-          {installing ? <p role="status">{t.installing}</p> : (
-            <>
-              <p>{t.about}</p>
-              <p className="muted">{t.unsigned}</p>
-              {busy && <p role="status">{t.busy}</p>}
-              <div className="actions">
-                <Button autoFocus onClick={() => setConfirm(false)}>{text.cancel}</Button>
-                <Button disabled={busy} kind="main" onClick={() => void install()}>{t.install}</Button>
-              </div>
-            </>
-          )}
-        </Dialog>
-      )}
-    </div>
+    <>
+      <Row name={text.settings.version(version)} about={<span role="status">{how(update, itself)}</span>}>
+        {update?.state === 'ready'
+          ? <Button kind="main" disabled={restarting} onClick={() => void restart()}>{restarting ? t.restarting : t.restart}</Button>
+          : <Button disabled={under} onClick={look}>{t.check}</Button>}
+      </Row>
+      <Row name={t.itself} about={t.itselfAbout}><Switch label={t.itself} on={itself} onChange={turn} /></Row>
+    </>
   )
 }

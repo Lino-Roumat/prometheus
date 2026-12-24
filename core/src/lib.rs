@@ -75,7 +75,12 @@ impl App {
         &self.copies_dir
     }
 
-    /// Called only by the desktop installer, once the download has been verified.
+    /// Whether new versions of Prometheus come by themselves.
+    pub fn wants_updates(&self) -> bool {
+        update::wanted(&self.store).unwrap_or(false)
+    }
+
+    /// Called right before the installer of a new version starts.
     pub async fn backup_for_update(&self) -> Result<()> {
         let idle = || if self.answers.busy_chats().is_empty() { Ok(()) } else { Err(Problem::new("update_busy")) };
         idle()?;
