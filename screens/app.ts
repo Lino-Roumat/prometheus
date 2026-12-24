@@ -12,7 +12,7 @@ import { PLAYGROUND } from './pieces.ts'
 const APP = 'app.prometheus.phone'
 const PICTURES = 'test-results/app'
 /** A pretend phone on a computer without its own processor for it takes its time. */
-const SLOW = { timeout: Number(process.env.SLOW ?? 30_000) }
+const SLOW = { timeout: Number(process.env.SLOW ?? 60_000) }
 
 const adb = (...args: string[]) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60_000 })
 const press = (key: 'BACK' | 'HOME') => adb('shell', 'input', 'keyevent', `KEYCODE_${key}`)
@@ -58,7 +58,7 @@ async function step(name: string, how: () => Promise<unknown>) {
   const began = Date.now()
   const took = () => `(${((Date.now() - began) / 1000).toFixed(1)} s)`
   try {
-    await Promise.race([how(), new Promise((_, no) => setTimeout(() => no(new Error('It hangs')), 5 * SLOW.timeout))])
+    await Promise.race([how(), new Promise((_, no) => setTimeout(() => no(new Error('It hangs')), 3 * SLOW.timeout))])
     console.log(`ok    ${name} ${took()}`)
   } catch (e) {
     process.exitCode = 1
@@ -96,12 +96,17 @@ async function screen(phone: AndroidDevice): Promise<Page> {
   return page
 }
 
-/** The person swipes the app away and opens it again. */
-async function reopen(phone: AndroidDevice): Promise<Page> {
-  adb('shell', 'am', 'force-stop', APP)
+/** Opens the app after it was closed. Playwright still knows the old page for a moment, and would wait for it for ever. */
+async function openAgain(phone: AndroidDevice): Promise<Page> {
   await until('the page of the app that was closed is gone', () => !phone.webViews().some((v) => v.pkg() === APP))
   open()
   return screen(phone)
+}
+
+/** The person swipes the app away and opens it again. */
+function reopen(phone: AndroidDevice): Promise<Page> {
+  adb('shell', 'am', 'force-stop', APP)
+  return openAgain(phone)
 }
 
 /** Hangs the code on the wall that the camera of the pretend phone looks at. */
@@ -149,13 +154,13 @@ try {
     }
   })
 
-  // the two are signed differently, so one can't replace the other
-  if (adb('shell', 'pm', 'list', 'packages', APP).trim()) adb('uninstall', APP)
-  adb('install', process.argv[2]!)
-  open()
-  let page = await screen(phone)
-
+  console.log(`DIAG pages known after the published app: ${phone.webViews().map((v) => `${v.pkg()} ${v.pid()}`).join(', ')}`)
+  let page!: Page
   await step('opens with how to link a PC', async () => {
+    // the two are signed differently, so one can't replace the other
+    if (adb('shell', 'pm', 'list', 'packages', APP).trim()) adb('uninstall', APP)
+    adb('install', process.argv[2]!)
+    page = await openAgain(phone)
     await main(page.getByRole('heading', { name: 'Link your PC' })).toBeVisible()
   })
 
@@ -252,8 +257,7 @@ try {
     const other = await openPc()
     try {
       adb('shell', 'pm', 'clear', APP)
-      open()
-      page = await screen(phone)
+      page = await openAgain(phone)
       await page.addInitScript(() => {
         const words = JSON.stringify
         JSON.stringify = (v: { do?: string }, ...more: []) => words(v?.do === 'keep' ? { do: 'nothing' } : v, ...more)
