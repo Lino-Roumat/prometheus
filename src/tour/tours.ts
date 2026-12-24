@@ -4,6 +4,7 @@ import type { ComponentType } from 'react'
 import type { View } from '../store'
 import { text } from '../text'
 import { Pointing, Quick } from './changes'
+import { Doing, Playing, Tidying, Unpacking } from './doing'
 import { Aside, Deeper, Page, SideBySide } from './overview'
 
 const t = text.tour
@@ -25,6 +26,12 @@ export interface Tour {
 }
 
 export const tours: Tour[] = [
+  { version: '1.17.0', stops: [
+    { words: t.doing.ask, picture: Doing },
+    { words: t.doing.sure, picture: Tidying },
+    { words: t.doing.play, picture: Playing },
+    { words: t.doing.unpack, picture: Unpacking },
+  ] },
   { version: '1.16.0', stops: [
     { words: t.changes.point, picture: Pointing },
     { words: t.changes.quick, picture: Quick },
@@ -34,8 +41,5 @@ export const tours: Tour[] = [
     { words: t.overview.deeper, picture: Deeper },
     { words: t.overview.beside, picture: SideBySide },
     { words: t.overview.aside, picture: Aside },
-  ] },
-  { version: '1.14.0', stops: [
-    { words: t.itself, go: 'settings', at: 'tour' },
   ] },
 ]

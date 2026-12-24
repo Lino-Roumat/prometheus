@@ -81,6 +81,18 @@ impl Answers {
         Ok(true)
     }
 
+    /// Deletes a chat, once its answer has ended.
+    pub(crate) async fn delete_chat(&self, id: &str) -> Result<()> {
+        let waited = self.store.givers(id)?;
+        self.store.forget_jobs(id)?;
+        self.stop_and_wait(id).await;
+        self.store.delete_chat(id)?;
+        self.toolbox.agent.zips.tidy(&self.store);
+        // it may have been the last one another chat waited for
+        waited.iter().for_each(|m| self.share(m));
+        Ok(())
+    }
+
     /// None of them was stopped by the person.
     fn failed(&self, brings: &[Brought]) -> Result<bool> {
         for b in brings {

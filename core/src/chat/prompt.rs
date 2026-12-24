@@ -120,7 +120,7 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
             // the newest results in full as far as they fit, the older ones only so that they are not forgotten
             let room = if n == question { results } else { told::OLDER * m.brings.len() };
             // what it shared out was asked by the last question that somebody wrote
-            let job = history[..n].iter().rfind(|q| q.role == "user" && q.written_by.as_deref() != Some(RESULTS)).is_some_and(|q| q.written_by.is_some());
+            let job = history[..n].iter().rfind(|q| q.role == "user" && q.written_by.as_deref() != Some(RESULTS)).is_some_and(|q| q.written_by.as_deref() == Some(JOB));
             t.text.insert_str(0, &told::brought(store, m, model.place == Place::Cloud, room, job)?);
         }
         if m.role == "user" {
@@ -151,7 +151,7 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
     // what tools find needs room too
     let memory = if tools.is_empty() { memory } else { memory.map(|m| m / 4 * 3) };
     // before the files, which measure how much room is left
-    let facts = recall::add(&mut system.text, store, project.as_ref().map(|p| p.id.as_str()), model, memory)?;
+    let facts = recall::add(&mut system.text, store, project.as_ref().map(|p| p.id.as_str()), model, memory, tools)?;
     let files = project.as_ref().map(|p| project::Files::read(store, p, model)).transpose()?.unwrap_or_default();
     // a short "and the other one?" only makes sense with the question before it
     let asked: Vec<&str> = history.iter().rev().filter(|m| m.role == "user").take(2).map(|m| m.body.as_str()).collect();

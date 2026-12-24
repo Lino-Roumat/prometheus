@@ -28,6 +28,9 @@ const said: Record<string, Say> = {
   not_asking: () => 'This question was already answered.',
   fence: () => 'Programs can’t run safely right now, so none was started. Turn “Let models run programs” off and on again in Settings.',
   cannot_run: () => 'The command could not be started.',
+  app_gone: () => 'This can’t be opened any more. Its files are gone, or the project has another folder now.',
+  programs_off: () => 'Turn on “Let models run programs” in Settings first, so it can run closed in.',
+  port_taken: () => 'Another program on this PC already uses the place this app needs. Close it, then press Play again.',
   // connections
   unreachable: (app) => `${app} did not answer. Check that it is running and that you are online.`,
   network: () => 'The connection could not be made.',
@@ -103,6 +106,9 @@ const said: Record<string, Say> = {
   folder_behind: () => 'Something was added to this pull request on GitHub. Get the latest first.',
   folder_clash: () => 'Files you changed are in the way, so nothing was touched. Send or undo those changes first.',
   git_trouble: () => 'Something went wrong with the project’s copy of the repository.',
+  // what a model did in Prometheus
+  undo_late: () => 'This was changed or used again since, so taking it back would undo that too. Change it yourself where it is.',
+  no_screen: () => 'The creations could not be read just now.',
   // phones
   pc_away: () => 'Your PC did not answer.',
   only_on_pc: () => 'This can only be done on the PC.',
@@ -118,6 +124,7 @@ const said: Record<string, Say> = {
   not_text: () => 'Prometheus can read pictures, PDFs, text, code and zips. This file is something else.',
   zip_no_text: () => 'No file in this zip holds words that can be read. Drop pictures by themselves, not in a zip.',
   zip_locked: () => 'This zip has a password, so it can’t be read. Unpack it first, then add the files.',
+  zip_too_big: () => 'This zip is too large to send to the project. Unpack it into the project’s folder yourself.',
   zip_too_full: () => 'There is too much in this zip. Make one with only the folders that matter.',
   creation_full: () => 'There is no more room for what you do in this one, so the last change was not kept.',
   files: () => 'A file could not be saved or opened. Check that the disk is not full.',

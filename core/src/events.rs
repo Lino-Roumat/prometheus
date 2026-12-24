@@ -1,5 +1,6 @@
 //! What the app tells the screen without being asked.
 
+use crate::agent::apps::Now;
 use crate::problem::Problem;
 use crate::store::{Chat, Project, Step};
 use crate::update::Update;
@@ -40,8 +41,13 @@ pub enum Event {
     Project { project: Project },
     /// How much of a repository is on this PC, out of a hundred.
     Download { project_id: String, percent: usize },
+    /// Something the person opened with Play, by the step that offered it. `trouble` is what it wrote last
+    /// when it ended by itself and was not meant to.
+    App { step: String, now: Now, trouble: Option<String> },
     /// The person changed something on another screen, a phone or the PC, so this one should ask again.
     Elsewhere,
+    /// A model looks for something models made, which only a screen can find. It answers with `creations_found`.
+    Creations { ask: String },
     /// Something about the phones that may come in changed. Only the PC hears this.
     Phones,
     /// A new version of Prometheus is on its way, or ready. Only the PC hears this.

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { listed } from '../archive/listed'
 import { openProject, useApp } from '../store'
 import { text } from '../text'
 import type { Chat, Project } from '../types'
@@ -60,7 +61,7 @@ export function InstructionsDialog({ project, onClose }: { project: Project; onC
 }
 
 export function MoveDialog({ chat, onMove, onClose }: { chat: Chat; onMove: (projectId: string) => void; onClose: () => void }) {
-  const projects = useApp((s) => s.projects)
+  const projects = useApp((s) => listed(s).projects)
   const row = (id: string, name: string, lead: React.ReactNode) => (
     <button key={id} type="button" className="item" aria-pressed={(chat.projectId ?? '') === id} onClick={() => { onClose(); onMove(id) }}>
       {lead}<span className="name">{name}</span>{(chat.projectId ?? '') === id && <Icon name="check" />}

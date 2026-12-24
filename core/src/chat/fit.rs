@@ -37,6 +37,14 @@ pub(super) fn described(tools: &Tools) -> u64 {
     tools.iter().map(|t| t.spec()).map(|s| tokens(&s.about) + tokens(&s.inputs.to_string()) + 20).sum()
 }
 
+/// With little memory, the work in a folder goes before what can be done in Prometheus itself. The conversation needs
+/// room for what was read and done there.
+pub(super) fn make_room(tools: &mut Tools, memory: Option<u64>) {
+    if memory.is_some_and(|m| described(tools) > m / 3) {
+        tools.retain(|t| !t.spec().name.ends_with(crate::inside::NAMED));
+    }
+}
+
 /// The memory that is left beside them.
 fn beside(memory: Option<u64>, tools: &Tools) -> Option<u64> {
     memory.map(|m| m.saturating_sub(described(tools)).max(1))

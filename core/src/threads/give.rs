@@ -127,7 +127,7 @@ impl Give {
         let before = self.all.store.messages_before(answer)?;
         let own: Vec<_> = before.iter().filter(|m| m.role == "user" && m.written_by.as_deref() != Some(RESULTS)).collect();
         for m in &own[own.len().saturating_sub(SAID)..] {
-            if m.written_by.is_some() {
+            if m.written_by.as_deref() == Some(JOB) {
                 out.words.extend(m.said.iter().cloned());
             } else {
                 out.words.extend(Some(cut(&m.body, LONG)).filter(|w| !w.is_empty()));

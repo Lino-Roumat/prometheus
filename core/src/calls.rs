@@ -65,6 +65,14 @@ struct ProjectFile {
 }
 
 #[derive(Deserialize)]
+struct ZipPiece {
+    id: String,
+    at: u64,
+    piece: String,
+    last: bool,
+}
+
+#[derive(Deserialize)]
 struct WriteFact {
     /// None adds a new one.
     id: Option<String>,
@@ -135,7 +143,7 @@ impl App {
         match name {
             "start" => answer(json!({
                 "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "waiting": self.answers.waiting_chats(), "asking": self.answers.open_questions(), "settings": store.settings()?,
-                "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"),
+                "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"), "apps": self.agent.apps.all_now(),
             })),
             "chats" => answer(store.chats()?),
             "chat" => self.show(&given::<Id>(args)?.id),
@@ -145,13 +153,7 @@ impl App {
                 answer(store.change_chat(&c.id, &c.change)?)
             }
             "delete_chat" => {
-                let id = given::<Id>(args)?.id;
-                let waited = store.givers(&id)?;
-                store.forget_jobs(&id)?;
-                self.answers.stop_and_wait(&id).await;
-                store.delete_chat(&id)?;
-                // it may have been the last one another chat waited for
-                waited.iter().for_each(|m| self.answers.share(m));
+                self.answers.delete_chat(&given::<Id>(args)?.id).await?;
                 Ok(Value::Null)
             }
             "projects" => answer(store.projects()?),
@@ -163,10 +165,7 @@ impl App {
                 })
             }
             "delete_project" => {
-                let id = given::<Id>(args)?.id;
-                let folder = self.folder_of(&id)?;
-                store.delete_project(&id)?;
-                self.left(folder)?;
+                self.agent.delete_project(&given::<Id>(args)?.id)?;
                 Ok(Value::Null)
             }
             "end_main" => {
@@ -179,6 +178,11 @@ impl App {
                 self.answers.check_free(&store.message(&u.id)?.chat_id)?;
                 answer(self.agent.undo(&u.id, u.back, u.edited).await?)
             }
+            "apps" => answer(self.agent.apps.of(&given::<Id>(args)?.id)?),
+            "close_app" => {
+                self.agent.apps.close(&given::<Id>(args)?.id).await;
+                Ok(Value::Null)
+            }
             "see_change" => {
                 let c: SeeChange = given(args)?;
                 self.agent.see(&c.id, c.path).await
@@ -187,9 +191,16 @@ impl App {
                 let f: ProjectFile = given(args)?;
                 answer(store.add_project_file(&f.id, &f.file)?)
             }
+            "add_zip_piece" => {
+                let p: ZipPiece = given(args)?;
+                self.agent.zips.add(store, &p.id, p.at, &p.piece, p.last)?;
+                Ok(Value::Null)
+            }
             "remove_project_file" => {
                 let f: ProjectFile = given(args)?;
-                answer(store.remove_project_file(&f.id, &f.file)?)
+                let left = store.remove_project_file(&f.id, &f.file)?;
+                self.agent.zips.tidy(store);
+                answer(left)
             }
             "memories" => answer(store.memories()?),
             "write_fact" => {
@@ -219,6 +230,10 @@ impl App {
             "reply" => {
                 let r: Replied = given(args)?;
                 answer(self.answers.reply(&r.id, r.reply)?)
+            }
+            "undo_step" => {
+                crate::inside::undo(&self.answers, &given::<Id>(args)?.id).await?;
+                Ok(Value::Null)
             }
             "show_version" => {
                 let id = given::<Id>(args)?.id;
@@ -297,22 +312,17 @@ impl App {
     pub(crate) fn move_to(&self, project: &str, folder: Option<&str>) -> Result<Value> {
         let before = self.folder_of(project)?;
         let now = self.store.set_project_folder(project, folder)?;
-        self.left(before)?;
+        self.agent.left(before)?;
         answer(now)
-    }
-
-    /// Two projects can share a folder, so it is only left when none has it.
-    fn left(&self, folder: Option<String>) -> Result<()> {
-        if let Some(f) = folder {
-            if !self.store.projects()?.iter().any(|p| p.folder.as_ref() == Some(&f)) {
-                self.agent.leave(&f);
-            }
-        }
-        Ok(())
     }
 
     pub fn folder_of(&self, project: &str) -> Result<Option<String>> {
         Ok(self.store.project(project)?.folder)
+    }
+
+    /// Opens what the agent made. Only the PC can: a phone has no window for it there.
+    pub async fn play(&self, step: &str) -> Result<Option<crate::agent::apps::Opened>> {
+        self.agent.apps.play(step).await
     }
 
     /// A file an answer made or changed, for the person to open.

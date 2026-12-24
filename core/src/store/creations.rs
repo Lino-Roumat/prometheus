@@ -13,10 +13,13 @@ const MOST: i64 = 2_500_000;
 const AT_ONCE: usize = 1_000_000;
 
 /// How the person wants it listed. Only what is given is changed.
-#[derive(Deserialize, Default, Debug)]
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq)]
+#[serde(default)]
 pub struct CreationMark {
     pub pinned: Option<bool>,
+    /// Put away. Older versions called it hidden, and so does the saved data.
     pub hidden: Option<bool>,
+    pub deleted: Option<bool>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -24,6 +27,8 @@ pub struct Marked {
     pub id: String,
     pub pinned: bool,
     pub hidden: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
 }
 
 /// All that is saved about one, for the export.
@@ -119,19 +124,22 @@ impl Store {
         let mut db = self.db();
         let tx = db.transaction()?;
         known(&tx, id)?;
-        tx.execute("UPDATE creations SET pinned = coalesce(?2, pinned), hidden = coalesce(?3, hidden) WHERE id = ?1", params![id, m.pinned, m.hidden])?;
+        tx.execute("UPDATE creations SET pinned = coalesce(?2, pinned), hidden = coalesce(?3, hidden), deleted = coalesce(?4, deleted) WHERE id = ?1", params![id, m.pinned, m.hidden, m.deleted])?;
+        if m.deleted == Some(true) {
+            tx.execute("DELETE FROM kept WHERE creation_id = ?1", [id])?;
+        }
         tx.commit()?;
         Ok(())
     }
 
     pub fn creations(&self) -> Result<Vec<Saved>> {
-        self.listed("SELECT id, pinned, hidden FROM creations ORDER BY id")?.into_iter().map(|mark| Ok(Saved { kept: self.kept(&mark.id)?, mark })).collect()
+        self.listed("SELECT id, pinned, hidden, deleted FROM creations ORDER BY id")?.into_iter().map(|mark| Ok(Saved { kept: self.kept(&mark.id)?, mark })).collect()
     }
 
     fn listed(&self, which: &str) -> Result<Vec<Marked>> {
         let db = self.db();
         let mut q = db.prepare(which)?;
-        let all = q.query_map([], |r| Ok(Marked { id: r.get(0)?, pinned: r.get(1)?, hidden: r.get(2)? }))?.collect::<rusqlite::Result<_>>()?;
+        let all = q.query_map([], |r| Ok(Marked { id: r.get(0)?, pinned: r.get(1)?, hidden: r.get(2)?, deleted: r.get(3)? }))?.collect::<rusqlite::Result<_>>()?;
         Ok(all)
     }
 
@@ -172,7 +180,7 @@ impl Store {
         drop((line, steps));
         drop(db);
         if from == 0 {
-            out.marked = self.listed("SELECT id, pinned, hidden FROM creations WHERE pinned OR hidden")?;
+            out.marked = self.listed("SELECT id, pinned, hidden, deleted FROM creations WHERE pinned OR hidden OR deleted")?;
         }
         Ok(out)
     }

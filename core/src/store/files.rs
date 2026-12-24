@@ -30,6 +30,9 @@ pub struct NewFile {
     pub data: Option<String>,
     /// What was found in a zip.
     pub zip: Option<Zip>,
+    /// The zip itself follows, for a project with a folder. There it is worth something without words in it too.
+    #[serde(default)]
+    pub follows: bool,
 }
 
 pub struct StoredFile {
@@ -53,9 +56,9 @@ impl StoredFile {
 
 impl Store {
     pub fn add_file(&self, f: NewFile) -> Result<FileInfo> {
-        let zip = f.zip.map(Zip::checked).transpose()?;
+        let zip = f.zip.map(|z| z.checked(f.follows)).transpose()?;
         let inside = zip.as_ref().map(Zip::count);
-        // the zip itself is not kept, only the words in it
+        // the zip itself is not kept here, only the words in it, see core/src/agent/zips.rs
         let (mime, text) = match &zip {
             Some(z) => (ZIP.into(), Some(serde_json::to_string(z)?)),
             None if f.mime == ZIP => return Err(Problem::new("bad_file")),
@@ -97,6 +100,17 @@ impl Store {
             file.zip = Some(zip);
         }
         Ok(file)
+    }
+
+    pub fn has_file(&self, id: &str) -> Result<bool> {
+        Ok(self.db().query_row("SELECT EXISTS (SELECT 1 FROM files WHERE id = ?1)", [id], |r| r.get(0))?)
+    }
+
+    /// The zips given in a chat or to its project, the newest first: their ids and names.
+    pub fn zips_of(&self, chat: &str, project: &str) -> Result<Vec<(String, String)>> {
+        let sql = "SELECT f.id, f.name, m.created_at AS at FROM message_files x JOIN messages m ON m.id = x.message_id JOIN files f ON f.id = x.file_id WHERE m.chat_id = ?1 AND f.mime = ?3
+            UNION SELECT f.id, f.name, p.created_at FROM project_files p JOIN files f ON f.id = p.file_id WHERE p.project_id = ?2 AND f.mime = ?3 ORDER BY at DESC";
+        Ok(self.db().prepare_cached(sql)?.query_map([chat, project, ZIP], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The picture as a `data:` address the interface can show.

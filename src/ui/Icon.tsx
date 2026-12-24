@@ -27,6 +27,7 @@ const PATHS = {
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
   more: <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="2.2" />,
   star: <path d="M12 4l2.5 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z" />,
+  play: <path d="M8 5.500v13l11-6.500z" />,
   stop: <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />,
   pull: <><circle cx="7" cy="6" r="2.3" /><circle cx="7" cy="18" r="2.3" /><circle cx="17" cy="18" r="2.3" /><path d="M7 8.3v7.4M17 15.7V9.5a3 3 0 0 0-3-3h-3M13.3 4l-2.5 2.5L13.3 9" /></>,
   speech: <path d="M5 5h14a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-7l-4 3.5v-3.5H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,

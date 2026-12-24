@@ -44,10 +44,10 @@ fn list<'a>(names: impl ExactSizeIterator<Item = &'a str>) -> String {
 }
 
 impl Zip {
-    /// Takes out what must not be read. Refused when nothing is left.
-    pub fn checked(self) -> Result<Zip> {
+    /// Takes out what must not be read. Refused when nothing is left, unless `also_empty`.
+    pub fn checked(self, also_empty: bool) -> Result<Zip> {
         let (secret, files): (Vec<_>, Vec<_>) = self.files.into_iter().map(|f| Inside { name: tidy(&f.name), ..f }).partition(|f| is_secret(&f.name));
-        if files.is_empty() {
+        if files.is_empty() && !also_empty {
             return Err(Problem::new("zip_no_text"));
         }
         // a key can also be a file without words
@@ -92,18 +92,19 @@ mod tests {
 
     #[test]
     fn files_with_passwords_stay_out_and_are_named() {
-        let z = zip(&["app/main.rs", "app/.env", "app/.env.example"], &["app/logo.png", "app/server.key"]).checked().unwrap();
+        let z = zip(&["app/main.rs", "app/.env", "app/.env.example"], &["app/logo.png", "app/server.key"]).checked(false).unwrap();
         assert_eq!(z.names(), "app/main.rs, app/.env.example");
         assert_eq!((z.left.as_slice(), z.secret.as_slice()), (&["app/logo.png".to_string()][..], &["app/.env".to_string(), "app/server.key".into()][..]));
         assert_eq!(z.count(), (2, 5));
         assert!(z.missing().contains("app/logo.png. These may hold passwords, so they were left out: app/.env, app/server.key."));
-        assert_eq!(zip(&[".env"], &["a.png"]).checked().unwrap_err().code, "zip_no_text");
+        assert_eq!(zip(&[".env"], &["a.png"]).checked(false).unwrap_err().code, "zip_no_text");
+        assert!(zip(&[], &["a.png"]).checked(true).is_ok(), "for a folder, pictures alone are worth something");
     }
 
     #[test]
     fn a_long_list_of_names_is_cut() {
         let names: Vec<String> = (0..500).map(|n| format!("textures/block_{n}.png")).collect();
-        let z = zip(&["a\nb.txt"], &names.iter().map(String::as_str).collect::<Vec<_>>()).checked().unwrap();
+        let z = zip(&["a\nb.txt"], &names.iter().map(String::as_str).collect::<Vec<_>>()).checked(false).unwrap();
         let said = z.missing();
         assert!(said.len() < NAMES + 100 && said.contains(" more."), "{said}");
         assert_eq!(z.names(), "a b.txt");

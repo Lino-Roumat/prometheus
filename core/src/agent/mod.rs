@@ -1,17 +1,22 @@
 //! The coding agent: what a model can do in the folder of a project. The rules were agreed with the person
 //! this app is made for; ARCHITECTURE.md lists them.
 
+pub mod apps;
 mod change;
 mod look;
 mod open;
+pub mod page;
 mod place;
 mod programs;
 mod run;
 pub mod runner;
 mod secrets;
 mod session;
+mod show;
 mod text;
+mod unpack;
 pub mod undo;
+mod zips;
 
 pub use look::{number, spec, word, ROUNDS};
 pub use place::is_secret;
@@ -20,8 +25,9 @@ pub(crate) use text::full_difference;
 
 use crate::events::{Event, Tell};
 use crate::problem::{Problem, Result};
-use crate::store::{Project, Store};
+use crate::store::{Chat, Project, Store};
 use crate::tools::Tools;
+use apps::Apps;
 use place::Folder;
 use runner::Runner;
 use serde_json::{json, Value};
@@ -33,6 +39,9 @@ pub struct Agent {
     store: Arc<Store>,
     undo: Arc<Undo>,
     runner: Option<Arc<dyn Runner>>,
+    /// What the person opened with Play.
+    pub apps: Arc<Apps>,
+    pub zips: zips::Zips,
     /// Prometheus's own data, and what belongs to Windows.
     never: Vec<PathBuf>,
     tell: Tell,
@@ -45,7 +54,8 @@ impl Agent {
             never.extend(std::env::var_os(name).map(PathBuf::from));
         }
         let never = never.into_iter().filter_map(|p| p.canonicalize().ok()).collect();
-        Agent { store, undo: Arc::new(Undo::new(data.join("undo"))), runner, never, tell }
+        let apps = Arc::new(Apps::new(store.clone(), runner.clone(), tell.clone()));
+        Agent { store, undo: Arc::new(Undo::new(data.join("undo"))), runner, apps, zips: zips::Zips(data.join("zips")), never, tell }
     }
 
     /// The work of one answer in a project with a folder.
@@ -63,7 +73,7 @@ impl Agent {
         })))
     }
 
-    pub fn tools(&self, session: &Arc<Session>) -> Tools {
+    pub fn tools(&self, session: &Arc<Session>, chat: &Chat) -> Tools {
         let mut tools: Tools = vec![
             Arc::new(look::ListFiles(session.clone())),
             Arc::new(look::ReadFile(session.clone())),
@@ -71,7 +81,12 @@ impl Agent {
             Arc::new(change::EditFile(session.clone())),
             Arc::new(change::WriteFile(session.clone())),
             Arc::new(change::Delete(session.clone())),
+            Arc::new(show::ShowApp(session.clone())),
         ];
+        let zips = self.zips.of(&self.store, &chat.id, chat.project_id.as_deref().unwrap_or("")).unwrap_or_default();
+        if !zips.is_empty() {
+            tools.push(Arc::new(unpack::Unpack { session: session.clone(), zips }));
+        }
         if session.runner.is_some() {
             let run = Arc::new(run::Run { session: session.clone(), secrets: Default::default() });
             tools.push(run.clone());
@@ -86,15 +101,35 @@ impl Agent {
         self.undo.check(folder).map(|p| place::plain(&p))
     }
 
-    /// The project got another folder, or none.
-    pub fn leave(&self, folder: &str) {
-        let Some(runner) = self.runner.clone() else { return };
-        let (folder, tell) = (PathBuf::from(folder), self.tell.clone());
-        // a big folder takes a while, and nothing waits for it
-        tokio::task::spawn_blocking(move || {
-            if let Err(problem) = runner.forget(&folder) {
-                tell(Event::Problem { problem });
+    pub fn delete_project(&self, id: &str) -> Result<()> {
+        let folder = self.store.project(id)?.folder;
+        self.store.delete_project(id)?;
+        self.zips.tidy(&self.store);
+        self.left(folder)
+    }
+
+    /// Two projects can share a folder, so it is only left when none has it.
+    pub fn left(&self, folder: Option<String>) -> Result<()> {
+        if let Some(f) = folder {
+            if !self.store.projects()?.iter().any(|p| p.folder.as_ref() == Some(&f)) {
+                self.leave(&f);
             }
+        }
+        Ok(())
+    }
+
+    /// The project got another folder, or none.
+    fn leave(&self, folder: &str) {
+        let Some(runner) = self.runner.clone() else { return };
+        let (folder, tell, apps) = (PathBuf::from(folder), self.tell.clone(), self.apps.clone());
+        // a big folder takes a while, and nothing waits for it
+        tokio::spawn(async move {
+            apps.close_all(folder.canonicalize().ok().as_deref()).await;
+            let _ = tokio::task::spawn_blocking(move || {
+                if let Err(problem) = runner.forget(&folder) {
+                    tell(Event::Problem { problem });
+                }
+            }).await;
         });
     }
 
@@ -137,6 +172,7 @@ impl Agent {
 
     /// After a crash or a power cut: works out what answers changed that never came to their end.
     pub fn pick_up(&self) {
+        self.zips.tidy(&self.store);
         let (store, undo, tell) = (self.store.clone(), self.undo.clone(), self.tell.clone());
         tokio::task::spawn_blocking(move || {
             let done = store.unfinished_changes().and_then(|all| all.into_iter().try_for_each(|c| session::finish(&undo, &store, &c.message_id, &c.task)));

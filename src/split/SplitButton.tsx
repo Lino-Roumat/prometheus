@@ -1,3 +1,4 @@
+import { listed } from '../archive/listed'
 import { projectOf } from '../projects/state'
 import { recent } from '../sidebar/recent'
 import { useApp } from '../store'
@@ -16,7 +17,7 @@ const OTHERS = 6
 function Choices({ close }: { close: () => void }) {
   const open = useApp((s) => s.open?.chat)
   const project = useApp((s) => projectOf(s, open?.projectId))
-  const chats = useApp((s) => s.chats)
+  const chats = useApp((s) => listed(s).chats)
   const tree = useTree(project?.id ?? '')
   const there = useApp((s) => (s.split.length ? s.split : s.open ? [s.open] : []).map((o) => o.chat.id).join()).split(',')
   const others = recent(chats).filter((c) => !there.includes(c.id) && (!project || c.projectId !== project.id)).slice(0, OTHERS)

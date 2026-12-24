@@ -129,6 +129,24 @@ impl Store {
         Ok(())
     }
 
+    /// One step, and the answer it is in.
+    pub fn step(&self, id: &str) -> Result<(String, Step)> {
+        let sql = "SELECT id, round, tool, state, shown, body_at, thinking_at, total_ms, message_id FROM steps WHERE id = ?1";
+        Ok(self.db().query_row(sql, [id], |r| Ok((r.get(8)?, read(r)?)))?)
+    }
+
+    /// What a tool did in the chats of a project, the newest first, each with its chat.
+    pub fn steps_of(&self, project: &str, tool: &str) -> Result<Vec<(String, Step)>> {
+        let sql = "SELECT s.id, s.round, s.tool, s.state, s.shown, s.body_at, s.thinking_at, s.total_ms, c.id FROM steps s
+            JOIN messages m ON m.id = s.message_id JOIN chats c ON c.id = m.chat_id
+            WHERE c.project_id = ?1 AND s.tool = ?2 AND s.state = 'done' ORDER BY m.created_at DESC, m.rowid DESC, s.position DESC";
+        Ok(self.db().prepare_cached(sql)?.query_map([project, tool], |r| Ok((r.get(8)?, read(r)?)))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn step_result(&self, id: &str) -> Result<String> {
+        Ok(self.db().query_row("SELECT result FROM steps WHERE id = ?1", [id], |r| r.get(0))?)
+    }
+
     pub fn used(&self, message_id: &str) -> Result<Vec<Used>> {
         Ok(self
             .db()

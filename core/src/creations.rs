@@ -1,6 +1,7 @@
 //! What the screen can ask about the things models made. Part of `call`, see calls.rs.
 
 use crate::calls::{answer, given, Id};
+use crate::inside::creations::Creation;
 use crate::problem::{Problem, Result};
 use crate::store::CreationMark;
 use crate::App;
@@ -14,6 +15,13 @@ struct From {
     from: usize,
     /// Only what was made in this project.
     project_id: Option<String>,
+}
+
+/// What a screen found, for a model that asked.
+#[derive(Deserialize)]
+struct Found {
+    ask: String,
+    all: Vec<Creation>,
 }
 
 #[derive(Deserialize)]
@@ -36,6 +44,11 @@ impl App {
             "creations" => {
                 let f: From = given(args)?;
                 answer(store.makers(f.from, f.project_id.as_deref())?)
+            }
+            "creations_found" => {
+                let f: Found = given(args)?;
+                self.answers.creations.found(&f.ask, f.all);
+                Ok(Value::Null)
             }
             "creation_mark" => {
                 let m: Mark = given(args)?;

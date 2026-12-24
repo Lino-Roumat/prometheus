@@ -1,10 +1,14 @@
 // Getting files ready for a model: pictures made small enough, words taken out of documents.
 
 import { call } from '../host'
+import { onPhone } from '../phone/on'
 import type { FileInfo } from '../types'
 import { decode, isPdf, problem } from './decode'
 
 const LIMIT = 20 * 1024 * 1024
+/** For a zip that is unpacked into a folder. From a phone it takes the way through the network. */
+const ZIP = (onPhone ? 50 : 200) * 1024 * 1024
+const PIECE = 4 * 1024 * 1024
 /** Larger pictures only cost time: models shrink them anyway. */
 const SIDE = 1568
 
@@ -48,20 +52,36 @@ async function pdf(f: Blob) {
   }
 }
 
-async function zip(f: File) {
+// Windows gives a zip one of several types, or none
+const isZip = (f: File) => /\.zip$/i.test(f.name) || /^application\/(x-)?zip/.test(f.type)
+
+async function zip(f: File, follows: boolean) {
+  if (follows && f.size > ZIP) throw problem('zip_too_big')
   const { openZip } = await import('./zip')
-  return { mime: 'application/zip', zip: await openZip(f, async (name, bytes) => (isPdf(name) ? (await pdf(new Blob([bytes]))).text : decode(bytes))) }
+  return { mime: 'application/zip', follows, zip: await openZip(f, async (name, bytes) => (isPdf(name) ? (await pdf(new Blob([bytes]))).text : decode(bytes)), follows) }
 }
 
-async function read(f: File) {
-  // Windows gives a zip one of several types, or none
-  if (/\.zip$/i.test(f.name) || /^application\/(x-)?zip/.test(f.type)) return zip(f)
+/** The zip itself, for a model that unpacks it into the project's folder. Piece by piece, because one can be large. */
+async function sendZip(id: string, f: File) {
+  let at = 0
+  do {
+    const end = Math.min(f.size, at + PIECE)
+    await call('add_zip_piece', { id, at, piece: await base64(f.slice(at, end)), last: end === f.size })
+    at = end
+  } while (at < f.size)
+}
+
+async function read(f: File, toFolder: boolean) {
+  if (isZip(f)) return zip(f, toFolder)
   if (f.size > LIMIT) throw problem('file_too_big')
   if (f.type.startsWith('image/') && f.type !== 'image/svg+xml') return picture(f)
   if (f.type === 'application/pdf' || isPdf(f.name)) return pdf(f)
   return { mime: 'text/plain', text: decode(new Uint8Array(await f.arrayBuffer())) }
 }
 
-export async function addFile(f: File): Promise<FileInfo> {
-  return call<FileInfo>('add_file', { name: f.name || 'picture.png', size: f.size, ...(await read(f)) })
+/** With `toFolder`, the project it goes to has a folder, and a zip can be unpacked there. */
+export async function addFile(f: File, toFolder: boolean): Promise<FileInfo> {
+  const info = await call<FileInfo>('add_file', { name: f.name || 'picture.png', size: f.size, ...(await read(f, toFolder)) })
+  if (toFolder && isZip(f)) await sendZip(info.id, f)
+  return info
 }

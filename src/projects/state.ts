@@ -5,7 +5,7 @@ import { addFile } from '../chat/files'
 import { attempt, get, goTo, notify, refreshChats, set, type State } from '../store'
 import type { Chat, Project } from '../types'
 
-export type ProjectChange = Partial<Pick<Project, 'name' | 'about' | 'instructions' | 'icon' | 'colour' | 'pinned'>>
+export type ProjectChange = Partial<Pick<Project, 'name' | 'about' | 'instructions' | 'icon' | 'colour' | 'pinned' | 'archived'>>
 
 /** Shows a project as the core gave it back. */
 export function put(p: Project) {
@@ -28,7 +28,7 @@ export async function deleteProject(id: string) {
 export async function addProjectFiles(id: string, files: File[]) {
   for (const f of files) {
     try {
-      const info = await addFile(f)
+      const info = await addFile(f, !!projectOf(get(), id)?.folder)
       put(await call<Project>('add_project_file', { id, file: info.id }))
     } catch (e) {
       notify(e)

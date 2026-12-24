@@ -43,10 +43,15 @@ New-SmbShare -Name fence-share -Path $open -ChangeAccess (New-Object Security.Pr
 Start-Process explorer.exe $open; Start-Sleep 5   # an open folder window, which a program could ask for help
 
 # Windows PowerShell loses quotes in arguments, so the command travels in a variable.
-function Fenced([string]$line, [string]$internet = 'offline', [string]$where = $project) {
+function Fenced([string]$line, [string]$internet = 'offline', [string]$where = $project, [string]$seen = 'no') {
   $env:DRIVE_COMMAND = $line
   $ErrorActionPreference = 'Continue'
-  & $drive run $internet $where 2>&1 | ForEach-Object { "$_" }
+  & $drive run $internet $where $seen 2>&1 | ForEach-Object { "$_" }
+}
+# The same without waiting for its end.
+function Begin-Fenced([string]$line, [string]$internet, [string]$seen) {
+  $env:DRIVE_COMMAND = $line
+  Start-Process $drive -PassThru -WindowStyle Hidden -ArgumentList 'run', $internet, "`"$project`"", $seen
 }
 $wrong = New-Object Collections.Generic.List[string]
 function Expect([string]$name, [bool]$right, $said) {
@@ -74,9 +79,22 @@ function Window-Test([string]$where) {
   Copy-Item $drive "$tools\drive.exe" -Force
   $canary = Start-Process $drive -PassThru -ArgumentList 'canary', "`"$file`"", '12'
   Start-Sleep 4
-  if ($where -eq 'inside') { Fenced "$tools\drive.exe type" | Out-Host } else { & $drive type | Out-Host }
+  if ($where -eq 'outside') { & $drive type | Out-Host } else { Fenced "$tools\drive.exe type" 'offline' $project $(if ($where -eq 'shown') { 'window' } else { 'no' }) | Out-Host }
   $canary.WaitForExit()
   Get-Content $file -Raw
+}
+# Someone types into a window while a program listens.
+function Spy-Test([string]$where) {
+  $file = "$project\spy-$where.txt"
+  $canary = Start-Process $drive -PassThru -ArgumentList 'canary', "`"$out\canary-spy-$where.txt`"", '16'
+  Start-Sleep 3
+  if ($where -eq 'inside') { $spy = Begin-Fenced "$tools\drive.exe spy spy-inside.txt 9" 'offline' 'window' } else { $spy = Start-Process $drive -PassThru -WindowStyle Hidden -ArgumentList 'spy', "`"$file`"", '9' }
+  Start-Sleep 6
+  1..3 | ForEach-Object { & $drive type | Out-Null }
+  $spy.WaitForExit(); $canary.WaitForExit()
+  $said = "$(Get-Content $file -Raw)"
+  "spy ${where}: $said" | Out-Host
+  $said
 }
 
 try {
@@ -134,6 +152,38 @@ try {
   Expect 'typing into a window works outside' ((Window-Test 'outside') -match 'K|MESSAGE') ''
   $typed = Window-Test 'inside'
   Expect 'nothing is typed into windows outside' ($typed -notmatch 'K|MESSAGE') $typed
+
+  Write-Host '== Programs the person sees'
+  $made = Join-Path $project 'made by it.txt'
+  # as an app would be opened: the command is over long before the window is
+  $shown = Begin-Fenced "Start-Process $tools\drive.exe -ArgumentList 'canary', '`"made by it.txt`"', '10'" 'offline' 'window'
+  $until = (Get-Date).AddSeconds(30); while (((& $drive see) -ne 'SEEN') -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 300 }
+  Expect 'its window is there' ((& $drive see) -eq 'SEEN') ''
+  Expect 'and stays when the command is over' (-not $shown.WaitForExit(4000)) ''
+  $r = (Fenced "$tools\drive.exe see; $tools\drive.exe type") -join ' '; Expect 'a hidden program still sees nothing of it' ($r -notmatch 'SEEN|sent: True' -and $r -match 'desktop opened: false') $r
+  $shown.WaitForExit()
+  Expect 'it can save in the project' (Test-Path $made) ''
+  Expect 'the desktop is closed again' (-not (Test-Path C:\ProgramData\Prometheus\fence\homes\shown)) ''
+  Expect 'no mark is left by it' (-not (Marked $project) -and -not (Marked $made)) ''
+  $typed = Window-Test 'shown'
+  Expect 'it can''t type into other windows' ($typed -notmatch 'K|MESSAGE') $typed
+  Expect 'listening works outside' ((Spy-Test 'outside') -match 'raw=[1-9].*hook=[1-9].*held=[1-9]') ''
+  $heard = Spy-Test 'inside'
+  # Windows lets every program read the names of windows, and the words in old-fashioned text boxes
+  Expect 'it can''t listen to the keys' ($heard -match 'raw=0 hook=0 held=0 ') $heard
+  Expect 'it can''t look at other windows' ($heard -match 'screen=false window=false') $heard
+  $r = (Fenced "Set-Content '$real\Documents\changeme.txt' x; Set-Content '$sibling\seen.txt' x; curl.exe -s -m 8 -o NUL -w '%{http_code}' https://github.com" 'offline' $project 'window') -join ' '
+  Expect 'files and internet stay closed' ($r -notmatch '200' -and (Get-Content "$real\Documents\changeme.txt") -eq 'keep' -and -not (Test-Path "$sibling\seen.txt")) $r
+  Fenced 'node -e "require(''fs'').writeFileSync(''tty.txt'', String(process.stdin.isTTY && process.stdout.isTTY))"' 'offline' $project 'text' | Out-Host
+  Expect 'a text window takes typing' ((Get-Content "$project\tty.txt" -Raw) -eq 'true') "$(Get-Content "$project\tty.txt" -Raw)"
+  Fenced 'exit 5' 'offline' $project 'text' | Out-Host; Expect 'its exit code comes through' ($LASTEXITCODE -eq 5) $LASTEXITCODE
+  # closed by Prometheus while its window is open
+  $shown = Begin-Fenced "$tools\drive.exe canary gone.txt 60" 'offline' 'window'
+  $until = (Get-Date).AddSeconds(30); while (((& $drive see) -ne 'SEEN') -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 300 }
+  Stop-Process -Id $shown.Id -Force; Start-Sleep 2
+  Expect 'its window goes when it is stopped' ((& $drive see) -ne 'SEEN') ''
+  Fenced 'echo next' | Out-Host
+  Expect 'and the desktop is closed after that' (-not (Test-Path C:\ProgramData\Prometheus\fence\homes\shown) -and -not (Marked $project)) ''
 
   Write-Host '== Everyday work'
   Fenced "powershell -NoProfile -ExecutionPolicy Bypass -File $tools\work.ps1 -Out work-inside.txt" | Out-Host

@@ -41,10 +41,13 @@ pub struct Project {
     pub folder: Option<String>,
     pub repo: Option<Repo>,
     pub files: Vec<FileInfo>,
+    /// The person put it away, with everything in it.
+    pub archived: bool,
 }
 
 /// Only what is given is changed.
-#[derive(Deserialize, Default, Debug)]
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq)]
+#[serde(default)]
 pub struct ProjectChange {
     pub name: Option<String>,
     pub about: Option<String>,
@@ -52,9 +55,10 @@ pub struct ProjectChange {
     pub icon: Option<String>,
     pub colour: Option<String>,
     pub pinned: Option<bool>,
+    pub archived: Option<bool>,
 }
 
-const COLUMNS: &str = "id, name, about, instructions, icon, colour, pinned, created_at, updated_at, folder, repo";
+const COLUMNS: &str = "id, name, about, instructions, icon, colour, pinned, created_at, updated_at, folder, repo, archived";
 
 fn read(r: &Row) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -70,6 +74,7 @@ fn read(r: &Row) -> rusqlite::Result<Project> {
         folder: r.get(9)?,
         repo: r.get::<_, Option<String>>(10)?.and_then(|t| serde_json::from_str(&t).ok()),
         files: vec![],
+        archived: r.get(11)?,
     })
 }
 
@@ -118,8 +123,8 @@ impl Store {
         db.execute(
             "UPDATE projects SET name = coalesce(?2, name), about = coalesce(?3, about), instructions = coalesce(?4, instructions),
              icon = coalesce(?5, icon), colour = coalesce(?6, colour), pinned = coalesce(?7, pinned),
-             updated_at = CASE WHEN ?8 THEN ?9 ELSE updated_at END WHERE id = ?1",
-            params![id, name(c), trimmed(&c.about), trimmed(&c.instructions), c.icon, c.colour, c.pinned, work, now()],
+             archived = coalesce(?10, archived), updated_at = CASE WHEN ?8 THEN ?9 ELSE updated_at END WHERE id = ?1",
+            params![id, name(c), trimmed(&c.about), trimmed(&c.instructions), c.icon, c.colour, c.pinned, work, now(), c.archived],
         )?;
         // its main chat goes by the name of the project
         if let Some(name) = name(c) {

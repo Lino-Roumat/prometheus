@@ -3,7 +3,7 @@
 
 use super::api::*;
 use super::rights::{allow, give_open};
-use super::{accounts, marks, names, setup};
+use super::{accounts, marks, names, setup, shown};
 use crate::{env, key, WITHOUT_INTERNET, WITH_INTERNET};
 use std::collections::BTreeMap;
 use std::os::windows::io::FromRawHandle;
@@ -64,13 +64,19 @@ fn start() -> io::Result<i32> {
         return Err(other("its account is gone"));
     }
     let person = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
-    let mut inside = env::build(&person, account, &home);
-    for name in ["FENCE_LINE", "FENCE_FOLDER", "FENCE_SID", "FENCE_INTERNET"] {
+    let (low, seen) = (var("FENCE_LOW")? == "1", var("FENCE_SEEN")? != "No");
+    let mut inside = env::build(&person, account, &home, seen);
+    for name in ["FENCE_LINE", "FENCE_FOLDER", "FENCE_SID", "FENCE_LOW", "FENCE_SEEN"] {
         inside.insert(name.into(), var(name)?);
     }
     let (key, project) = (var("FENCE_KEY")?, var("FENCE_PROJECT")?);
-    let marked = if online { Some(marks::put(&key, &[&project, &home])?) } else { None };
+    let marked = if low { Some(marks::put(&key, &[&project, &home])?) } else { None };
+    let open = if seen { Some(shown::open(&ready.group)?) } else { None };
     let code = unsafe { sign_in(&ready, account, &password, &exe, inside) };
+    if open.is_some() {
+        drop(open);
+        shown::clear(&ready.group)?;
+    }
     if marked.is_some() {
         drop(marked);
         marks::clear(&key, &[&project, &home])?;

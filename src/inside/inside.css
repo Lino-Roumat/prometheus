@@ -1,0 +1,14 @@
+/* What a model did in Prometheus itself, and the list before it archives or deletes. */
+.sent.did > div { flex-wrap: nowrap; }
+.did [data-undone='true'] b { font-weight: 400; color: var(--mu); }
+.did .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.did .button { height: 2.25rem; padding: 0 12px; }
+
+.remove-card ul { list-style: none; max-height: 18rem; overflow-y: auto; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.remove-card li { border-top: 1px solid var(--line); }
+.remove-card label { min-height: 3rem; padding: 6px 0; display: flex; align-items: center; gap: 14px; }
+.remove-card input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--pri); }
+.remove-card label > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.remove-card b { font-weight: 500; overflow-wrap: anywhere; }
+.remove-card small { color: var(--mu); }
+.remove-card li[data-left='true'] span { opacity: .5; }

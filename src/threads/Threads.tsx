@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react'
+import { listed } from '../archive/listed'
 import { onPhone } from '../phone/on'
 import { useChatMenu } from '../sidebar/ChatMenu'
 import { openChat, useApp } from '../store'
@@ -44,7 +45,8 @@ function Line({ thread: { chat, stand, depth } }: { thread: Thread }) {
 }
 
 export function useTree(projectId: string): Thread[] {
-  const chats = useApp((s) => s.chats)
+  // a project in the archive still has its conversations
+  const chats = useApp((s) => (s.projects.some((p) => p.id === projectId && p.archived) ? s.chats : listed(s).chats)).filter((c) => !c.archived)
   const asking = useApp((s) => s.asking)
   const busy = useApp((s) => s.busy)
   const waiting = useApp((s) => s.waiting)

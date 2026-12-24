@@ -4,9 +4,19 @@ import { takeTour } from './tour/state'
 import { IconButton } from './ui/parts'
 import { seenUpdate } from './updates/restart'
 
-/** What went wrong, at the bottom until it is closed. Otherwise how the last update went. */
+/** What went wrong, at the bottom until it is closed. Otherwise what was just put away, or how the last update went. */
 export function Notice() {
   const notice = useApp((s) => s.notice)
+  const putAway = useApp((s) => s.putAway)
+  if (!notice && putAway) {
+    return (
+      <div className="notice" role="status">
+        <div>{text.archive.gone(putAway.name)}</div>
+        <button type="button" className="quiet" onClick={() => { set({ putAway: null }); putAway.back() }}>{text.archive.undo}</button>
+        <IconButton icon="close" size={16} label={text.close} onClick={() => set({ putAway: null })} />
+      </div>
+    )
+  }
   if (!notice) return <Updated />
   const { text: words, detail } = explain(notice)
   return (

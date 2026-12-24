@@ -140,6 +140,17 @@ impl Programs {
         Some(Now { news, code, ran: one.started.elapsed() })
     }
 
+    /// Waits for the end of the first one. Its exit code, and what it wrote last.
+    pub async fn over(&self) -> Option<(i32, String)> {
+        let mut one = self.one(1)?;
+        let code = one.ended.wait_for(Option::is_some).await.ok().and_then(|c| *c).unwrap_or(-1);
+        Some((code, self.last_words(3000)))
+    }
+
+    pub fn last_words(&self, letters: usize) -> String {
+        self.one(1).map(|o| tidy(&o.written.lock().unwrap().end(letters))).unwrap_or_default()
+    }
+
     pub async fn stop(&self, number: usize) -> Option<Now> {
         self.one(number)?.stop.cancel();
         self.wait(number, Duration::from_secs(10), |_| {}).await

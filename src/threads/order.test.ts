@@ -3,7 +3,7 @@ import type { Chat } from '../types'
 import { standOf, treeOf } from './order'
 
 const chat = (id: string, more: Partial<Chat> = {}): Chat => ({
-  id, title: id, named: false, pinned: false, model: null, effort: 'off', createdAt: 0, updatedAt: 0, projectId: 'p', web: false, main: false, branchOf: null, parent: null, waits: false, last: 'done', ...more,
+  id, title: id, named: false, pinned: false, model: null, effort: 'off', createdAt: 0, updatedAt: 0, projectId: 'p', web: false, main: false, branchOf: null, parent: null, waits: false, archived: false, last: 'done', ...more,
 })
 const quiet = { asking: [], busy: [], waiting: [], chats: [] }
 const given = { parent: 'main' }

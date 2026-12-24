@@ -7,9 +7,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 /// Who wrote a question, when it was not the person: a chat for one of its threads, or Prometheus when it brings
-/// results to the chat that gave the jobs.
+/// results to the chat that gave the jobs, or a model that began a chat because the person asked for it.
 pub const JOB: &str = "job";
 pub const RESULTS: &str = "results";
+pub const ASKED: &str = "asked";
 
 /// A thread that comes back with a question to the chat that gave it a job. What it found stays in the thread.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -45,10 +46,10 @@ impl Store {
     }
 
     /// The other chats of a project, the first one made first. Its main chat is not one of them, and neither are
-    /// those a local model wrote in when it is for a model online.
+    /// those that were put away, or that a local model wrote in when it is for a model online.
     pub fn threads(&self, project: &str, but: &str, online: bool) -> Result<Vec<Chat>> {
         let db = self.db();
-        let mut q = db.prepare(&format!("SELECT {} FROM chats WHERE project_id = ?1 AND main = 0 AND id <> ?2
+        let mut q = db.prepare(&format!("SELECT {} FROM chats WHERE project_id = ?1 AND main = 0 AND archived = 0 AND id <> ?2
              AND NOT (?3 AND EXISTS (SELECT 1 FROM messages WHERE chat_id = chats.id AND place = 'local')) ORDER BY created_at, id", chats::COLUMNS))?;
         let all = q.query_map(params![project, but, online], chats::read)?.collect::<rusqlite::Result<_>>()?;
         Ok(all)

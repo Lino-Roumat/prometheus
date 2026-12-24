@@ -110,7 +110,7 @@ test('all creations on one page', async ({ page, open }) => {
   await page.getByRole('button', { name: 'Pin', exact: true }).click()
   await expect(cells).toHaveText([/^Bars/, /^Rain/])
   await page.getByRole('button', { name: 'Options for Rain' }).click()
-  await page.getByRole('button', { name: 'Remove from here' }).click()
+  await page.getByRole('button', { name: 'Archive', exact: true }).click()
   await expect(cells).toHaveCount(1)
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(cells).toHaveCount(2)
@@ -188,9 +188,9 @@ test('the page of a project has what was made in it, and leads there and back', 
   await expect(page.getByRole('heading', { name: 'Health', level: 1 })).toBeVisible()
 
   await made.getByRole('button', { name: 'Options for Habit tracker' }).click()
-  await page.getByRole('button', { name: 'Remove from here' }).click()
-  await expect(made.getByRole('listitem')).toHaveCount(0)
-  await made.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Archive', exact: true }).click()
+  await expect(made).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
   await expect(made.getByRole('listitem')).toHaveCount(1)
   // what was made elsewhere is not here
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'New chat' }).click()

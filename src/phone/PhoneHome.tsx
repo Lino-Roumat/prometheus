@@ -1,3 +1,4 @@
+import { listed } from '../archive/listed'
 import { Composer } from '../chat/Composer'
 import { Picture } from '../projects/Picture'
 import { projectOf } from '../projects/state'
@@ -24,7 +25,7 @@ function Recent({ chat }: { chat: Chat }) {
 
 /** Where a new chat starts, with the last ones above the message box. */
 export function PhoneHome() {
-  const all = useApp((s) => s.chats)
+  const all = useApp((s) => listed(s).chats)
   const place = useApp((s) => chosenModel(s)?.place)
   const project = useApp((s) => projectOf(s, s.projectId))
   if (project) {

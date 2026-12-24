@@ -4,7 +4,7 @@
 use super::look::{number, spec, word};
 use super::place::is_secret;
 use super::programs::Now;
-use super::runner::Program;
+use super::runner::{Program, Seen};
 use super::secrets::Secrets;
 use super::session::Session;
 use crate::problem::Problem;
@@ -157,7 +157,7 @@ impl Tool for Run {
             }
         }
         shown["internet"] = json!(internet);
-        let program = Program { line, folder: folder.path, project: self.session.folder.root.clone(), internet };
+        let program = Program { line, folder: folder.path, project: self.session.folder.root.clone(), internet, seen: Seen::No };
         // the copy comes first: a program can change anything in the project
         let ready = self.session.change(&shown, at, |_, _| Ok((String::new(), Value::Null))).await;
         if ready.state != crate::tools::StepState::Done {

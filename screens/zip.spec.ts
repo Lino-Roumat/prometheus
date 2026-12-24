@@ -85,3 +85,23 @@ test('a zip that can’t be read says why, and the message stays', async ({ page
   await expect(box(page)).toHaveValue('look at this')
   await expect(page.locator('.composer .chip')).toHaveCount(0)
 })
+
+test('in a project with a folder, a zip can be unpacked with everything in it, and undone', async ({ page, open }) => {
+  await open('strata')
+  await page.getByRole('navigation').getByRole('button', { name: 'Projects' }).click()
+  await page.getByRole('button', { name: 'New project' }).first().click()
+  await page.getByRole('textbox', { name: 'Name' }).fill('Boat')
+  await page.getByRole('button', { name: 'Create' }).click()
+  await page.getByRole('button', { name: 'Choose a folder' }).click()
+  await expect(page.locator('.folder-path')).toContainText('Boat')
+  // pictures alone are worth something here
+  await page.locator('.composer input[type=file]').setInputFiles({ name: 'art.zip', mimeType: '', buffer: await zip({ 'art/ship.png': null, 'art/sea.png': null }) })
+  await expect(page.locator('.composer .chip')).toContainText('art.zip')
+  await ask(page, 'Use: unpack_zip {"zip":"art.zip","folder":"pictures"}')
+  const changed = answer(page).getByRole('region', { name: 'What changed' })
+  await expect(changed.getByRole('listitem')).toHaveText([/pictures\/art\/sea\.png|pictures\/sea\.png/, /ship\.png/], { timeout: 15_000 })
+  await answer(page).getByRole('button', { name: /Worked for/ }).click()
+  await expect(answer(page).locator('.steps')).toContainText('Unpacked art.zip')
+  await changed.getByRole('button', { name: 'Undo all changes' }).click()
+  await expect(answer(page).getByText('All changes undone.')).toBeVisible()
+})

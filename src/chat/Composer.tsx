@@ -49,7 +49,7 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
     if (get().opening) return
     for (const f of files) {
       setReading((n) => n + 1)
-      addFile(f)
+      addFile(f, !!folder)
         .then((info) => change((d) => ({ ...d, files: [...d.files, info] })), notify)
         .finally(() => setReading((n) => n - 1))
     }

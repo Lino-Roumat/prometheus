@@ -157,7 +157,7 @@ impl Toolbox {
         let session = project.as_ref().map(|p| self.agent.session(p)).transpose()?.flatten();
         let place = project.as_ref().zip(session.as_ref());
         if let Some((project, session)) = place {
-            tools.extend(self.agent.tools(session));
+            tools.extend(self.agent.tools(session, chat));
             tools.extend(self.github.tools(project, session));
         }
         tools.extend(self.github.keeping(place));

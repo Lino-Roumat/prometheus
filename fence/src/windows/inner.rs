@@ -3,6 +3,7 @@
 
 use super::api::*;
 use super::outer::{block, var};
+use super::shown;
 use crate::key;
 use std::{io, mem, ptr};
 use windows_sys::Win32::{
@@ -62,34 +63,41 @@ unsafe fn distrusted() -> io::Result<HANDLE> {
 }
 
 fn start() -> io::Result<i32> {
-    let (line, folder, sid) = (var("FENCE_LINE")?, var("FENCE_FOLDER")?, var("FENCE_SID")?);
+    let (line, folder, sid, seen) = (var("FENCE_LINE")?, var("FENCE_FOLDER")?, var("FENCE_SID")?, var("FENCE_SEEN")?);
     unsafe {
         // a program that can't start must say so, not wait behind an invisible message box
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-        let narrow = if var("FENCE_INTERNET")? == "1" { distrusted()? } else { narrowed(&sid)? };
+        let narrow = if var("FENCE_LOW")? == "1" { distrusted()? } else { narrowed(&sid)? };
         let mut given: STARTUPINFOW = mem::zeroed();
         GetStartupInfoW(&mut given);
         let mut start: STARTUPINFOW = mem::zeroed();
         start.cb = mem::size_of::<STARTUPINFOW>() as u32;
-        start.lpDesktop = given.lpDesktop;
-        start.dwFlags = STARTF_USESTDHANDLES;
-        start.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
-        start.hStdError = GetStdHandle(STD_ERROR_HANDLE);
-        // nobody is there to type: a program that asks gets the end of its input
+        let mut persons = wide(shown::DESKTOP);
+        start.lpDesktop = if seen == "No" { given.lpDesktop } else { persons.as_mut_ptr() };
         let nothing = std::fs::File::open("NUL")?;
-        start.hStdInput = std::os::windows::io::AsRawHandle::as_raw_handle(&nothing);
-        for handle in [start.hStdInput, start.hStdOutput, start.hStdError] {
-            SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        // in a text window the person reads and types
+        if seen != "Text" {
+            start.dwFlags = STARTF_USESTDHANDLES;
+            start.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+            start.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+            // nobody is there to type: a program that asks gets the end of its input
+            start.hStdInput = std::os::windows::io::AsRawHandle::as_raw_handle(&nothing);
+            for handle in [start.hStdInput, start.hStdOutput, start.hStdError] {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+            }
         }
         let environment = block(std::env::vars().filter(|(k, _)| !k.to_uppercase().starts_with("FENCE_")));
         let mut child: PROCESS_INFORMATION = mem::zeroed();
         let mut line = wide(&line);
-        let how = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT;
-        let made = CreateProcessAsUserW(narrow, ptr::null(), line.as_mut_ptr(), ptr::null(), ptr::null(), 1, how, environment.as_ptr().cast(), wide(&folder).as_ptr(), &start, &mut child);
+        let how = CREATE_UNICODE_ENVIRONMENT | if seen == "Text" { CREATE_NEW_CONSOLE } else { CREATE_NO_WINDOW };
+        let made = CreateProcessAsUserW(narrow, ptr::null(), line.as_mut_ptr(), ptr::null(), ptr::null(), (seen != "Text") as i32, how, environment.as_ptr().cast(), wide(&folder).as_ptr(), &start, &mut child);
         ok(made, "start the program")?;
         WaitForSingleObject(child.hProcess, INFINITE);
         let mut code = 1;
         GetExitCodeProcess(child.hProcess, &mut code);
+        if seen == "Window" {
+            shown::wait_for_the_rest()?;
+        }
         Ok(code as i32)
     }
 }

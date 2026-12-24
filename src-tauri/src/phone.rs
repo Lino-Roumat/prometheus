@@ -1,5 +1,6 @@
 //! What phones need from this PC: the core, the screens, and a PC that stays awake and on.
 
+use crate::play::SCREEN;
 use crate::{core, Core, Fenced, Updates};
 use async_trait::async_trait;
 use prometheus_core::problem::{Problem, Result};
@@ -114,7 +115,7 @@ fn beside_the_clock(app: &AppHandle, wanted: bool) {
 }
 
 pub fn show(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_webview_window(SCREEN) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
@@ -124,7 +125,7 @@ pub fn show(app: &AppHandle) {
 /// Closing the window leaves Prometheus on for the phones, when the person wants that.
 pub fn closing(window: &Window, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
-        if window.state::<StaysOn>().0.load(Relaxed) {
+        if window.label() == SCREEN && window.state::<StaysOn>().0.load(Relaxed) {
             api.prevent_close();
             let _ = window.hide();
         }

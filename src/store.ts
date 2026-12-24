@@ -5,10 +5,10 @@ import { putBack } from './chat/drafts'
 import { asProblem, call, listen, shell } from './host'
 import { keepLook, withOwnLook } from './phone/look'
 import { onPhone } from './phone/on'
-import type { Chat, CoreEvent, Effort, GitHubStatus, Message, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
+import type { Apps, Chat, CoreEvent, Effort, GitHubStatus, Message, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
 import { addWords, putStep } from './words'
 
-export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory' | 'creations'
+export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory' | 'creations' | 'archive'
 
 export interface State {
   ready: boolean
@@ -36,8 +36,11 @@ export interface State {
   favourites: string[]
   presets: Preset[]
   version: string
+  apps: Apps
   /** Shown at the bottom until closed. */
   notice: Problem | null
+  /** What was just put away, and the way back. */
+  putAway: { name: string; back: () => void } | null
   /** Chosen for the chat that is about to start. */
   newModel: string | null
   newEffort: Effort | null
@@ -62,7 +65,7 @@ export interface State {
 
 let state: State = {
   ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], waiting: [], asking: [], opening: false, open: null, split: [], sources: null, settings: withOwnLook({}), favourites: [],
-  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, update: null, restarting: false, away: false, welcome: false,
+  presets: [], version: '', apps: {}, notice: null, putAway: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, update: null, restarting: false, away: false, welcome: false,
 }
 const watchers = new Set<() => void>()
 
@@ -197,13 +200,17 @@ export function leave(gone: (o: OpenChat) => boolean) {
 
 /** Parts of the screen that show which phones may come in. */
 export const phoneWatchers = new Set<() => void>()
+/** Finds what models made, when one of them asks for it. */
+export const makers = new Set<(ask: string) => void>()
 
 function onEvent(e: CoreEvent) {
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
   if (e.type === 'models') return void lookForModels()
   if (e.type === 'elsewhere') return void renew()
+  if (e.type === 'app') return set({ apps: { ...state.apps, [e.step]: e } })
   if (e.type === 'update') return set({ update: e.update })
+  if (e.type === 'creations') return makers.forEach((w) => w(e.ask))
   if (e.type === 'phones') return phoneWatchers.forEach((w) => w())
   if (e.type === 'away') return set({ away: true })
   if (e.type === 'removed') return set({ ready: false, stuck: { code: 'phone_unknown' } })
@@ -214,8 +221,7 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'project') return set({ projects: state.projects.map((p) => (p.id === e.project.id ? e.project : p)) })
   if (e.type === 'download') {
     const known = state.downloads[e.projectId]
-    if (known) set({ downloads: { ...state.downloads, [e.projectId]: { ...known, percent: e.percent } } })
-    return
+    return void (known && set({ downloads: { ...state.downloads, [e.projectId]: { ...known, percent: e.percent } } }))
   }
   const open = seen(e.chatId)
   if (e.type === 'begun') return void (open && reload(e.chatId))

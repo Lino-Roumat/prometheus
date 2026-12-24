@@ -7,7 +7,8 @@ import { depthOf, Kind } from '../threads/Threads'
 import type { Chat } from '../types'
 import { IconButton } from '../ui/parts'
 import { Busy } from './Busy'
-import { changeChat, useChatMenu } from './ChatMenu'
+import { changeChat } from './change'
+import { useChatMenu } from './ChatMenu'
 
 const t = text.side
 

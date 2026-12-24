@@ -5,6 +5,7 @@
 mod fence;
 mod keys;
 mod phone;
+mod play;
 mod updates;
 
 use fence::Fenced;
@@ -19,7 +20,8 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::http;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
+use tauri::ipc::Invoke;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, Wry};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::StateFlags;
@@ -205,12 +207,27 @@ fn close(window: WebviewWindow) {
     let _ = window.close();
 }
 
-/// Lets the check after each build look inside the window, with the very arguments people get.
+/// Lets the check after each build look inside a window, with the very arguments people get.
+fn check_port() -> Option<u16> {
+    std::env::var("PROMETHEUS_CHECK_PORT").ok()?.parse().ok()
+}
+
 fn open_to_checks(context: &mut tauri::Context) {
-    let Some(port) = std::env::var("PROMETHEUS_CHECK_PORT").ok().and_then(|p| p.parse::<u16>().ok()) else { return };
+    let Some(port) = check_port() else { return };
     for window in &mut context.config_mut().app.windows {
         let args = window.additional_browser_args.get_or_insert_default();
         args.push_str(&format!(" --remote-debugging-port={port}"));
+    }
+}
+
+/// Only Prometheus's own screen gets anything done here, never the window of an app the agent made.
+fn from_the_screen(all: impl Fn(Invoke<Wry>) -> bool) -> impl Fn(Invoke<Wry>) -> bool {
+    move |asked| {
+        if asked.message.webview_ref().label() == play::SCREEN {
+            return all(asked);
+        }
+        asked.resolver.reject("not from here");
+        true
     }
 }
 
@@ -220,13 +237,18 @@ fn main() {
     tauri::Builder::default()
         // a second start brings the open window forward: two apps on the same data would disturb each other
         .plugin(tauri_plugin_single_instance::init(|app, _, _| phone::show(app)))
-        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED).build())
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED).with_filter(|label| label == play::SCREEN).build())
         .plugin(tauri::plugin::Builder::<_, ()>::new("no-calls").js_init_script_on_all_frames(NO_CALLS).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Previews::default())
         .manage(phone::StaysOn::default())
-        .on_window_event(phone::closing)
+        .manage(play::Folders::default())
+        .on_window_event(|window, event| {
+            phone::closing(window, event);
+            play::closed(window, event);
+        })
+        .register_uri_scheme_protocol("play", |context, request| play::file(context.app_handle(), context.webview_label(), request.uri()))
         .register_uri_scheme_protocol("preview", |context, request| sealed_page(context.app_handle(), request.uri()))
         .setup(|app| {
             let handle = app.handle().clone();
@@ -240,12 +262,15 @@ fn main() {
             app.manage(fenced.clone());
             let phones = Phones::new(Arc::new(keys::WindowsKeys), Ways::Everywhere, Arc::new(Tailscale::default()), Arc::new(move |e| drop(handle.emit_to("main", "core", e))));
             app.manage(phones.clone());
-            let hears = phones.clone();
+            let (hears, windows) = (phones.clone(), app.handle().clone());
             let config = Config {
                 folder,
                 secrets: Arc::new(keys::WindowsKeys),
                 addresses: Addresses::default(),
-                tell: Arc::new(move |e| hears.heard(e)),
+                tell: Arc::new(move |e| {
+                    play::heard(&windows, &e);
+                    hears.heard(e);
+                }),
                 tools: vec![],
                 runner: Some(fenced),
             };
@@ -254,6 +279,12 @@ fn main() {
             app.manage(core);
             app.manage(updates);
             if opened {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Ok(core) = handle.state::<Core>().inner() {
+                        play::tidy(&handle, core).await;
+                    }
+                });
                 updates::keep_looking(app.handle());
                 let home = Arc::new(phone::Pc::new(app.handle().clone()));
                 // when the password store can't be read, no phone comes in, and everything else goes on
@@ -261,7 +292,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, updates::update, updates::check_update, updates::seen_update, updates::install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_data, start_fresh, start_again, open_link, ready, minimize, maximize, close, phone::phones])
+        .invoke_handler(from_the_screen(tauri::generate_handler![call, updates::update, updates::check_update, updates::seen_update, updates::install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_data, start_fresh, start_again, open_link, ready, minimize, maximize, close, phone::phones, play::play]))
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {

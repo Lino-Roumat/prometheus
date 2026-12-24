@@ -118,10 +118,11 @@ async fn with_the_globe_off_nothing_is_searched() {
     let t = Trial::new(&["ollama"]).await;
     let id = t.ask(None, SMALL, r#"Use: web_search {"query":"fish"}"#).await;
     let m = t.done(&id).await;
-    assert_eq!((m["steps"].as_array().unwrap().len(), t.world.state.searched().len()), (0, 0));
+    // the pretend model asks for it all the same
+    assert_eq!((&m["steps"][0]["state"], t.world.state.searched().len()), (&json!("failed"), 0));
     assert_eq!(t.chat(&id).await["chat"]["web"], false);
     let asked = t.world.state.questions("ollama");
-    assert!(asked[0].get("tools").is_none() && !asked[0]["messages"][0]["content"].as_str().unwrap_or("").contains("web_search"));
+    assert!(!asked[0]["tools"].to_string().contains(r#""name":"web_search""#) && !asked[0]["messages"][0]["content"].as_str().unwrap_or("").contains("web_search"));
 }
 
 #[tokio::test]

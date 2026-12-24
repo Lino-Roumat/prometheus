@@ -104,7 +104,7 @@ async fn cloud_models_get_nothing_until_the_switch_is_on_and_never_learn() {
     assert!(system(&t, "ollama", GEMMA, Some(&p)).await.contains("Lyon"));
     t.call("set", json!({ "key": "memoryCloud", "value": true })).await;
     let s = system(&t, "online", FREE, Some(&p)).await;
-    assert!(s.contains("Lyon") && s.contains("Calm water") && s.contains("cannot save anything"), "{s}");
+    assert!(s.contains("Lyon") && s.contains("Calm water") && s.contains("Nothing is saved to memory by itself"), "{s}");
     t.call("set", json!({ "key": "memoryCloud", "value": false })).await;
     assert!(!system(&t, "online", FREE, Some(&p)).await.contains("Lyon"));
 

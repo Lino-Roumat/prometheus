@@ -31,6 +31,13 @@ test('one file that is too long is left out, and too many words are refused', as
   await expect(open(await make(Object.fromEntries(Array.from({ length: 6 }, (_, n) => [`${n}.txt`, mega]))))).rejects.toEqual({ code: 'zip_too_full' })
 })
 
+test('a zip that goes into a folder may be large: what is too much is only named', async () => {
+  const mega = 'a line of words\n'.repeat(65536)
+  const files = Object.fromEntries(Array.from({ length: 8 }, (_, n) => [`${n}.txt`, mega]))
+  const found = await openZip(await make({ ...files, 'z.png': png }), async (_, bytes) => decode(bytes), true)
+  expect([found.files.length, found.left]).toEqual([6, ['6.txt', '7.txt', 'z.png']])
+})
+
 test('a zip with a password, or one that is damaged, says so', async () => {
   await expect(open(await make({ 'a.txt': 'secret' }, 'tide'))).rejects.toEqual({ code: 'zip_locked' })
   await expect(open(new Blob(['PK not a zip at all']))).rejects.toEqual({ code: 'bad_file' })

@@ -4,7 +4,7 @@
 
 use super::count::Count;
 use super::draft::{held, Draft};
-use super::fit::{cost, described, fit, Hold};
+use super::fit::{cost, described, fit, make_room, Hold};
 use super::job::{Desk, Job};
 use super::prompt;
 use crate::events::{Event, Phase};
@@ -50,6 +50,7 @@ impl Job {
     pub async fn write(&self, draft: &Mutex<Draft>, mut tools: Tools) -> Result<(Ended, Desk)> {
         let mut count = Count::default();
         let mut desk = self.sit_down().await?;
+        make_room(&mut tools, desk.route.memory);
         let mut hold = Hold::new(desk.route.memory, &tools);
         let mut turns = self.read(&hold, &tools)?;
         let (mut round, mut silent, mut cuts, mut refusals, mut lost) = (0, 0, 0, 0, false);

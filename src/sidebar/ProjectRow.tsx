@@ -28,7 +28,7 @@ function Tree({ project: p }: { project: Project }) {
 export function ProjectRow({ project: p, open, onOpen, onMenu }: { project: Project; open?: boolean; onOpen: (open: boolean) => void; onMenu: (e: MouseEvent<HTMLElement>, p: Project) => void }) {
   const page = useApp((s) => s.view === 'project' && s.projectId === p.id)
   const inside = useApp((s) => s.projectId === p.id || s.open?.chat.projectId === p.id)
-  const some = useApp((s) => s.chats.some((c) => c.projectId === p.id))
+  const some = useApp((s) => s.chats.some((c) => c.projectId === p.id && !c.archived))
   const unfolded = some && (open ?? inside)
   return (
     <>

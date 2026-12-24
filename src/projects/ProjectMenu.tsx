@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { archiveProject } from '../archive/state'
 import { mainOf, useApp } from '../store'
 import { text } from '../text'
 import { endMain } from '../threads/state'
@@ -22,6 +23,7 @@ export function ProjectMenu({ project: p }: { project: Project }) {
             <button type="button" className="item" onClick={() => { close(); setOpen('name') }}><Icon name="pen" size={16} />{t.rename}</button>
             <button type="button" className="item" onClick={() => { close(); void saveProject(p.id, { pinned: !p.pinned }) }}><Icon name="pin" size={16} />{p.pinned ? t.unpin : t.pin}</button>
             {begun && <button type="button" className="item" onClick={() => { close(); setOpen('main') }}><Icon name="speech" size={16} />{text.threads.fresh}</button>}
+            <button type="button" className="item" onClick={() => { close(); void archiveProject(p, !p.archived) }}><Icon name="box" size={16} />{p.archived ? text.archive.back : text.archive.put}</button>
             <button type="button" className="item danger" onClick={() => { close(); setOpen('delete') }}><Icon name="close" size={16} />{t.remove}</button>
           </>
         )}

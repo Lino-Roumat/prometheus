@@ -7,6 +7,7 @@ mod names;
 mod outer;
 mod rights;
 mod setup;
+mod shown;
 mod wall;
 
 use crate::{env, key};
@@ -35,6 +36,18 @@ pub fn main() -> i32 {
     }
 }
 
+/// Where a program shows itself.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Seen {
+    /// On a desktop nobody sees.
+    #[default]
+    No,
+    /// On the person's own desktop, with the windows it makes.
+    Window,
+    /// There too, in a text window in which the person can type.
+    Text,
+}
+
 /// One command.
 pub struct Order<'a> {
     /// As typed in the shell.
@@ -42,14 +55,28 @@ pub struct Order<'a> {
     pub folder: &'a Path,
     pub project: &'a Path,
     pub internet: bool,
+    pub seen: Seen,
+}
+
+/// How a program is held. Each way is tried from inside before its first use.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Offline = 0,
+    Online = 1,
+    /// Without internet, at the lowest level of trust: Windows then keeps it from typing into other windows.
+    Shown = 2,
+}
+
+fn way(internet: bool, seen: Seen) -> Way {
+    if internet { Way::Online } else if seen != Seen::No { Way::Shown } else { Way::Offline }
 }
 
 /// Turning on, turning off and using the fence, from Prometheus itself.
 pub struct Fence {
     /// The helper that was installed with Prometheus.
     helper: PathBuf,
-    /// Whether it was seen to hold since Prometheus started, without and with internet.
-    held: Mutex<[bool; 2]>,
+    /// Whether it was seen to hold since Prometheus started, for each `Way`.
+    held: Mutex<[bool; 3]>,
 }
 
 impl Fence {
@@ -64,17 +91,17 @@ impl Fence {
     /// `None` when the person said no to Windows' question. `private` is a folder only they can read.
     pub fn turn_on(&self, private: &Path) -> io::Result<Option<Passwords>> {
         let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
-        *held = [false; 2];
+        *held = Default::default();
         let made = setup::turn_on(&self.helper, private)?;
         if let Some(p) = &made {
-            self.prove(p, false)?;
-            held[0] = true;
+            self.prove(p, Way::Offline)?;
+            held[Way::Offline as usize] = true;
         }
         Ok(made)
     }
 
     pub fn turn_off(&self) -> io::Result<bool> {
-        *self.held.lock().unwrap_or_else(|e| e.into_inner()) = [false; 2];
+        *self.held.lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
         setup::turn_off(&self.helper)
     }
 
@@ -84,9 +111,10 @@ impl Fence {
         let ready = setup::ready().ok_or_else(|| other("the fence is not turned on"))?;
         {
             let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
-            if !held[order.internet as usize] {
-                self.prove(passwords, order.internet)?;
-                held[order.internet as usize] = true;
+            let way = way(order.internet, order.seen);
+            if !held[way as usize] {
+                self.prove(passwords, way)?;
+                held[way as usize] = true;
             }
         }
         let project = plain(order.project);
@@ -96,19 +124,24 @@ impl Fence {
         give(&project, &may_change(&ready, &key.sid, &person))?;
         look_through(&ready, &project);
         guard_git(&ready, &project, &key, &person)?;
-        // left there when a program with internet was stopped
+        // left there when a program with internet, or one the person saw, was stopped
         marks::clear(&key.name, &[&project, &home])?;
-        let line = shell_line(order.line)?;
-        self.order(&line, &plain(order.folder), &project, &home, &key, order.internet, passwords)
+        shown::clear(&ready.group)?;
+        let line = shell_line(order.line, order.seen)?;
+        let mut c = self.order(&line, &plain(order.folder), &project, &home, &key, way(order.internet, order.seen), passwords)?;
+        c.env("FENCE_SEEN", format!("{:?}", order.seen));
+        Ok(c)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn order(&self, line: &str, folder: &str, project: &str, home: &str, key: &key::Key, internet: bool, passwords: &Passwords) -> io::Result<Command> {
+    fn order(&self, line: &str, folder: &str, project: &str, home: &str, key: &key::Key, way: Way, passwords: &Passwords) -> io::Result<Command> {
+        let internet = way == Way::Online;
         let mut c = Command::new(self.copy()?);
         c.arg("run").current_dir(setup::dir());
         c.env("FENCE_LINE", line).env("FENCE_FOLDER", folder).env("FENCE_HOME", home).env("FENCE_SID", &key.sid);
         c.env("FENCE_KEY", &key.name).env("FENCE_PROJECT", project);
-        c.env("FENCE_INTERNET", if internet { "1" } else { "0" }).env("FENCE_PARENT", std::process::id().to_string());
+        c.env("FENCE_INTERNET", if internet { "1" } else { "0" }).env("FENCE_LOW", if way == Way::Offline { "0" } else { "1" });
+        c.env("FENCE_SEEN", "No").env("FENCE_PARENT", std::process::id().to_string());
         c.env("FENCE_PASSWORD", if internet { &passwords.online } else { &passwords.offline });
         // no black window for the helper
         std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
@@ -126,7 +159,7 @@ impl Fence {
     }
 
     /// Tries to get out, from inside. Nothing else is ever started before this has failed to.
-    fn prove(&self, passwords: &Passwords, internet: bool) -> io::Result<()> {
+    fn prove(&self, passwords: &Passwords, way: Way) -> io::Result<()> {
         let ready = setup::ready().ok_or_else(|| other("the fence is not turned on"))?;
         let key = key::of("the fence itself");
         let home = make_home(&ready, &key)?;
@@ -134,14 +167,17 @@ impl Fence {
         fs::create_dir_all(&yard)?;
         let yard = plain(&yard);
         give(&yard, &[allow(&ready.group, rights::CHANGE, true)])?;
-        let line = format!("\"{}\" check {} \"{yard}\"", self.copy()?.display(), if internet { "online" } else { "offline" });
-        let out = self.order(&line, &home, &home, &home, &key, internet, passwords)?.output()?;
+        let line = format!("\"{}\" check {} \"{yard}\"", self.copy()?.display(), if way == Way::Online { "online" } else { "offline" });
+        let out = self.order(&line, &home, &home, &home, &key, way, passwords)?.output()?;
         let said = String::from_utf8_lossy(&out.stdout).trim().to_string();
         if said == check::CLOSED { Ok(()) } else { Err(other(format!("the check failed: {said}"))) }
     }
 
-    /// For when no program runs any more. A program with internet that was stopped leaves its marks.
+    /// For when no program runs any more. One with internet, or one the person saw, leaves its marks when it is stopped.
     pub fn rest(&self, project: &Path) -> io::Result<()> {
+        if let Some(ready) = setup::ready() {
+            shown::clear(&ready.group)?;
+        }
         let project = plain(project);
         let key = key::of(&project).name;
         marks::clear(&key, &[&project, &plain(&setup::dir().join("homes").join(&key))])
@@ -254,18 +290,21 @@ fn seven() -> Option<PathBuf> {
 }
 
 /// The command line that runs `line` in PowerShell and ends with the exit code of what it ran.
-fn shell_line(line: &str) -> io::Result<String> {
+fn shell_line(line: &str, seen: Seen) -> io::Result<String> {
     let old = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
     let shell = seven().unwrap_or(old);
+    // its text window would be gone before anyone could read what went wrong
+    let last = if seen == Seen::Text { "if ($code -or -not $fine) { cmd /c pause }\n" } else { "" };
     let whole = format!(
-        "$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false\n$OutputEncoding=[Console]::OutputEncoding\n$global:LASTEXITCODE=0\n{line}\n$fine=$?\nif ($LASTEXITCODE) {{ exit $LASTEXITCODE }}\nif (-not $fine) {{ exit 1 }}\n"
+        "$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false\n$OutputEncoding=[Console]::OutputEncoding\n$global:LASTEXITCODE=0\n{line}\n$fine=$?\n$code=$LASTEXITCODE\n{last}if ($code) {{ exit $code }}\nif (-not $fine) {{ exit 1 }}\n"
     );
     let coded = base64(&whole.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>());
     // Windows takes no longer command lines
     if coded.len() > 31_000 {
         return Err(other("the command is too long. Write a script file and run that"));
     }
-    Ok(format!("\"{}\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -OutputFormat Text -EncodedCommand {coded}", shell.display()))
+    let quiet = if seen == Seen::Text { "" } else { " -NonInteractive" };
+    Ok(format!("\"{}\" -NoLogo -NoProfile{quiet} -ExecutionPolicy Bypass -OutputFormat Text -EncodedCommand {coded}", shell.display()))
 }
 
 fn base64(all: &[u8]) -> String {
