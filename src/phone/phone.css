@@ -24,8 +24,8 @@
 .bar-title > * { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bar-title > :not(h1) { font-size: .75rem; color: var(--mu); }
 .bar-title h1 { font: 500 .9375rem/1.35 'Inter Variable', sans-serif; letter-spacing: 0; }
-/* the panel has a bar of its own, and so has what is known about a project */
-[data-on='phone'] main:has(.panel, .own) > .topbar:not(.own) { display: none; }
+/* the panel has a bar of its own */
+[data-on='phone'] main:has(.panel) > .topbar { display: none; }
 
 /* everything that opens comes up from the bottom, where the thumb is */
 [data-on='phone'] dialog { inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: calc(100dvh - 40px); border-width: 1px 0 0; border-radius: 16px 16px 0 0; outline: 0; }

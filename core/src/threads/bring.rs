@@ -1,34 +1,36 @@
-//! Results on their way back to the main chat. It hears of them once nothing it gave out is still being
-//! worked on, or with the next thing the person asks there, whichever comes first.
+//! Results on their way back to the chat that gave the jobs. It hears of them once nothing it gave out is still
+//! being worked on, or with the next thing the person asks there, whichever comes first.
 
 use crate::chat::Answers;
 use crate::events::Event;
 use crate::problem::Result;
-use crate::store::{Brought, NewAnswer, NewQuestion, State, RESULTS};
+use crate::store::{Brought, Chat, NewAnswer, NewQuestion, State, RESULTS};
 
 impl Answers {
-    /// The finished threads the main chat has not heard of. With `all`, nothing before every one has ended,
-    /// and then also the ones that did not finish.
-    pub(crate) fn brings(&self, main: &str, all: bool) -> Result<Vec<Brought>> {
-        let jobs = self.store.open_jobs(main)?;
-        if all && jobs.iter().any(|c| self.busy(&c.id)) {
+    /// More is to come of its last answer: it is being written, or it waits for threads of its own.
+    pub(crate) fn unsettled(&self, c: &Chat) -> bool {
+        c.waits || self.busy(&c.id)
+    }
+
+    /// The finished threads this chat has not heard of. With `all`, nothing before every one has ended, and
+    /// then also the ones that did not finish.
+    pub(crate) fn brings(&self, giver: &str, all: bool) -> Result<Vec<Brought>> {
+        let jobs = self.store.given(giver, true)?;
+        if all && jobs.iter().any(|c| self.unsettled(c)) {
             return Ok(vec![]);
         }
         let mut out = vec![];
         for c in jobs {
-            let done = c.last == Some(State::Done) && !self.busy(&c.id);
+            let done = c.last == Some(State::Done) && !self.unsettled(&c);
             if done || all {
                 let answer = if done { self.store.last_message(&c.id)?.map(|m| m.id) } else { None };
                 out.push(Brought { thread: c.id, name: c.title, answer });
             }
         }
-        if out.iter().all(|b| b.answer.is_none()) {
-            out.clear();
-        }
         Ok(out)
     }
 
-    /// An answer ended in this chat. When that was the last one a main chat waited for, it goes on there.
+    /// An answer ended in this chat. When that was the last one another chat waited for, it goes on there.
     pub(crate) fn share(&self, chat: &str) {
         match self.try_share(chat) {
             // it was deleted meanwhile
@@ -39,44 +41,77 @@ impl Answers {
     }
 
     fn try_share(&self, chat: &str) -> Result<()> {
-        let c = self.store.chat(chat)?;
         // whoever pressed Stop wants quiet: what is there comes with their next question
-        if c.last == Some(State::Stopped) {
+        if self.store.chat(chat)?.last == Some(State::Stopped) || self.go_on(chat)? {
             return Ok(());
         }
-        let mains = if c.main { vec![c.id] } else { self.store.mains_of(chat)? };
-        for main in mains {
-            let _one = self.one.lock().unwrap_or_else(|e| e.into_inner());
-            if self.busy(&main) {
-                // it is looked at again when that answer ends
+        let mut next = vec![chat.to_string()];
+        while let Some(chat) = next.pop() {
+            // its threads are still at work, so this was not its last word
+            if self.unsettled(&self.store.chat(&chat)?) {
                 continue;
             }
-            let brings = self.brings(&main, true)?;
-            let c = self.store.chat(&main)?;
-            let model = c.model.as_deref().and_then(|m| self.hub.model(m).ok());
-            let (false, Some(model)) = (brings.is_empty(), model) else { continue };
-            let new = NewAnswer { model: &model, effort: &c.effort, web: c.web };
-            let id = self.store.ask(&main, &NewQuestion { written_by: Some(RESULTS), brings: &brings, ..NewQuestion::default() }, &new)?;
-            self.begin(main.clone(), id, model, c.effort);
-            (self.tell)(Event::Begun { chat_id: main });
+            for giver in self.store.givers(&chat)? {
+                // one that hears nothing new may itself be what another one waits for
+                if !self.go_on(&giver)? {
+                    next.push(giver);
+                }
+            }
         }
         Ok(())
     }
 
-    /// Stops everything the main chat gave out.
-    pub(crate) fn stop_jobs(&self, main: &str) -> Result<()> {
-        self.store.open_jobs(main)?.iter().for_each(|c| self.stop(&c.id));
+    /// Lets a chat go on with what its threads found. False when there is nothing for it to do.
+    fn go_on(&self, giver: &str) -> Result<bool> {
+        let _one = self.one.lock().unwrap_or_else(|e| e.into_inner());
+        if self.busy(giver) {
+            // it is looked at again when that answer ends
+            return Ok(true);
+        }
+        let brings = self.brings(giver, true)?;
+        let c = self.store.chat(giver)?;
+        // The person sees what failed and can go on with it. A thread with a job of its own has to say so itself.
+        let worth = brings.iter().any(|b| b.answer.is_some()) || !brings.is_empty() && c.waits && self.failed(&brings)? && !self.store.givers(giver)?.is_empty();
+        let model = c.model.as_deref().and_then(|m| self.hub.model(m).ok());
+        let (true, Some(model)) = (worth, model) else { return Ok(false) };
+        let new = NewAnswer { model: &model, effort: &c.effort, web: c.web };
+        let id = self.store.ask(giver, &NewQuestion { written_by: Some(RESULTS), brings: &brings, ..NewQuestion::default() }, &new)?;
+        self.begin(c.id.clone(), id, model, c.effort);
+        (self.tell)(Event::Begun { chat_id: c.id });
+        Ok(true)
+    }
+
+    /// None of them was stopped by the person.
+    fn failed(&self, brings: &[Brought]) -> Result<bool> {
+        for b in brings {
+            if self.store.chat(&b.thread)?.last != Some(State::Failed) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Stops everything this chat gave out, and what came of that.
+    pub(crate) fn stop_jobs(&self, giver: &str) -> Result<()> {
+        self.store.below(giver)?.iter().for_each(|t| self.stop(t));
         Ok(())
     }
 
     /// Goes on with the jobs that were stopped, failed, or were cut off when Prometheus closed.
-    pub(crate) fn resume_jobs(&self, main: &str) -> Result<()> {
+    pub(crate) fn resume_jobs(&self, giver: &str) -> Result<()> {
         let _one = self.one.lock().unwrap_or_else(|e| e.into_inner());
-        for c in self.store.open_jobs(main)? {
-            if self.busy(&c.id) || c.last == Some(State::Done) {
+        let mut next = self.store.given(giver, true)?;
+        while !next.is_empty() {
+            let c = next.remove(0);
+            if self.busy(&c.id) {
                 continue;
             }
-            let (Some(last), Some(model)) = (self.store.last_message(&c.id)?, &c.model) else { continue };
+            if c.waits {
+                // it goes on by itself once its own threads are done
+                next.extend(self.store.given(&c.id, true)?);
+                continue;
+            }
+            let (false, Some(last), Some(model)) = (c.last == Some(State::Done), self.store.last_message(&c.id)?, &c.model) else { continue };
             let model = self.hub.model(model)?;
             let id = self.store.answer_again(&last.id, &NewAnswer { model: &model, effort: &c.effort, web: c.web })?;
             self.begin(c.id.clone(), id, model, c.effort);

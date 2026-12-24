@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ChatPage } from './chat/ChatPage'
 import { CreationsPage } from './creations/CreationsPage'
 import { Home } from './Home'
 import { shell } from './host'
 import { SettingsPage } from './settings/SettingsPage'
 import { MemoryPage } from './memory/MemoryPage'
 import { Notice } from './Notice'
-import { Panel, PanelButton } from './panel/Panel'
+import { PanelButton } from './panel/Panel'
 import { onPhone } from './phone/on'
 import { PhoneApp } from './phone/PhoneApp'
 import { ProjectPage } from './projects/ProjectPage'
@@ -14,9 +13,12 @@ import { ProjectsPage } from './projects/ProjectsPage'
 import { projectOf } from './projects/state'
 import { Search } from './sidebar/Search'
 import { Sidebar } from './sidebar/Sidebar'
+import { SplitButton } from './split/SplitButton'
+import { Talk } from './split/Talk'
 import { Stuck } from './Stuck'
 import { goTo, lookForModels, openProject, useApp } from './store'
 import { text } from './text'
+import { nameOf } from './threads/state'
 import { Tour } from './tour/Tour'
 import { Icon } from './ui/Icon'
 import { IconButton } from './ui/parts'
@@ -24,7 +26,9 @@ import { useLook } from './ui/look'
 import { UpdateButton } from './updates/UpdateButton'
 
 function Title() {
-  const title = useApp((s) => (s.view === 'chat' ? s.open?.chat.title : s.view === 'home' && s.projectId ? text.threads.new : '')) ?? ''
+  // beside each other, every conversation has its name above it
+  const title = useApp((s) => (s.view === 'chat' && s.open ? (s.split.length ? '' : nameOf(s.open.chat)) : s.view === 'home' && s.projectId ? text.threads.new : ''))
+  const split = useApp((s) => s.view === 'chat' && s.split.length > 0)
   const inMemory = useApp((s) => s.view === 'memory')
   const project = useApp((s) => projectOf(s, s.view === 'chat' ? s.open?.chat.projectId : s.projectId))
   if (inMemory) {
@@ -37,11 +41,11 @@ function Title() {
     )
   }
   if (!project) return <div className="topbar-title" data-tauri-drag-region>{title}</div>
+  const toProject = <button type="button" onClick={() => openProject(project.id)}>{project.name}</button>
+  if (split) return <div className="topbar-title crumb" data-tauri-drag-region>{toProject}</div>
   return (
     <div className="topbar-title crumb" data-tauri-drag-region>
-      {title
-        ? <button type="button" onClick={() => openProject(project.id)}>{project.name}</button>
-        : <button type="button" onClick={() => goTo('projects')}>{text.projects.title}</button>}
+      {title ? toProject : <button type="button" onClick={() => goTo('projects')}>{text.projects.title}</button>}
       <Icon name="right" size={16} />
       <span data-tauri-drag-region>{title || project.name}</span>
     </div>
@@ -49,11 +53,11 @@ function Title() {
 }
 
 function TopBar() {
-  const inChat = useApp((s) => s.view === 'chat' || (s.view === 'project' && !!s.open))
+  const inChat = useApp((s) => s.view === 'chat')
   return (
     <header className="topbar">
       <Title />
-      {inChat && <PanelButton />}
+      {inChat && <><SplitButton /><PanelButton /></>}
       <UpdateButton />
       <div className="window-buttons">
         <IconButton icon="minimize" size={16} label={text.minimize} onClick={() => void shell('minimize')} />
@@ -108,7 +112,7 @@ function Window() {
       <main>
         <TopBar />
         {view === 'home' && <Home />}
-        {view === 'chat' && <div className="beside"><div className="talk"><ChatPage /></div><Panel /></div>}
+        {view === 'chat' && <Talk />}
         {view === 'projects' && <ProjectsPage />}
         {view === 'project' && <ProjectPage />}
         {view === 'creations' && <CreationsPage />}

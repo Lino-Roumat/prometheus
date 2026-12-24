@@ -47,6 +47,7 @@ test('the agent changes files, says what changed, and all of it can be undone', 
   // the side panel lists the files the chat changed
   const panel = page.getByRole('complementary', { name: 'Side panel' })
   await page.getByRole('button', { name: 'Open side panel' }).click()
+  await panel.getByRole('button', { name: 'This chat' }).click()
   const files = panel.getByRole('region', { name: 'Changed in the project' })
   await expect(files.getByRole('button')).toHaveText(['sail.jsChanged', 'how.mdNew'])
   await files.getByRole('button', { name: 'sail.js' }).click()
@@ -83,6 +84,7 @@ test('it asks before risky steps and does as it is told', async ({ page, open })
   // it still asks after the person looked elsewhere
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('navigation').getByRole('button', { name: /^Boat/ }).click()
+  await page.getByRole('button', { name: 'The main chat needs you' }).click()
   await card.getByRole('button', { name: 'Delete', exact: true }).click()
 
   await expect(card.getByRole('heading')).toHaveText('Delete older.js?')
@@ -113,7 +115,7 @@ test('programs are run only after they were turned on', async ({ page, open }) =
   const run = uses(['run', { command: 'echo ready', why: 'Say hello' }])
   await ask(page, run)
   await expect(answer(page).getByText('There is no tool called "run"')).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Boat', exact: true }).click()
+  await page.locator('.topbar-title').getByRole('button', { name: 'Boat' }).click()
   await page.getByRole('button', { name: 'Turn on' }).click()
   await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0)
   await ask(page, run)

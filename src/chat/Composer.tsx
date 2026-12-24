@@ -3,7 +3,8 @@ import { call } from '../host'
 import { Attach } from '../phone/Attach'
 import { ModelButton } from '../phone/ModelButton'
 import { onPhone } from '../phone/on'
-import { attempt, chosenModel, get, notify, useApp } from '../store'
+import { chosenModel } from '../chosen'
+import { attempt, get, notify, useApp } from '../store'
 import { text } from '../text'
 import { projectOf } from '../projects/state'
 import { IconButton } from '../ui/parts'
@@ -36,8 +37,8 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
     drafts.set(id, n)
     return n
   })
-  // on a phone that would bring up the keyboard before anything was read
-  useEffect(() => { if (!onPhone) area.current?.focus() }, [])
+  // on a phone that would bring up the keyboard before anything was read, and beside others only one is in use
+  useEffect(() => { if (!onPhone && (!chatId || (get().open?.chat.id ?? chatId) === chatId)) area.current?.focus() }, [])
   useLayoutEffect(() => {
     const a = area.current!
     a.style.height = 'auto'

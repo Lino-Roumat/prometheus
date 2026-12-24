@@ -68,7 +68,7 @@ fn last_question(b: &Value) -> String {
         v => v.as_str().unwrap_or("").to_string(),
     };
     // a thread does its own job, and not what the person asked the main chat for
-    all.split_once("\nYour part of it, and only this one:\n").map_or(all.clone(), |(_, job)| job.into())
+    all.split_once("\", and only this one:\n").map_or(all.clone(), |(_, job)| job.into())
 }
 
 /// The question after an answer, whether there was something to remember.

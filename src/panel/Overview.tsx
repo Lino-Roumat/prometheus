@@ -1,8 +1,6 @@
 import { talk } from '../chat/talk'
 import { shell } from '../host'
-import { projectOf } from '../projects/state'
-import { Picture } from '../projects/Picture'
-import { attempt, openProject, useApp } from '../store'
+import { attempt, useApp } from '../store'
 import { text } from '../text'
 import { Icon } from '../ui/Icon'
 import { siteOf } from '../web/sources'
@@ -10,21 +8,21 @@ import { useKnownSources } from '../web/state'
 import { ICONS, titleOf, whatIs } from './Card'
 import { kindOf } from './contents'
 import { Group, Row } from './rows'
-import { useContents, usePanel } from './state'
+import { toggle, useContents, usePanel } from './state'
 
 const t = text.panel
 /** Everything in the chat, to find it again. */
 export function Overview({ hidesChat }: { hidesChat: () => boolean }) {
-  const { found, show, go, toggle } = usePanel()
+  const { found, show, go } = usePanel()
   const { questions, files, changed } = useContents()
   const sources = useKnownSources()
-  const project = useApp((s) => projectOf(s, s.open?.chat.projectId))
+  const chat = useApp((s) => s.open?.chat.id) ?? ''
   const items = [...found.items].sort((a, b) => b.versions.at(-1)!.at - a.versions.at(-1)!.at)
 
   const toQuestion = (id: string) => {
     // in a small window the panel lies over the chat
     if (hidesChat()) toggle()
-    requestAnimationFrame(() => talk.toMessage(id))
+    requestAnimationFrame(() => talk.get(chat)?.(id))
   }
   return (
     <div className="panel-all" tabIndex={-1}>
@@ -42,7 +40,6 @@ export function Overview({ hidesChat }: { hidesChat: () => boolean }) {
       <Group title={t.web} rows={sources.map((s) => (
         <Row key={s.n} icon={<Icon name="globe" />} name={s.title} about={siteOf(s.url)} hint={s.url} onClick={() => void attempt(shell('open_link', { url: s.url }))} />
       ))} />
-      {project && <Group title={t.project} rows={[<Row key={project.id} icon={<Picture icon={project.icon} colour={project.colour} />} name={project.name} onClick={() => openProject(project.id)} />]} />}
       <Group every title={t.questions} rows={questions.map((q) => (
         <Row key={q.id} name={q.body.trim().split('\n')[0] || q.files.map((f) => f.name).join(', ')} onClick={() => toQuestion(q.id)} />
       ))} />

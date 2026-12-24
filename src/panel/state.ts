@@ -2,7 +2,8 @@
 
 import { useMemo, useSyncExternalStore } from 'react'
 import { onPhone } from '../phone/on'
-import { goTo, openChat, useApp } from '../store'
+import { projectOf } from '../projects/state'
+import { get, goTo, openChat, openProject, saveSetting, useApp } from '../store'
 import { text } from '../text'
 import type { OpenChat } from '../types'
 import { contentsOf, type Contents } from './contents'
@@ -18,12 +19,13 @@ export type At =
   | { is: 'file'; id: string }
 
 interface Look {
-  on: boolean
+  /** When it was opened here, counted up, or 0. In a split screen the last one opened is shown. */
+  on: number
   at: At
   /** It has the whole window, and the chat waits behind it. */
   wide: boolean
-  /** Opened from the page of all creations, so that is where "back" leads. */
-  fromAll: boolean
+  /** The page of creations it was opened from, so that is where "back" leads: all of them, or those of a project. */
+  from: 'creations' | { project: string } | null
   /** The answer being written, or the last one that was. */
   watched: string | null
   /** The last piece the panel opened by itself. */
@@ -33,28 +35,91 @@ interface Look {
   /** The person opened the chat at something, so an answer that is being written there is theirs too. */
   picked: boolean
 }
-const START: Look = { on: false, at: { is: 'all' }, wide: false, fromAll: false, picked: false, watched: null, followed: null, mine: null }
+const START: Look = { on: 0, at: { is: 'all' }, wide: false, from: null, picked: false, watched: null, followed: null, mine: null }
+
+export type Part = 'project' | 'chat'
 
 let looks: Record<string, Look> = {}
+let times = 0
+/** Which of its two lists the panel shows for a chat in a project. */
+let part: Part = 'project'
+/** The panel fits beside the chat. Where it would cover the chat it only opens when it is asked for there. */
+let room = true
 const watchers = new Set<() => void>()
+const watch = (w: () => void) => (watchers.add(w), () => void watchers.delete(w))
+const tell = () => watchers.forEach((w) => w())
 function change(chatId: string, to: Partial<Look>) {
   looks = { ...looks, [chatId]: { ...(looks[chatId] ?? START), ...to } }
-  watchers.forEach((w) => w())
+  tell()
 }
+const look = (chatId: string) => looks[chatId] ?? START
+/** Draws a part of the screen again when any of this changes. */
+const useLooks = () => useSyncExternalStore(watch, () => looks)
 
 /** Opens a chat at something that was made in it. */
-export async function openCreation(chatId: string, ref: string) {
-  change(chatId, { on: true, at: { is: 'piece', ref, latest: true }, wide: true, fromAll: true, picked: true })
+export async function openCreation(chatId: string, ref: string, project?: string) {
+  change(chatId, { on: ++times, at: { is: 'piece', ref, latest: true }, wide: true, from: project ? { project } : 'creations', picked: true })
   await openChat(chatId)
 }
 
-// several parts of the screen ask for the same chat, so it is only worked out once
-let last: { open: OpenChat; found: Found } | null = null
-function foundIn(open: OpenChat): Found {
-  if (last?.open.messages !== open.messages || last.open.running?.messageId !== open.running?.messageId) {
-    last = { open, found: findItems(open.messages, open.running?.messageId ?? null) }
+/** The chat whose things the panel shows, or null while it is closed: the one in use, unless something was only
+ *  opened in another one beside it. */
+function shownFor(): string | null {
+  const s = get()
+  const open = s.open?.chat.id
+  if (!open || look(open).on) return open ?? null
+  const other = s.split.map((o) => o.chat.id).filter((id) => look(id).on).sort((a, b) => look(b).on - look(a).on)[0]
+  return other ?? (s.settings.aside && room && !onPhone ? open : null)
+}
+
+/** The same for the screen. */
+export function useShownFor(): string | null {
+  useLooks()
+  useSyncExternalStore(watch, () => room)
+  return useApp(shownFor)
+}
+
+/** Opens or closes the panel. Once closed it stays closed in every chat, and once open it stays open. */
+export function toggle() {
+  const open = get().open?.chat.id
+  if (!open) return
+  const stays = room && !onPhone
+  if (shownFor()) {
+    looks = Object.fromEntries(Object.entries(looks).map(([id, l]) => [id, { ...l, on: 0, wide: false, from: null, mine: l.watched }]))
+    tell()
+    if (stays) void saveSetting({ aside: false })
+  } else {
+    change(open, { on: stays ? 0 : ++times, mine: look(open).watched })
+    if (stays) void saveSetting({ aside: true })
   }
-  return last!.found
+}
+
+/** Keeps an eye on how much room there is, for the part of the screen that holds the chat and the panel. */
+export function watchRoom(box: HTMLElement): () => void {
+  const measure = () => {
+    // the same as in panel.css
+    const now = box.clientWidth > 760
+    if (now === room) return
+    room = now
+    tell()
+  }
+  measure()
+  const seen = new ResizeObserver(measure)
+  seen.observe(box)
+  return () => seen.disconnect()
+}
+
+export function usePart(): [Part, (to: Part) => void] {
+  return [useSyncExternalStore(watch, () => part), (to) => { part = to; tell() }]
+}
+
+// several parts of the screen ask for the same chat, so it is only worked out once
+const known = new WeakMap<OpenChat['messages'], { running: string | null; found: Found }>()
+function foundIn({ messages, running }: OpenChat): Found {
+  const now = running?.messageId ?? null
+  let last = known.get(messages)
+  if (last?.running !== now || !last) known.set(messages, (last = { running: now, found: findItems(messages, now) }))
+  return last.found
 }
 const NOTHING: Found = { items: [], answers: new Map(), places: new Map() }
 
@@ -74,13 +139,16 @@ function shown(found: Found, at: At): Place | null {
   return at.latest ? { item: place.item, version: place.item.versions.length - 1 } : place
 }
 
+/** The panel, as the chat sees it that this part of the screen belongs to. */
 export function usePanel() {
   const found = useFound()
   const chatId = useApp((s) => s.open?.chat.id) ?? ''
   const running = useApp((s) => s.open?.running?.messageId ?? null)
-  const look = useSyncExternalStore((w) => (watchers.add(w), () => watchers.delete(w)), () => looks[chatId] ?? START)
-  const place = useMemo(() => shown(found, look.at), [found, look.at])
-  const show = (at: At) => change(chatId, { on: true, at, fromAll: false, mine: look.watched })
+  const now = useLooks()[chatId] ?? START
+  const on = useShownFor() === chatId
+  const project = useApp((s) => (now.from && now.from !== 'creations' ? projectOf(s, now.from.project) : null))
+  const place = useMemo(() => shown(found, now.at), [found, now.at])
+  const show = (at: At) => change(chatId, { on: ++times, at, from: null, mine: now.watched })
   const go = (ref: string) => {
     const to = found.places.get(ref)
     if (to) show({ is: 'piece', ref, latest: to.version === to.item.versions.length - 1 })
@@ -88,25 +156,29 @@ export function usePanel() {
   return {
     found,
     place,
-    on: look.on,
-    at: look.at,
+    on,
+    at: now.at,
     show,
     go,
     toVersion: (n: number) => place?.item.versions[n] && go(place.item.versions[n].ref),
-    toggle: () => change(chatId, { on: !look.on, wide: false, fromAll: false, mine: look.watched }),
-    wide: look.wide && look.at.is !== 'all',
-    widen: () => change(chatId, { wide: !look.wide }),
-    back: () => (look.fromAll ? goTo('creations') : show({ is: 'all' })),
-    backTo: look.fromAll ? text.creations.back : text.panel.back,
+    wide: now.wide && now.at.is !== 'all',
+    widen: () => change(chatId, { wide: !now.wide }),
+    back: () => {
+      if (project) return openProject(project.id)
+      if (now.from) return goTo('creations')
+      part = 'chat'
+      show({ is: 'all' })
+    },
+    backTo: project ? text.creations.backTo(project.name) : now.from ? text.creations.back : text.panel.back,
     /** Shows something as soon as the model starts writing it, unless the person chose otherwise.
      *  On a phone it would cover the answer, so there the person opens it. */
     follow: () => {
-      const watched = running ?? look.watched
-      if (look.picked) return change(chatId, { picked: false, watched, mine: watched })
+      const watched = running ?? now.watched
+      if (now.picked) return change(chatId, { picked: false, watched, mine: watched })
       // a short piece can be finished before it was ever seen being written
       const newest = watched && found.items.flatMap((i) => i.versions).filter((v) => v.messageId === watched).sort((a, b) => b.at - a.at)[0]
-      if (newest && look.mine !== watched && look.followed !== newest.ref) change(chatId, { on: look.on || !onPhone, at: { is: 'piece', ref: newest.ref, latest: true }, watched, followed: newest.ref })
-      else if (watched !== look.watched) change(chatId, { watched })
+      if (newest && now.mine !== watched && now.followed !== newest.ref) change(chatId, { on: now.on || (onPhone ? 0 : ++times), at: { is: 'piece', ref: newest.ref, latest: true }, watched, followed: newest.ref })
+      else if (watched !== now.watched) change(chatId, { watched })
     },
   }
 }

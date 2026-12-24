@@ -28,11 +28,18 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .chat-link span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* room for the icon, as in the design */
 .pinned-project { min-height: 2.5rem; gap: 12px; }
+.project-row > .icon-button { width: 2.25rem; height: 2.5rem; flex: none; color: var(--mu); }
+.project-row > .pinned-project { padding-right: 0; }
+/* the conversations of a project, under its icon */
+.chat-list .tree { --step: 14px; --from: 18px; padding-bottom: 6px; }
+.chat-list .tree .chat-link { padding-left: calc(30px + var(--depth) * var(--step)); }
+.chat-list .tree .chat-link > svg, .chat-list .tree .branch-mark { flex: none; color: var(--mu); }
+.chat-list .tree > .quiet { margin-left: 20px; color: var(--mu); }
 .chat-row[data-current='true'] .chat-link { font-weight: 500; }
 .chat-row .popover { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); opacity: 0; }
 .chat-row .popover .icon-button { width: 1.875rem; height: 1.875rem; background: var(--act); }
 .chat-row:hover .popover, .chat-row .popover:focus-within, .chat-row .popover:has([aria-expanded='true']) { opacity: 1; }
-.chat-row:hover .chat-link, .chat-row:focus-within .chat-link { padding-right: 40px; }
+.chat-row:not(.project-row):is(:hover, :focus-within) .chat-link { padding-right: 40px; }
 
 .busy { width: 7px; height: 7px; flex: none; background: var(--local); animation: blink 1.2s step-end infinite; }
 /* the same yellow as the sign beside Nano when it asks */

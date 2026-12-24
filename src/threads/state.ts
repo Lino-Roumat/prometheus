@@ -1,9 +1,12 @@
 // What can be done with threads and branches.
 
 import { call } from '../host'
-import { attempt, get, goTo, openProject, refreshChats, set, show } from '../store'
+import { attempt, goTo, openProject, refreshChats, set, show } from '../store'
 import { text } from '../text'
-import type { OpenChat } from '../types'
+import type { Chat, OpenChat } from '../types'
+
+/** What a conversation is called in the lists. The main chat bears the name of its project, which is there already. */
+export const nameOf = (c: Chat): string => (c.main ? text.threads.main : c.title)
 
 /** A new chat with everything up to this answer. */
 export async function branch(messageId: string) {
@@ -23,5 +26,5 @@ export function newThread(projectId: string) {
 export async function endMain(projectId: string) {
   if (!(await attempt(call('end_main', { id: projectId, title: text.threads.until(new Date()) }).then(() => true)))) return
   await refreshChats()
-  if (get().projectId === projectId) openProject(projectId)
+  openProject(projectId)
 }

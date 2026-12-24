@@ -9,8 +9,11 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct From {
     from: usize,
+    /// Only what was made in this project.
+    project_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -30,7 +33,10 @@ impl App {
     pub(crate) fn creation_call(&self, name: &str, args: Value) -> Result<Value> {
         let store = &self.store;
         match name {
-            "creations" => answer(store.makers(given::<From>(args)?.from)?),
+            "creations" => {
+                let f: From = given(args)?;
+                answer(store.makers(f.from, f.project_id.as_deref())?)
+            }
             "creation_mark" => {
                 let m: Mark = given(args)?;
                 answer(store.mark_creation(&m.id, &m.mark)?)

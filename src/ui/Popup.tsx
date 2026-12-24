@@ -19,6 +19,10 @@ function Popup({ point, close, children }: { point: Point; close: () => void; ch
     const down = (e: Event) => {
       if (!node.contains(e.target as Node)) close()
     }
+    // an answer that is being written elsewhere scrolls too, and has nothing to do with this menu
+    const scrolled = (e: Event) => {
+      if ((e.target as Node).contains(point.owner)) close()
+    }
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Tab') {
         close()
@@ -38,13 +42,13 @@ function Popup({ point, close, children }: { point: Point; close: () => void; ch
     }
     document.addEventListener('keydown', key, true)
     document.addEventListener('pointerdown', down, true)
-    document.addEventListener('scroll', down, true)
+    document.addEventListener('scroll', scrolled, true)
     window.addEventListener('resize', close)
     window.addEventListener('blur', close)
     return () => {
       document.removeEventListener('keydown', key, true)
       document.removeEventListener('pointerdown', down, true)
-      document.removeEventListener('scroll', down, true)
+      document.removeEventListener('scroll', scrolled, true)
       window.removeEventListener('resize', close)
       window.removeEventListener('blur', close)
     }

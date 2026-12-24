@@ -37,7 +37,7 @@ export function Working() {
   return (
     <>
       <section className="started">
-        {t.threads.map(([name], n) => <button key={name} type="button"><span>{name}</span><StandNote stand={stands[n]!} /><Icon name="right" size={16} /></button>)}
+        {t.threads.map(([name], n) => <div key={name} className="started-line"><button type="button"><span>{name}</span><StandNote stand={stands[n]!} /><Icon name="right" size={16} /></button></div>)}
       </section>
       <div className="back-from" style={{ visibility: back ? 'visible' : 'hidden' }}>
         <span className="muted">{text.threads.back}</span>

@@ -7,7 +7,7 @@ use super::parts::whole;
 use super::{project, recall};
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
-use crate::store::{FilesLeft, Message, Store, Used, JOB};
+use crate::store::{FilesLeft, Message, Store, Used, JOB, RESULTS};
 use crate::threads::told;
 use crate::tools::Tools;
 use crate::wire::{call_id, Picture, ToolCall, Turn};
@@ -25,7 +25,7 @@ fn instructions(files: bool) -> String {
 }
 
 /// `apart` when the files come with the last question instead.
-fn turn(m: &Message, model: &Model, is_question: bool, added: &Attached, apart: bool) -> Result<Turn> {
+fn turn(store: &Store, m: &Message, model: &Model, is_question: bool, added: &Attached, apart: bool) -> Result<Turn> {
     let mut text = String::new();
     let mut pictures = vec![];
     for f in &m.files {
@@ -41,7 +41,7 @@ fn turn(m: &Message, model: &Model, is_question: bool, added: &Attached, apart: 
         }
     }
     if m.written_by.as_deref() == Some(JOB) {
-        text.push_str(&told::job(&m.said));
+        text.push_str(&told::job(&store.chat(&m.chat_id)?.title, &m.said));
     }
     text.push_str(&m.body);
     Ok(Turn { pictures, ..Turn::new(if m.role == "user" { "user" } else { "assistant" }, text) })
@@ -107,11 +107,13 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
             // an answer that failed before its first word; its question goes with the next one
             continue;
         }
-        let mut t = turn(m, model, n == question, added, apart)?;
+        let mut t = turn(store, m, model, n == question, added, apart)?;
         if !m.brings.is_empty() {
             // the newest results in full as far as they fit, the older ones only so that they are not forgotten
             let room = if n == question { results } else { told::OLDER * m.brings.len() };
-            t.text.insert_str(0, &told::brought(store, m, model.place == Place::Cloud, room)?);
+            // what it shared out was asked by the last question that somebody wrote
+            let job = history[..n].iter().rfind(|q| q.role == "user" && q.written_by.as_deref() != Some(RESULTS)).is_some_and(|q| q.written_by.is_some());
+            t.text.insert_str(0, &told::brought(store, m, model.place == Place::Cloud, room, job)?);
         }
         if m.role == "user" {
             t.text.insert_str(0, &std::mem::take(&mut aside));
@@ -162,7 +164,7 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
             attached = added.with_last(&mut out, m, taken, &asked);
         }
     }
-    if chat.main && !tools.is_empty() {
+    if chat.project_id.is_some() && !tools.is_empty() {
         let last = out.len() - 1;
         out[last].text.insert_str(0, &told::list(store, &chat, model.place == Place::Cloud)?);
     }

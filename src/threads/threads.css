@@ -2,14 +2,22 @@
 .stand { flex: none; display: flex; align-items: center; gap: 7px; color: var(--mu); }
 .stand[data-stand='asks'] { color: var(--tx); font-weight: 500; }
 
-.threads ul { list-style: none; margin: 0 -12px; padding: 0; }
-.threads li > button { width: 100%; min-height: 2.5rem; padding: 0 20px 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 6px; }
-.threads li > button:hover { background: var(--act); }
+/* A tree: each line stands as far in as it is deep, and thin lines lead down to it. */
+.tree { --step: 18px; }
+.tree > * { position: relative; }
+.tree > *::before { content: ''; position: absolute; inset: 0 auto 0 var(--from, 12px); width: calc(var(--depth, 0) * var(--step)); pointer-events: none; background: repeating-linear-gradient(to right, transparent 0 7px, var(--line2) 7px calc(7px + var(--hair, 1px)), transparent calc(7px + var(--hair, 1px)) var(--step)); }
+
+.threads ul { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.threads li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.threads li:hover { background: var(--act); }
+.threads li > button:not(.icon-button) { flex: 1; min-width: 0; min-height: 3rem; padding: 0 8px 0 calc(12px + var(--depth, 0) * var(--step)); display: flex; align-items: center; gap: 10px; }
 .threads li > button > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.threads li > button > svg { flex: none; color: var(--mu); }
 .threads li small { flex: none; color: var(--mu); }
 .threads li .stand[data-stand='asks'] { color: var(--tx); }
-.threads li[data-under='true'] > button { padding-left: 28px; }
-.threads .quiet { align-self: flex-start; margin-left: -10px; color: var(--mu); }
+.threads li > .icon-button { margin-right: 4px; opacity: 0; }
+.threads li:is(:hover, :focus-within) > .icon-button, .threads li > .icon-button[aria-expanded='true'] { opacity: 1; }
+.threads > .quiet { align-self: flex-start; margin: 8px 0 0 2px; color: var(--mu); }
 .branch-mark { display: flex; flex: none; color: var(--mu); }
 
 .threads-card ol { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
@@ -25,17 +33,21 @@
 .threads-card li p { margin: 0; padding: 0 28px 14px 32px; font-size: .875rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 .started { padding: 0 20px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); font-size: .9375rem; }
-.started > button { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 14px; }
-.started > button span { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.started > button svg { flex: none; color: var(--mu); }
-.started > button:hover svg { color: var(--tx); }
+.started-line { display: flex; align-items: center; gap: 4px; }
+.started-line > button:first-child { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 14px; }
+.started-line > button:first-child > span { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.started-line svg { flex: none; color: var(--mu); }
+.started-line > button:hover svg { color: var(--tx); }
+.started-line > .icon-button { margin-right: -8px; }
 .started > * + * { border-top: 1px solid var(--line); }
-.started > div { padding: 10px 0; }
+.started-all { padding: 10px 0; }
 .started .button { font-size: .875rem; }
 
-.by-itself { align-self: stretch; max-width: none; align-items: stretch; }
+/* what came by itself was not said by the person, so it doesn't stand on their side */
+.question.by-itself { align-self: stretch; max-width: none; align-items: stretch; }
 .back-from { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .875rem; }
 .question:not(.by-itself) > .back-from { justify-content: flex-end; margin-bottom: 8px; }
+.back-from .chip { max-width: 100%; }
 .back-from .chip { height: 2.125rem; }
 .back-from button.chip:hover { background: var(--soft2); }
 .back-from [data-done='false'] { color: var(--mu); }

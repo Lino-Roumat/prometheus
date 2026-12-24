@@ -27,11 +27,10 @@ test('a project is made, and its instructions and files reach the model', async 
 
   await ask(page, 'hola')
   await expect(answer(page)).toContainText('You said: hola')
-  // the main chat stays on the page of its project, and is the project in the list of chats
-  await expect(page.locator('.topbar-title')).toContainText('Learn Spanish')
+  await expect(page.locator('.topbar-title')).toHaveText('Learn SpanishMain chat')
+  // it is the project in the list of chats, which opens the page again
+  await side(page).getByRole('region', { name: 'Recent chats' }).getByRole('button', { name: 'Learn Spanish', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Learn Spanish', level: 1 })).toBeVisible()
-  await expect(side(page).getByRole('region', { name: 'Recent chats' }).getByRole('button')).toHaveText(['Learn Spanish'])
-
   await about(page).getByText('nouns.txt').hover()
   await about(page).getByRole('button', { name: 'Remove nouns.txt' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
@@ -78,7 +77,7 @@ test('chats move into a project, and stay when it is deleted', async ({ page, op
   await page.getByRole('button', { name: 'Move to a project' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Sea' }).click()
   await page.locator('.topbar-title').getByRole('button', { name: 'Sea' }).click()
-  await expect(page.getByRole('region', { name: 'Threads', exact: true }).getByRole('listitem')).toHaveText([/Softer water waves.*Today/])
+  await expect(page.getByRole('region', { name: 'Conversations', exact: true }).getByRole('listitem')).toHaveText([/Softer water waves.*Today/])
 
   await page.getByRole('button', { name: 'Options for Sea' }).click()
   await page.getByRole('button', { name: 'Delete' }).click()
@@ -105,6 +104,7 @@ test('a project goes on with the model last used in it', async ({ page, open }) 
   await pickModel(page, 'Mistral Small')
   await ask(page, 'hello')
   await expect(answer(page)).toContainText('You said: hello')
+  await side(page).getByRole('button', { name: 'Quiet', exact: true }).click()
   await page.getByRole('button', { name: 'New thread' }).click()
   await expect(model).toContainText('Mistral Small')
   await side(page).getByRole('button', { name: 'New chat' }).click()

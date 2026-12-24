@@ -27,12 +27,13 @@ fn file_name(wanted: &str, ending: &str, used: &mut HashSet<String>) -> String {
     name
 }
 
-fn page(title: &str, messages: &[Message]) -> String {
+/// `giver` is what the chat is called that gave this one a job.
+fn page(title: &str, giver: &str, messages: &[Message]) -> String {
     let mut out = format!("# {title}\n");
     let mut known = vec![];
     for m in messages {
         let who = match m.written_by.as_deref() {
-            Some(JOB) => "The main chat",
+            Some(JOB) => giver,
             Some(_) => "Prometheus",
             None if m.role == "user" => "You",
             None => m.model_name.as_deref().unwrap_or("Answer"),
@@ -96,7 +97,8 @@ fn write_all(store: &Store, to: &Path) -> Result<usize> {
     let mut all = vec![];
     let chats = store.chats()?;
     for chat in &chats {
-        add(format!("Chats/{}", file_name(&chat.title, ".md", &mut pages)), page(&chat.title, &store.messages(&chat.id)?).as_bytes())?;
+        let giver = chats.iter().find(|c| chat.parent.as_ref() == Some(&c.id)).filter(|c| !c.main).map_or("The main chat", |c| &c.title);
+        add(format!("Chats/{}", file_name(&chat.title, ".md", &mut pages)), page(&chat.title, giver, &store.messages(&chat.id)?).as_bytes())?;
         let messages = store.all_messages(&chat.id)?;
         attached.extend(messages.iter().flat_map(|m| m.files.clone()));
         all.push(json!({ "chat": chat, "messages": messages }));

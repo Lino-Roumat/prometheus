@@ -1,5 +1,6 @@
 import { unsentWords } from '../chat/drafts'
 import { shell } from '../host'
+import { openBeside } from '../split/state'
 import { attempt, get, openChat, saveSetting, set } from '../store'
 import type { Update } from '../types'
 
@@ -7,7 +8,7 @@ import type { Update } from '../types'
 export async function restart() {
   if (get().restarting) return
   set({ restarting: true })
-  await saveSetting({ back: { chat: get().open?.chat.id ?? null, words: unsentWords() } })
+  await saveSetting({ back: { chat: get().open?.chat.id ?? null, beside: get().split.map((o) => o.chat.id), words: unsentWords() } })
   const closing = await attempt(shell('install_update').then(() => true))
   if (closing) return
   await saveSetting({ back: null })
@@ -28,5 +29,8 @@ export async function comeBack() {
   const { back } = get().settings
   if (!back) return
   void saveSetting({ back: null })
-  if (get().chats.some((c) => c.id === back.chat)) await openChat(back.chat!)
+  const there = (id: string) => get().chats.some((c) => c.id === id)
+  if (!back.chat || !there(back.chat)) return
+  for (const id of (back.beside ?? []).filter(there)) await openBeside(id)
+  await openChat(back.chat)
 }

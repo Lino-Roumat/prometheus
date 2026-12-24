@@ -1,4 +1,5 @@
-import { choose, chosenModel, useApp, webOn } from '../store'
+import { choose, chosenModel, webOn } from '../chosen'
+import { useApp } from '../store'
 import { text } from '../text'
 import { IconButton } from '../ui/parts'
 import './web.css'

@@ -130,10 +130,10 @@ impl Store {
 
     /// The finished answers with a block of code in them, from the version of each chat that is on screen.
     /// A branch only counts for what was written in it, or everything before it would be there twice.
-    /// `from` is how many chats to pass over, the one used last being the first.
-    pub fn makers(&self, from: usize) -> Result<Makers> {
+    /// `from` is how many chats to pass over, the one used last being the first. `project` for only its chats.
+    pub fn makers(&self, from: usize, project: Option<&str>) -> Result<Makers> {
         let db = self.db();
-        let ids: Vec<String> = db.prepare("SELECT id FROM chats ORDER BY updated_at DESC, id")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let ids: Vec<String> = db.prepare("SELECT id FROM chats WHERE ?1 IS NULL OR project_id = ?1 ORDER BY updated_at DESC, id")?.query_map([project], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let mut line = db.prepare(
             "WITH RECURSIVE line (id, parent, depth) AS (
                SELECT m.id, m.parent_id, 0 FROM chats c JOIN messages m ON m.id = c.head WHERE c.id = ?1
@@ -181,9 +181,9 @@ mod tests {
                 INSERT INTO messages (id, chat_id, role, body, state, created_at) VALUES ('m{n}', 'c{n}', 'assistant', '{body}', 'done', 1);")).unwrap();
         }
         let ids = |m: &Makers| m.chats.iter().map(|c| c.chat_id.clone()).collect::<Vec<_>>();
-        let first = store.makers(0).unwrap();
+        let first = store.makers(0, None).unwrap();
         assert_eq!((ids(&first), first.next), (vec!["c3".to_string(), "c2".into()], Some(2)));
-        let last = store.makers(2).unwrap();
+        let last = store.makers(2, None).unwrap();
         assert_eq!((ids(&last), last.next), (vec!["c1".to_string()], None));
     }
 }

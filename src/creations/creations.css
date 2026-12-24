@@ -12,6 +12,16 @@
 .creation small span { display: flex; align-items: center; gap: 6px; }
 .creations .gone { margin-top: 20px; }
 .creations > header .pick { flex-basis: auto; }
+/* on the page of a project they are a part of it, so they are smaller */
+.made ul { margin-top: 12px; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 12px; }
+.made li { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.made li > .icon-button { top: 10px; right: 8px; }
+.made .creation { min-height: 0; padding: 16px; gap: 6px; }
+.made .creation b { margin-top: 8px; font: 500 .9375rem/1.35 'Inter Variable', sans-serif; letter-spacing: 0; }
+.made .creation .muted { font-size: .8125rem; }
+.made .creation small { margin-top: 8px; }
+.made > .quiet { margin: 8px 0 0 -8px; color: var(--mu); }
+
 .creations-empty { padding: 72px 28px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .creations-empty p { max-width: 30rem; margin-bottom: 12px; line-height: 1.55; }
 

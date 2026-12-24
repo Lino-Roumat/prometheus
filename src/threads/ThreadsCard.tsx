@@ -24,6 +24,7 @@ export const givenIn = (s: Step): GivenThread[] => (value(s, 'threads') as Given
 export function ThreadsCard({ step, m }: { step: Step; m: Message }) {
   const calm = useCalm()
   const all = givenIn(step)
+  const over = (value(step, 'over') as string[] | undefined) ?? []
   const [left, setLeft] = useState<number[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const [sent, setSent] = useState(false)
@@ -53,6 +54,7 @@ export function ThreadsCard({ step, m }: { step: Step; m: Message }) {
           </li>
         ))}
       </ol>
+      {over.length > 0 && <p className="muted">{t.over(all.length, over)}</p>}
       <div className="actions">
         <Button kind="main" disabled={!calm || sent || !picked.length} onClick={() => void reply(true)}>{t.start(picked.length)}</Button>
         <Button disabled={!calm || sent} onClick={() => void reply(false)}>{t.no}</Button>

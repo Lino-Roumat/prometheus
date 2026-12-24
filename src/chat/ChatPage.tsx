@@ -54,7 +54,8 @@ export function ChatPage() {
   const busy = useApp((s) => s.busy.includes(id))
   const { box, inside, away, toEnd, toMessage } = useFollow(id, open.messages.length)
   useEffect(() => {
-    talk.toMessage = toMessage
+    talk.set(id, toMessage)
+    return () => void talk.delete(id)
   })
   return (
     <>

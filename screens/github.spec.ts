@@ -64,7 +64,7 @@ test('a project works on a repository, and the person decides what is sent', asy
   await card(page).getByRole('button', { name: 'Send to GitHub' }).click()
   await expect(answer(page).getByRole('region', { name: 'Sent to GitHub' })).toContainText('Comment on pull request #9', { timeout: 15_000 })
 
-  await page.getByRole('button', { name: 'My boat', exact: true }).click()
+  await page.locator('.topbar-title').getByRole('button', { name: 'My boat' }).click()
   await expect(section(page).getByText('On pull request #9, Raise a flag')).toBeVisible()
   await expect(section(page).getByText('1 changed file not on GitHub yet')).toBeVisible()
   await section(page).getByRole('button', { name: 'Options for the repository' }).click()

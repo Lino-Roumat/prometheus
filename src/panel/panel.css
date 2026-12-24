@@ -1,6 +1,6 @@
 /* The side panel, and the cards that open it. */
 .beside { flex: 1; min-height: 0; display: flex; container: beside / inline-size; }
-.talk { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.talk { flex: 1; min-width: 0; min-height: 0; }
 /* the bar sets its own size for buttons */
 .topbar .panel-button { width: 48px; height: 47px; border-radius: 0; }
 .panel-button[aria-pressed='true'] { background: var(--act); color: var(--tx); }

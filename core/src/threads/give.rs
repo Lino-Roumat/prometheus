@@ -5,13 +5,14 @@ use crate::chat::{cut, Answers};
 use crate::events::Event;
 use crate::models::{Model, Place};
 use crate::problem::Result;
-use crate::store::{Chat, NewAnswer, NewChat, NewQuestion, JOB};
+use crate::store::{Chat, NewAnswer, NewChat, NewQuestion, JOB, RESULTS};
 use crate::tools::{At, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-/// More than this at once is a model that cuts too fine.
+/// The list a person sees is never longer than this. The rest can follow, because a small model that is told no
+/// says that it started them all the same.
 const MOST: usize = 8;
 const NAME: usize = 60;
 /// How many of the person's last questions go along with a job, and how much of each, in letters.
@@ -20,12 +21,18 @@ const LONG: usize = 2000;
 
 const HINT: &str = "This is the main chat of the project: here the person says what they want, and larger work is done in threads. When they want something made of several parts, such as acts, chapters, pages, topics or options to compare, don't write those parts here, not even as a first draft. Call start_threads right away with one thread for each part, all in one call: the person sees that list and decides. The same when they ask for threads or agents. Questions, small talk and single pieces of work you answer yourself, right here.";
 
+/// For a thread the person started.
+const OWN: &str = "The work of this chat you do yourself, right here, also when it has a few parts, such as a plan, an outline or a scene. But when the person wants several long texts, such as the chapters of a guide or a book, don't write those here: call start_threads right away with one thread for each text, all in one call. The same when the person asks for threads or agents. They see that list and decide, and if they say no, you do all of it here.";
+
+/// For a thread that was given a job. That was already cut to size, and while it waits for a yes, everyone waits.
+const GIVEN: &str = "Do all of the job of this chat yourself, right here, also when it has several parts. Call start_threads only when the job or the person says in so many words to use threads or agents: then one thread for each part, all in one call. The person sees that list and decides, and if they say no, you do all of it here.";
+
 /// Small models would rather guess than ask, and a guess costs the work of every thread.
 const UNKNOWN: &str = " This project is new and says nothing yet about what it is. When the person wants work on something of theirs and doesn't say what it is about, start nothing and write no draft: ask them in one short question first.";
 
 pub struct Give {
     pub all: Answers,
-    /// The main chat.
+    /// The chat that gives the work.
     pub chat: Chat,
     pub model: Model,
     pub effort: String,
@@ -88,8 +95,19 @@ impl Give {
         Ok(!said && self.all.store.messages(&self.chat.id)?.len() <= 2)
     }
 
+    /// The threads that may get more to do. For a thread only its own, or two could wait for each other.
+    fn there(&self) -> Result<Vec<Chat>> {
+        let store = &self.all.store;
+        let mut all = store.threads(self.chat.project_id.as_deref().unwrap_or_default(), &self.chat.id, self.model.place == Place::Cloud)?;
+        if !self.chat.main {
+            let own: Vec<String> = store.given(&self.chat.id, false)?.into_iter().map(|c| c.id).collect();
+            all.retain(|c| own.contains(&c.id));
+        }
+        Ok(all)
+    }
+
     fn lines(&self, inputs: &Value) -> Result<Vec<Line>> {
-        let project = self.chat.project_id.as_deref().unwrap_or_default();
+        let all = self.there()?;
         let mut out: Vec<Line> = vec![];
         for j in jobs(inputs) {
             let name = short(&j.name);
@@ -97,24 +115,30 @@ impl Give {
             if out.iter().any(|l| l.name.to_lowercase() == name.to_lowercase()) {
                 continue;
             }
-            let there = by_name(&self.all.store, project, &self.chat.id, self.model.place == Place::Cloud, &name)?.filter(|c| c.title.to_lowercase() == name.to_lowercase());
+            let there = by_name(all.clone(), &name).filter(|c| c.title.to_lowercase() == name.to_lowercase());
             out.push(Line { name, job: j.job.trim().into(), chat: there.map(|c| c.id) });
         }
         Ok(out)
     }
 
+    /// A thread with a job passes on what came with that.
     fn said(&self, answer: &str) -> Result<Said> {
         let mut out = Said::default();
         let before = self.all.store.messages_before(answer)?;
-        let own: Vec<_> = before.iter().filter(|m| m.role == "user" && m.written_by.is_none()).collect();
+        let own: Vec<_> = before.iter().filter(|m| m.role == "user" && m.written_by.as_deref() != Some(RESULTS)).collect();
         for m in &own[own.len().saturating_sub(SAID)..] {
-            out.words.extend(Some(cut(&m.body, LONG)).filter(|w| !w.is_empty()));
+            if m.written_by.is_some() {
+                out.words.extend(m.said.iter().cloned());
+            } else {
+                out.words.extend(Some(cut(&m.body, LONG)).filter(|w| !w.is_empty()));
+            }
             for f in &m.files {
                 if !out.files.contains(&f.id) {
                     out.files.push(f.id.clone());
                 }
             }
         }
+        out.words.drain(..out.words.len().saturating_sub(SAID));
         Ok(out)
     }
 
@@ -138,10 +162,10 @@ impl Give {
         let _one = self.all.one.lock().unwrap_or_else(|e| e.into_inner());
         let web = self.all.store.chat(&self.chat.id)?.web;
         let said = self.said(answer)?;
-        self.all.hold_threads(&self.chat.id);
+        self.all.hold_threads(&self.chat.id, answer)?;
         for n in picked {
             // the person may have asked something in it while the list was waiting
-            if lines[*n].chat.as_ref().is_some_and(|c| self.all.busy(c)) {
+            if lines[*n].chat.as_ref().is_some_and(|c| self.all.store.chat(c).is_ok_and(|c| self.all.unsettled(&c))) {
                 lines[*n].chat = None;
             }
             lines[*n].chat = Some(self.begin(&lines[*n], &said, web)?);
@@ -164,6 +188,9 @@ impl Tool for Give {
     }
 
     fn hint(&self) -> String {
+        if !self.chat.main {
+            return if self.chat.parent.is_some() { GIVEN } else { OWN }.into();
+        }
         let first = if self.knows_nothing().unwrap_or(false) { UNKNOWN } else { "" };
         format!("{HINT}{first}")
     }
@@ -176,12 +203,11 @@ impl Tool for Give {
         if lines.is_empty() {
             return Outcome::failed("Nothing was started. Give a list of threads, each with a name and a job.", Value::Null);
         }
-        if lines.len() > MOST {
-            return Outcome::failed(format!("Nothing was started. {MOST} threads at once is the most: put small jobs together."), Value::Null);
-        }
+        let over = lines.split_off(MOST.min(lines.len()));
         let shown = json!({ "threads": lines });
         let mut question = shown.clone();
         question["ask"] = json!({ "what": "threads" });
+        question["over"] = json!(over.iter().map(|l| &l.name).collect::<Vec<_>>());
         let reply = at.ask(question).await;
         if !reply.yes {
             return Outcome::refused(&reply, shown);
@@ -194,7 +220,10 @@ impl Tool for Give {
         }
         let (started, left): (Vec<_>, Vec<_>) = lines.into_iter().enumerate().partition(|(n, _)| picked.contains(n));
         let (started, left): (Vec<Line>, Vec<Line>) = (started.into_iter().map(|(_, l)| l).collect(), left.into_iter().map(|(_, l)| l).collect());
-        let without = if left.is_empty() { String::new() } else { format!(" The person left out {}.", names(&left)) };
+        let mut without = if left.is_empty() { String::new() } else { format!(" The person left out {}.", names(&left)) };
+        if !over.is_empty() {
+            without.push_str(&format!(" Not started, because {MOST} at once is the most: {}. Say that these can follow when the others are back.", names(&over)));
+        }
         let shown = json!({ "threads": started });
         Outcome::done(
             format!("Started: {}.{without} They have only just begun: nothing is done yet, and their results come to this chat by themselves. Tell the person that in one short sentence, then stop. Don't do their jobs here and don't guess what they will find.", names(&started)),
