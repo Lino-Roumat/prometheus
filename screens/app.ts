@@ -19,6 +19,8 @@ const press = (key: 'BACK' | 'HOME') => adb('shell', 'input', 'keyevent', `KEYCO
 /** What the person has in front of them, which may be another app. */
 const inFront = () => /mCurrentFocus=.*?([\w.]+\/[\w.]+)/.exec(adb('shell', 'dumpsys', 'window'))?.[1] ?? ''
 
+const open = (...more: string[]) => adb('shell', 'am', 'start', '-W', '-n', `${APP}/.Screen`, ...more)
+
 /** What stands on the screen of the phone, in the app or anywhere else. */
 const written = () => {
   try {
@@ -91,12 +93,21 @@ async function screen(phone: AndroidDevice): Promise<Page> {
   return page
 }
 
+/** The person swipes the app away and opens it again. */
+async function reopen(phone: AndroidDevice): Promise<Page> {
+  adb('shell', 'am', 'force-stop', APP)
+  await until('the page of the app that was closed is gone', () => !phone.webViews().length)
+  open()
+  return screen(phone)
+}
+
 /** Hangs the code on the wall that the camera of the pretend phone looks at. */
 async function showCamera(code: { path: string; size: number }) {
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 800, height: 800 } })
   await page.setContent(`<body style="margin:0;background:#fff"><svg viewBox="-4 -4 ${code.size + 8} ${code.size + 8}" shape-rendering="crispEdges"><path d="${code.path}"/></svg>`)
-  const picture = `${process.cwd()}/${PICTURES}/code.png`
+  // always another one, because the camera keeps the picture it has under a name
+  const picture = `${process.cwd()}/${PICTURES}/code-${Date.now()}.png`
   await page.screenshot({ path: picture })
   await browser.close()
   adb('emu', 'virtualscene-image', 'wall', picture)
@@ -116,7 +127,6 @@ const say = async (page: Page, words: string) => {
   await main(answer(page).getByRole('button', { name: 'Copy answer' })).toBeVisible()
 }
 const files = () => adb('shell', 'ls', '/sdcard/Download')
-const open = (...more: string[]) => adb('shell', 'am', 'start', '-W', '-n', `${APP}/.Screen`, ...more)
 
 try {
   adb('install', '-r', process.argv[2]!)
@@ -202,9 +212,7 @@ try {
   })
 
   await step('opens again where the chats are', async () => {
-    adb('shell', 'am', 'force-stop', APP)
-    open()
-    page = await screen(phone)
+    page = await reopen(phone)
     await main(box(page)).toBeVisible()
     await button(page, 'Open the menu').click()
     await main(page.getByRole('dialog')).toContainText('Softer water waves')
@@ -219,9 +227,7 @@ try {
 
   await step('says when the PC is away', async () => {
     pc.stop()
-    adb('shell', 'am', 'force-stop', APP)
-    open()
-    page = await screen(phone)
+    page = await reopen(phone)
     await main(page.getByRole('heading', { name: 'Your PC can’t be reached' })).toBeVisible()
   })
 

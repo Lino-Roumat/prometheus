@@ -62,6 +62,8 @@ class Screen : ComponentActivity() {
     /** The way back doesn't lead to pages before this one. */
     private var first = true
     private var drawn = false
+    /** Unknown until the first page said so. */
+    private var darkPage: Boolean? = null
     private var left = 0L
 
     private val network = object : ConnectivityManager.NetworkCallback() {
@@ -126,10 +128,18 @@ class Screen : ComponentActivity() {
         web.destroy()
     }
 
-    /** The web view asks the theme whether it is dark, and the theme only changes when it is set again. */
+    /**
+     * The phone became dark or light. The web view asks the theme which it is, the theme only changes when it is set
+     * again, and the web view only asks when one of its settings changes.
+     */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         theme.applyStyle(R.style.Prometheus, true)
+        val same = web.settings.minimumLogicalFontSize
+        web.settings.minimumLogicalFontSize = same + 1
+        web.settings.minimumLogicalFontSize = same
+        // the bars follow the page, which may have a look of its own, and not the phone
+        paper.post(::bars)
     }
 
     // ---- which page is shown
@@ -217,12 +227,16 @@ class Screen : ComponentActivity() {
 
     private fun look(colour: String, dark: Boolean) {
         paper.setBackgroundColor(colour.trim().toColorInt())
-        WindowCompat.getInsetsController(window, paper).apply {
-            isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
-        }
+        darkPage = dark
+        bars()
         drawn = true
         paper.invalidate()
+    }
+
+    private fun bars() = WindowCompat.getInsetsController(window, paper).run {
+        val light = !(darkPage ?: return)
+        isAppearanceLightStatusBars = light
+        isAppearanceLightNavigationBars = light
     }
 
     private fun outside(address: Uri) {
