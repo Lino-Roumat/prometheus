@@ -150,13 +150,14 @@ impl Toolbox {
         if chat.web {
             tools.extend(web::offered(&self.web, &self.store, model));
         }
-        if let Some(project) = &chat.project_id {
-            let project = self.store.project(project)?;
-            if let Some(session) = self.agent.session(&project)? {
-                tools.extend(self.agent.tools(&session));
-                tools.extend(self.github.tools(&project, &session));
-            }
+        let project = chat.project_id.as_ref().map(|id| self.store.project(id)).transpose()?;
+        let session = project.as_ref().map(|p| self.agent.session(p)).transpose()?.flatten();
+        let place = project.as_ref().zip(session.as_ref());
+        if let Some((project, session)) = place {
+            tools.extend(self.agent.tools(session));
+            tools.extend(self.github.tools(project, session));
         }
+        tools.extend(self.github.keeping(place));
         Ok(tools)
     }
 }

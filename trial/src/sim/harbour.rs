@@ -32,9 +32,7 @@ impl Default for Harbour {
     fn default() -> Self {
         let h = Harbour { dir: tempfile::tempdir().unwrap(), works: AtomicUsize::new(0) };
         for name in ["lino/boat", "lino/pier"] {
-            let at = h.at(name);
-            fs::create_dir_all(&at).unwrap();
-            git(&at, &["init", "-q", "--bare", "-b", "main"]);
+            h.make(name);
         }
         h.push("lino/boat", "main", "Begin", &[("README.md", "# Boat\n\nA small boat.\n"), (".gitignore", "dist/\n"), ("src/old.js", "export const oars = 2\n"), ("src/sail.js", "export const height = 4\nexport const width = 2\n")]);
         h.push("lino/boat", "main", "Add the tests", &[("test/sail.test.js", "// the sail is a rectangle\n")]);
@@ -48,8 +46,29 @@ impl Harbour {
         self.dir.path().join(format!("{repo}.git"))
     }
 
+    /// An empty repository.
+    pub fn make(&self, repo: &str) {
+        let at = self.at(repo);
+        fs::create_dir_all(&at).unwrap();
+        git(&at, &["init", "-q", "--bare", "-b", "main"]);
+    }
+
     /// Someone sends a change to a branch, which begins at the main one when it is new.
     pub fn push(&self, repo: &str, branch: &str, message: &str, files: &[(&str, &str)]) {
+        self.edit(repo, branch, message, |work| {
+            for (name, text) in files {
+                let file = work.join(name);
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(file, text).unwrap();
+            }
+        });
+    }
+
+    pub fn remove(&self, repo: &str, branch: &str, file: &str) {
+        self.edit(repo, branch, "Take it out", |work| fs::remove_file(work.join(file)).unwrap());
+    }
+
+    fn edit(&self, repo: &str, branch: &str, message: &str, how: impl Fn(&Path)) {
         let work = self.dir.path().join(format!("work{}", self.works.fetch_add(1, Relaxed)));
         fs::create_dir(&work).unwrap();
         let from = self.at(repo);
@@ -60,11 +79,7 @@ impl Harbour {
                 git(&work, &["reset", "-q", "--hard", "FETCH_HEAD"]);
             }
         }
-        for (name, text) in files {
-            let file = work.join(name);
-            fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(file, text).unwrap();
-        }
+        how(&work);
         git(&work, &["add", "-A", "-f"]);
         git(&work, &["commit", "-q", "-m", message]);
         git(&work, &["push", "-q", from.to_str().unwrap(), &format!("HEAD:refs/heads/{branch}")]);
@@ -95,6 +110,10 @@ impl Harbour {
     pub fn read(&self, repo: &str, branch: &str, file: &str) -> Option<String> {
         let out = command(&self.at(repo), &["show", &format!("{branch}:{file}")]).output().unwrap();
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into())
+    }
+
+    pub fn files(&self, repo: &str, branch: &str) -> Vec<String> {
+        git(&self.at(repo), &["ls-tree", "-r", "--name-only", branch]).lines().map(String::from).collect()
     }
 
     pub fn log(&self, repo: &str, branch: &str, format: &str) -> Vec<String> {

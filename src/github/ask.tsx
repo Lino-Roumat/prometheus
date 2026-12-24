@@ -13,13 +13,15 @@ const f = t.facts
 const FEW = 6
 
 /** One file of a pull request, as core/src/github/bundle.rs sends it. */
-interface One {
+export interface One {
   kind: 'new' | 'changed' | 'deleted' | 'moved'
   path: string
   added: number
   removed: number
   diff?: string
   secret: boolean
+  /** Too long to be shown with all the others. */
+  big?: boolean
 }
 
 function File({ one }: { one: One }) {
@@ -32,24 +34,35 @@ function File({ one }: { one: One }) {
         {one.diff == null ? <small className="amount">{t.binary}</small> : <small className="amount"><ins>+{one.added}</ins> <del>−{one.removed}</del></small>}
         <Icon name={open ? 'down' : 'right'} size={16} />
       </button>
-      {open && (one.diff ? <Diff text={one.diff} /> : <p className="muted">{one.secret ? t.noDiffSecret : one.diff === '' ? t.unchanged : t.noDiff}</p>)}
+      {open && (one.diff ? <Diff text={one.diff} /> : <p className="muted">{one.secret ? t.noDiffSecret : one.big ? t.noDiffBig : one.diff === '' ? t.unchanged : t.noDiff}</p>)}
     </li>
   )
 }
 
-function Files({ files }: { files: One[] }) {
+/** `more` when there are files that the core did not list. */
+export function Files({ files, more = 0 }: { files: One[]; more?: number }) {
   const [all, setAll] = useState(false)
   const shown = all || files.length <= FEW + 1 ? files : files.slice(0, FEW)
   return (
-    <>
+    <div className="going">
       <ul>{shown.map((one) => <File key={one.path} one={one} />)}</ul>
       {shown.length < files.length && <button type="button" className="quiet" onClick={() => setAll(true)}>{t.all(files.length)}</button>}
-    </>
+      {more > 0 && <p className="muted">{t.more(more)}</p>}
+    </div>
   )
 }
 
 /** As it will be sent, letter for letter, so nothing can hide in it. */
-const Words = ({ text }: { text: string }) => <div className="sent-words">{text}</div>
+export const Words = ({ text }: { text: string }) => <div className="sent-words">{text}</div>
+
+export function passwords(files: One[]): Look['facts'] {
+  const secret = files.filter((one) => one.secret)
+  const [gone, there] = [secret.filter((one) => one.kind === 'deleted'), secret.filter((one) => one.kind !== 'deleted')]
+  return [
+    ...(there.length ? [[f.passwords, t.passwords(there.map((one) => one.path))] as [string, string]] : []),
+    ...(gone.length ? [[f.passwords, t.passwordsGone(gone.map((one) => one.path))] as [string, string]] : []),
+  ]
+}
 
 /** The question before something is sent to GitHub. */
 export function lookOfSending(s: Step, a: Asked): Look {
@@ -64,14 +77,11 @@ export function lookOfSending(s: Step, a: Asked): Look {
     }
   }
   const files = (a.files ?? []) as One[]
-  const secret = files.filter((one) => one.secret)
-  const [gone, there] = [secret.filter((one) => one.kind === 'deleted'), secret.filter((one) => one.kind !== 'deleted')]
   const facts: Look['facts'] = [to]
   if (a.to) facts.push([f.on, `#${a.to.number} ${a.to.title}`])
   facts.push([f.title, title])
   if (about) facts.push([f.about, <Words text={about} />])
-  if (there.length) facts.push([f.passwords, t.passwords(there.map((one) => one.path))])
-  if (gone.length) facts.push([f.passwords, t.passwordsGone(gone.map((one) => one.path))])
+  facts.push(...passwords(files))
   if (a.kept?.length) facts.push([f.kept, t.kept(a.kept)])
   facts.push([f.undo, t.undoSend])
   return { icon: 'pull', title: a.to ? t.add(a.to.number) : t.open, why: t.sendWhy, facts, yes: t.send, no: t.no, below: <Files files={files} /> }
