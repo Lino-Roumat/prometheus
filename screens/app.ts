@@ -83,6 +83,7 @@ async function openPc() {
   const address = await new Promise<string>((ok) => child.stdout.once('data', (d) => ok(String(d).trim())))
   const phones = async (what: object) => (await fetch(`${address}/api/shell/phones`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ what }) })).json()
   await phones({ ask: 'set', on: true })
+  await until('the line of the PC is ready', async () => (await phones({ ask: 'state' })).reach.state === 'ready')
   return { phones, stop: () => child.kill() }
 }
 
@@ -90,13 +91,15 @@ async function openPc() {
 async function screen(phone: AndroidDevice): Promise<Page> {
   const page = await (await phone.webView({ pkg: APP }, SLOW)).page()
   page.setDefaultTimeout(SLOW.timeout)
+  // Playwright would keep the page light, whatever the phone is
+  await page.emulateMedia({ colorScheme: null })
   return page
 }
 
 /** The person swipes the app away and opens it again. */
 async function reopen(phone: AndroidDevice): Promise<Page> {
   adb('shell', 'am', 'force-stop', APP)
-  await until('the page of the app that was closed is gone', () => !phone.webViews().length)
+  await until('the page of the app that was closed is gone', () => !phone.webViews().some((v) => v.pkg() === APP))
   open()
   return screen(phone)
 }
@@ -106,7 +109,6 @@ async function showCamera(code: { path: string; size: number }) {
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 800, height: 800 } })
   await page.setContent(`<body style="margin:0;background:#fff"><svg viewBox="-4 -4 ${code.size + 8} ${code.size + 8}" shape-rendering="crispEdges"><path d="${code.path}"/></svg>`)
-  // always another one, because the camera keeps the picture it has under a name
   const picture = `${process.cwd()}/${PICTURES}/code-${Date.now()}.png`
   await page.screenshot({ path: picture })
   await browser.close()

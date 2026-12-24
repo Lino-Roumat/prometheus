@@ -129,8 +129,8 @@ class Screen : ComponentActivity() {
     }
 
     /**
-     * The phone became dark or light. The web view asks the theme which it is, the theme only changes when it is set
-     * again, and the web view only asks when one of its settings changes.
+     * The phone became dark or light. The web view asks the theme which it is, and the theme only changes when it is set
+     * again. Not every version may ask by itself, but each asks when one of its settings changes.
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
