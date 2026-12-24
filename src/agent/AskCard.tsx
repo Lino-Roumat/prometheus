@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { call } from '../host'
 import { attempt } from '../store'
 import { lookOfSending } from '../github/ask'
+import { lookOfChanging, lookOfCreating, lookOfMerging } from '../github/keep'
 import { field, value } from '../steps/field'
 import { text } from '../text'
 import type { Message, Step } from '../types'
@@ -15,7 +16,7 @@ const f = t.facts
 
 /** What the core sends with a step that asks. */
 export interface Asked {
-  what: 'readOutside' | 'changeOutside' | 'secret' | 'delete' | 'run' | 'pull_request' | 'comment'
+  what: 'readOutside' | 'changeOutside' | 'secret' | 'delete' | 'run' | 'pull_request' | 'comment' | 'merge' | 'create_repo' | 'change_repo'
   path?: string
   folder?: boolean
   undo?: boolean
@@ -29,6 +30,19 @@ export interface Asked {
   to?: { number: number; title: string } | null
   files?: object[]
   kept?: string[]
+  /** For what happens there: see src/github/keep.tsx. */
+  into?: string
+  by?: string
+  blocked?: boolean
+  tests?: { all: number; waiting: number; failed: string[] }
+  more?: number
+  left?: number
+  there?: boolean
+  joins?: boolean
+  stars?: number
+  forks?: number
+  ours?: boolean
+  passwords?: { found: string[]; all: boolean } | null
 }
 
 export interface Look {
@@ -60,6 +74,12 @@ function lookOf(s: Step, a: Asked, m: Message): Look {
     case 'pull_request':
     case 'comment':
       return lookOfSending(s, a)
+    case 'merge':
+      return lookOfMerging(s, a)
+    case 'create_repo':
+      return lookOfCreating(s, a)
+    case 'change_repo':
+      return lookOfChanging(s, a)
     case 'run': {
       const facts: Look['facts'] = [[f.command, <code>{field(s, 'command')}</code>]]
       if (a.internet) facts.push([f.internet, t.internetFact])

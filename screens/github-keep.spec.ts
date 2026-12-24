@@ -1,0 +1,60 @@
+import { boat, card, dialog, project, section, uses } from './boat'
+import { answer, ask, expect, test } from './run'
+
+test('a pull request is merged, and a repository archived and shown, each after a yes', async ({ page, open }) => {
+  test.slow() // three answers and a download
+  await open('strata,github')
+  await boat(page)
+  await ask(page, uses(['merge_pull_request', { number: 7 }]))
+  await expect(card(page).getByRole('heading')).toHaveText('Merge pull request #7?', { timeout: 15_000 })
+  await expect(card(page).getByText('1 of 2 failed: tests')).toBeVisible()
+  await card(page).getByRole('button', { name: /sail\.js/ }).click()
+  await expect(card(page).locator('.diff .added')).toHaveText('+export const height = 9\n')
+  await card(page).getByRole('button', { name: 'Merge', exact: true }).click()
+  await expect(answer(page).getByRole('region', { name: 'Sent to GitHub' })).toContainText('Merged pull request #7A taller mast', { timeout: 15_000 })
+
+  await ask(page, uses(['change_repository', { change: 'make_public' }], ['change_repository', { change: 'archive', name: 'pier' }], ['change_repository', { change: 'archive', name: 'ferry' }]))
+  await expect(card(page).getByRole('heading')).toHaveText('Show lino/boat to everyone?', { timeout: 15_000 })
+  await expect(card(page).getByText('None found by the names of files, in any version.')).toBeVisible()
+  await card(page).getByRole('button', { name: 'Leave it as it is' }).click()
+  await expect(card(page).getByRole('heading')).toHaveText('Archive lino/pier?')
+  await card(page).getByRole('button', { name: 'Archive', exact: true }).click()
+  await expect(answer(page).getByRole('region', { name: 'Sent to GitHub' })).toContainText('Archivedlino/pier', { timeout: 15_000 })
+  await answer(page).getByRole('button', { name: /Worked for/ }).click()
+  const steps = answer(page).locator('.steps')
+  await expect(steps.getByText('You said no to changing the repository')).toBeVisible()
+  await expect(steps.getByText('Archived lino/pier')).toBeVisible()
+  await expect(steps.getByText('Nothing was changed on GitHub')).toBeVisible()
+})
+
+test('a project gets a repository of its own', async ({ page, open }) => {
+  await open('strata,github')
+  await project(page)
+  await page.getByRole('button', { name: 'Choose a folder' }).click()
+  await expect(section(page).getByText('This project is only on this PC.')).toBeVisible()
+  await section(page).getByRole('button', { name: 'New repository' }).click()
+  await expect(dialog(page).getByRole('textbox', { name: 'Name' })).toHaveValue('my-boat')
+  await expect(dialog(page).getByText('Only you, and people you invite on GitHub.')).toBeVisible()
+  await expect(dialog(page).getByText(/files? of this project go(es)? there with it/)).toBeVisible()
+  // a name that is taken can be changed
+  await dialog(page).getByRole('textbox', { name: 'Name' }).fill('boat')
+  await dialog(page).getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(dialog(page).getByRole('alert')).toContainText('You already have a repository with this name.')
+  await dialog(page).getByRole('textbox', { name: 'Name' }).fill('ferry')
+  await dialog(page).getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(section(page).getByRole('button', { name: 'lino/ferry' })).toBeVisible()
+  await expect(section(page).getByText('Nothing waiting to be sent')).toBeVisible()
+})
+
+test('a project without a folder gets a repository and a place for it', async ({ page, open }) => {
+  await open('strata,github')
+  await project(page)
+  await section(page).getByRole('button', { name: 'New repository' }).click()
+  await expect(dialog(page).getByText('It begins with a short README. Next, choose where it goes on this PC.')).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'Public', exact: true }).click()
+  await expect(dialog(page).getByText('Everyone on the internet.')).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(section(page).getByText('On the main version')).toBeVisible()
+  await expect(page.locator('.folder-path')).toContainText('my-boat')
+})

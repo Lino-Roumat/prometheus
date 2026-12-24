@@ -47,6 +47,9 @@ impl GitHub {
     pub async fn prepare(&self, project: &Project) -> Result<Ready> {
         let (repo, folder) = parts(project)?;
         let repo = Repo { pull: repo.pull, ..self.about(&repo.name).await? };
+        if repo.archived {
+            return Err(Problem::new("github_archived").detail(repo.name));
+        }
         let (data, at) = (self.data.clone(), folder.clone());
         let branch = work(move || Ok(Folder::open(&at, &data)?.branch())).await?;
         let adds = match self.pull_of(&repo, branch.as_deref()).await? {

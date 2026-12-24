@@ -70,6 +70,7 @@ export interface Repo {
   name: string
   main: string
   private: boolean
+  archived: boolean
   /** The pull request the folder was last on. */
   pull: { number: number; title: string; branch: string } | null
 }
@@ -87,6 +88,15 @@ export interface RepoState {
   changed?: number
   unsent?: number
   found?: string | null
+}
+
+/** What would go to GitHub with a new repository. */
+export interface NewRepoLook {
+  /** The project's folder becomes its copy. */
+  joins: boolean
+  files: object[]
+  kept: string[]
+  mark: string | null
 }
 
 export interface GitHubStatus {

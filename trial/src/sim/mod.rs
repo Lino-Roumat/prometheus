@@ -11,6 +11,7 @@ mod script;
 mod strata;
 mod web;
 mod tool;
+mod yard;
 
 pub use github::{GitHub, Said};
 pub use harbour::git;

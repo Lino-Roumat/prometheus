@@ -68,7 +68,7 @@ async fn signing_in_can_be_refused_forgotten_and_closed() {
 async fn a_repository_comes_to_the_pc() {
     let b = Boat::new().await;
     let p = b.project().await;
-    assert_eq!(p["repo"], json!({ "name": "lino/boat", "main": "main", "private": true, "pull": null }));
+    assert_eq!(p["repo"], json!({ "name": "lino/boat", "main": "main", "private": true, "archived": false, "pull": null }));
     assert!(p["folder"].as_str().unwrap().ends_with("boat"));
     assert_eq!(b.read("src/sail.js"), "export const height = 4\nexport const width = 2\n");
     assert_eq!(b.state().await, json!({ "branch": "main", "changed": 0, "unsent": 0 }));

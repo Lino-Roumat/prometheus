@@ -27,4 +27,4 @@ dialog.add-phone { width: 44rem; }
 .scan li { counter-increment: step; position: relative; padding-left: 42px; display: flex; flex-direction: column; gap: 2px; }
 .scan li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 6px; background: var(--soft); font-weight: 500; line-height: 28px; text-align: center; }
 .scan ol + p { margin: 18px 0 0 42px; }
-.added { display: flex; align-items: center; gap: 24px; font-size: .9375rem; }
+div.added { display: flex; align-items: center; gap: 24px; font-size: .9375rem; }

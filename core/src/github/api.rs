@@ -58,6 +58,14 @@ impl Api {
         read(self.send(Method::POST, path, Some(body)).await?).await
     }
 
+    pub async fn put(&self, path: &str, body: &Value) -> Result<Value> {
+        read(self.send(Method::PUT, path, Some(body)).await?).await
+    }
+
+    pub async fn patch(&self, path: &str, body: &Value) -> Result<Value> {
+        read(self.send(Method::PATCH, path, Some(body)).await?).await
+    }
+
     /// Goes through the pages of a list until it ends or there are enough. `within` is where the list is.
     pub async fn list(&self, path: &str, within: Option<&str>, most: usize) -> Result<Vec<Value>> {
         let mut out: Vec<Value> = vec![];
@@ -114,6 +122,8 @@ async fn explain(r: Response) -> Problem {
         401 => "github_signed_out",
         403 | 429 if none_left => "github_busy",
         429 => "github_busy",
+        // "Repository was archived so is read-only."
+        403 if said.iter().any(|s| s.contains("archived")) => "github_archived",
         403 => "github_not_allowed",
         404 | 410 => "github_missing",
         500.. => "github_trouble",
