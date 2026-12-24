@@ -10,7 +10,7 @@ use prometheus_trial::sim::{Unfenced, World, KEY};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 pub struct Trial {
@@ -29,6 +29,10 @@ pub fn open_with(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>, 
     let tell = Arc::new(move |e| events.lock().unwrap().push(e));
     App::open(Config { folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell, tools, runner: Some(Arc::new(Unfenced { on: true.into() })) }).unwrap()
 }
+
+/// How long something may take before a test gives up. On a computer that has just started, Windows once took
+/// 12 seconds to open its first program.
+pub const PATIENCE: Duration = Duration::from_secs(60);
 
 impl Trial {
     /// Starts with these apps open, already looked at.
@@ -72,7 +76,8 @@ impl Trial {
     }
 
     pub async fn until(&self, id: &str, ok: impl Fn(&Value, bool) -> bool) -> Value {
-        for _ in 0..1000 {
+        let since = Instant::now();
+        while since.elapsed() < PATIENCE {
             let c = self.chat(id).await;
             let m = c["messages"].as_array().unwrap().last().unwrap().clone();
             if ok(&m, !c["running"].is_null()) {

@@ -3,7 +3,7 @@
 mod common;
 use common::*;
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const FREE: &str = "openrouter::google/gemma-4-31b:free";
 
@@ -66,7 +66,8 @@ impl Game {
 
     /// Waits until the main chat has answered this many questions, and gives back all its messages.
     async fn answered(&self, main: &str, times: usize) -> Vec<Value> {
-        for _ in 0..1000 {
+        let since = Instant::now();
+        while since.elapsed() < PATIENCE {
             let c = self.t.chat(main).await;
             let all = c["messages"].as_array().unwrap();
             if all.len() == times * 2 && c["running"].is_null() {
