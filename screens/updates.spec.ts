@@ -48,7 +48,7 @@ test('after the restart the person is where they were', async ({ page, open }) =
   await page.route('**/api/shell/update', (route) => route.fulfill({ json: { state: went ? 'idle' : 'ready', version: '99.0.0', went } }))
   // the app is gone before it could answer
   await page.route('**/api/shell/install_update', () => {})
-  const address = await open('ollama')
+  await open('ollama')
   await box(page).fill('for another chat')
   await button(page, 'New chat').click()
   await ask(page, 'hello')
@@ -68,8 +68,8 @@ test('after the restart the person is where they were', async ({ page, open }) =
   await expect(news).toBeVisible()
   await news.getByRole('button', { name: 'What’s new' }).click()
   await expect(news).toHaveCount(0)
-  const log = await (await page.request.get(`${address}/api/shell/open_link`)).json()
-  expect(JSON.stringify(log)).toContain('https://github.com/Lino-Roumat/prometheus/releases/tag/v99.0.0')
+  await expect(page.getByRole('dialog', { name: 'What’s new' })).toBeVisible()
+  await page.keyboard.press('Escape')
 
   // only the first start after the update goes back
   went = { version: '99.0.0', well: false }

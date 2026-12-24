@@ -15,6 +15,7 @@ import { Sidebar } from '../sidebar/Sidebar'
 import { goTo, openProject, useApp } from '../store'
 import { Stuck } from '../Stuck'
 import { text } from '../text'
+import { Tour } from '../tour/Tour'
 import type { Chat } from '../types'
 import { Dialog, IconButton } from '../ui/parts'
 import { useBack } from './back'
@@ -108,6 +109,7 @@ export function PhoneApp() {
       {open === 'menu' && <Drawer onSearch={() => setOpen('search')} onClose={() => setOpen((o) => (o === 'menu' ? null : o))} />}
       {open === 'search' && <Search onClose={() => setOpen(null)} />}
       <Notice />
+      <Tour />
       {away && <Away />}
     </div>
   )

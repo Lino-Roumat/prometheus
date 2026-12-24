@@ -14,6 +14,14 @@ export async function restart() {
   set({ restarting: false })
 }
 
+/** The person knows how the last update went. */
+export async function seenUpdate() {
+  const { update } = get()
+  if (!update?.went) return
+  set({ update: { ...update, went: null } })
+  await attempt(shell('seen_update'))
+}
+
 /** Asks how the last update went, and goes back to the chat that was open before it. */
 export async function comeBack() {
   set({ update: await attempt(shell<Update | null>('update')) })

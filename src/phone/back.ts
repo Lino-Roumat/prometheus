@@ -2,13 +2,11 @@
 // the browser, so going back closes what is on top first, then leads to the page before.
 
 import { useEffect, useRef } from 'react'
-import { get, goTo, openChat, openProject, watch, type View } from '../store'
-import { newThread } from '../threads/state'
+import { get, watch } from '../store'
+import { lead, same, where, type Where } from '../where'
 import { onPhone } from './on'
 
-interface Spot {
-  view: View
-  id: string | null
+interface Spot extends Where {
   /** How many things are open over the page. */
   over: number
 }
@@ -21,11 +19,7 @@ let leadingTo: Spot | null = null
 /** Where the person was before the browser had to read this page again. */
 let left: Spot | null = null
 
-const spot = (): Spot => {
-  const s = get()
-  return { view: s.view, id: s.projectId ?? s.open?.chat.id ?? null, over: closers.length }
-}
-const same = (a: Spot, b: Spot) => a.view === b.view && a.id === b.id
+const spot = (): Spot => ({ ...where(), over: closers.length })
 
 let soon = 0
 /** After everything that belongs to one tap: a menu may close and a page open together. */
@@ -45,7 +39,7 @@ function sync() {
     const to = { ...left, over: 0 }
     left = null
     history.replaceState(to, '')
-    return void lead(to)
+    return void goBack(to)
   }
   const before = history.state as Spot | null
   const now = spot()
@@ -57,12 +51,9 @@ function sync() {
   if (moved || now.over > before.over) history.pushState(now, '')
 }
 
-async function lead(to: Spot) {
+async function goBack(to: Spot) {
   leadingTo = to
-  if (to.view === 'chat') await openChat(to.id!)
-  else if (to.view === 'project') openProject(to.id!)
-  else if (to.view === 'home' && to.id) newThread(to.id)
-  else goTo(to.view)
+  await lead(to)
   leadingTo = null
   later()
 }
@@ -78,7 +69,7 @@ export function watchBack() {
     const to = e.state as Spot | null
     if (!to) return
     while (closers.length > to.over) closers.pop()!()
-    if (!same(to, spot())) void lead(to)
+    if (!same(to, spot())) void goBack(to)
   })
 }
 

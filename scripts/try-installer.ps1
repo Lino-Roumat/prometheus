@@ -86,6 +86,8 @@ if ($before) {
   node screens/installed-update.ts read
   if ($LASTEXITCODE -ne 0) { throw "What was saved in $before is gone" }
   Write-Host "Updated from $before, and what was saved is still there."
+  node screens/installed-tour.ts
+  if ($LASTEXITCODE -ne 0) { throw 'The tour of this version did not begin by itself' }
 }
 
 # An update the way the app does it: first at a start, then with the button. There is nothing newer than this

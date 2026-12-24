@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useBack } from '../phone/back'
 import { onPhone } from '../phone/on'
 import { text } from '../text'
@@ -6,7 +6,7 @@ import { Icon, type IconName } from './Icon'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement>
 
-export function Button({ kind = 'soft', ...p }: ButtonProps & { kind?: 'soft' | 'main' | 'danger' }) {
+export function Button({ kind = 'soft', ...p }: ButtonProps & { ref?: Ref<HTMLButtonElement>; kind?: 'soft' | 'main' | 'danger' }) {
   return <button type="button" {...p} className={`button ${kind} ${p.className ?? ''}`} />
 }
 
