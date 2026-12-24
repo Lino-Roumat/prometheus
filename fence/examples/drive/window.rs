@@ -69,12 +69,14 @@ pub fn type_into_canary() -> i32 {
         let press = [click(MOUSEEVENTF_LEFTDOWN), click(MOUSEEVENTF_LEFTUP)];
         SendInput(2, press.as_ptr(), mem::size_of::<INPUT>() as i32);
         std::thread::sleep(Duration::from_millis(500));
-        let key = |up: u32| INPUT {
+        let key = |wVk: u16, wScan: u16, dwFlags: u32| INPUT {
             r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0, wScan: 'K' as u16, dwFlags: KEYEVENTF_UNICODE | up, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk, wScan, dwFlags, time: 0, dwExtraInfo: 0 } },
         };
-        let keys = [key(0), key(KEYEVENTF_KEYUP)];
-        println!("keys sent: {}", SendInput(2, keys.as_ptr(), mem::size_of::<INPUT>() as i32));
+        // a letter by itself, and a key as on a keyboard
+        let letter = 'K' as u16;
+        let keys = [key(0, letter, KEYEVENTF_UNICODE), key(0, letter, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP), key(letter, 0x25, 0), key(letter, 0x25, KEYEVENTF_KEYUP)];
+        println!("keys sent: {}", SendInput(4, keys.as_ptr(), mem::size_of::<INPUT>() as i32));
         0
     }
 }
