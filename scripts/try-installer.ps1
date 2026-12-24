@@ -143,6 +143,13 @@ node screens/installed-fence.ts
 if ($LASTEXITCODE -ne 0) { throw 'Running programs could not be turned on' }
 if (@(Get-LocalUser Prometheus*).Count -ne 2) { throw 'The accounts of the fence are missing' }
 
+Close-App $run
+node screens/installed-play.ts prepare
+if ($LASTEXITCODE -ne 0) { throw 'Nothing to play could be prepared' }
+$run = Open-App
+node screens/installed-play.ts
+if ($LASTEXITCODE -ne 0) { throw 'What the agent made could not be played the way it should' }
+
 if (-not (Test-Path "$env:APPDATA\app.prometheus.desktop\prometheus.db")) { throw 'No data was saved' }
 if (-not (Get-ChildItem "$env:APPDATA\app.prometheus.desktop\copies\*.db")) { throw 'No daily copy was made' }
 

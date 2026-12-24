@@ -66,6 +66,9 @@ fn window(app: &AppHandle, o: Opened) -> tauri::Result<()> {
             how.push_str(&format!(";localhost:{port};127.0.0.1:{port}"));
         }
     }
+    if let Some(port) = crate::check_port() {
+        how.push_str(&format!(" --remote-debugging-port={}", port + 1));
+    }
     // what an app keeps is its own, and windows that share a place must be started with the same words
     let keeps = format!("{}{}", port.map_or("page".into(), |p| p.to_string()), if o.internet { "-internet" } else { "" });
     WebviewWindowBuilder::new(app, &label, WebviewUrl::External(address))

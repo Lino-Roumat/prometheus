@@ -207,9 +207,13 @@ fn close(window: WebviewWindow) {
     let _ = window.close();
 }
 
-/// Lets the check after each build look inside the window, with the very arguments people get.
+/// Lets the check after each build look inside a window, with the very arguments people get.
+fn check_port() -> Option<u16> {
+    std::env::var("PROMETHEUS_CHECK_PORT").ok()?.parse().ok()
+}
+
 fn open_to_checks(context: &mut tauri::Context) {
-    let Some(port) = std::env::var("PROMETHEUS_CHECK_PORT").ok().and_then(|p| p.parse::<u16>().ok()) else { return };
+    let Some(port) = check_port() else { return };
     for window in &mut context.config_mut().app.windows {
         let args = window.additional_browser_args.get_or_insert_default();
         args.push_str(&format!(" --remote-debugging-port={port}"));
