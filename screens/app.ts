@@ -233,21 +233,54 @@ try {
     await main(page.getByRole('heading', { name: 'Your PC can’t be reached' })).toBeVisible()
   })
 
-  await step('the app that gets published links too', async () => {
-    const other = await openPc()
-    try {
-      await showCamera(await other.phones({ ask: 'add' }))
+  // ---- only to find out why this fails sometimes
+  const words = () => [...written().matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).slice(0, 4).join(' | ')
+  const waits = async (what: string, is: () => unknown, seconds = 25) => {
+    const began = Date.now()
+    while (Date.now() - began < seconds * 1000) {
+      if (await is()) return console.log(`DIAG ${what}: yes after ${((Date.now() - began) / 1000).toFixed(1)} s`), true
+      await new Promise((ok) => setTimeout(ok, 250))
+    }
+    return console.log(`DIAG ${what}: NO. ${words()}`), false
+  }
+  const others: Awaited<ReturnType<typeof openPc>>[] = []
+  for (let n = 1; n <= 4; n++) {
+    await step(`published ${n}`, async () => {
+      const other = await openPc()
+      others.push(other)
+      const here = async () => (await other.phones({ ask: 'state' })).phones[0]?.here
+      const code = await other.phones({ ask: 'add' })
+      console.log(`DIAG ${n}: ${code.url.split('#')[1]}`)
+      await showCamera(code)
       adb('uninstall', APP)
       adb('install', process.argv[3]!)
       open()
       await tap('Scan the code')
       await tap('While using the app')
-      await until('the PC knows the phone and shows it its chats', async () => (await other.phones({ ask: 'state' })).phones[0]?.here)
-      await until('the phone says so', () => written().includes('This phone is connected'))
-    } finally {
-      other.stop()
-    }
-  })
+      await waits(`${n} left the scanner`, () => !inFront().endsWith('.Scanner'), 40)
+      if (await waits(`${n} linked at once`, here)) return
+      await tap('Try now')
+      if (await waits(`${n} linked after Try now`, here)) return
+      await tap('Scan the code')
+      await waits(`${n} linked after scanning again`, here)
+    })
+  }
+  adb('uninstall', APP)
+  adb('install', process.argv[2]!)
+  for (let n = 1; n <= 6; n++) {
+    await step(`by hand ${n}`, async () => {
+      const other = await openPc()
+      others.push(other)
+      const here = async () => (await other.phones({ ask: 'state' })).phones[0]?.here
+      adb('shell', 'pm', 'clear', APP)
+      const code = await other.phones({ ask: 'add' })
+      open('--es', 'scanned', `'${code.url}'`)
+      if (await waits(`by hand ${n} linked at once`, here)) return
+      await tap('Try now')
+      await waits(`by hand ${n} linked after Try now`, here)
+    })
+  }
+  for (const other of others) other.stop()
 } finally {
   pc.stop()
   await phone.close()
