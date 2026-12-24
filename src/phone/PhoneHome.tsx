@@ -2,6 +2,7 @@ import { Composer } from '../chat/Composer'
 import { Picture } from '../projects/Picture'
 import { projectOf } from '../projects/state'
 import { Busy } from '../sidebar/Busy'
+import { recent } from '../sidebar/recent'
 import { chosenModel, openChat, useApp } from '../store'
 import { text } from '../text'
 import type { Chat } from '../types'
@@ -13,7 +14,7 @@ function Recent({ chat }: { chat: Chat }) {
   return (
     <button type="button" className="line" onClick={() => void openChat(chat.id)}>
       {project ? <Picture icon={project.icon} colour={project.colour} /> : <Icon name="speech" />}
-      <span><b>{chat.title}</b><small>{project?.name ?? text.projects.when(chat.updatedAt)}</small></span>
+      <span><b>{chat.title}</b><small>{(chat.main ? text.threads.main : project?.name) ?? text.projects.when(chat.updatedAt)}</small></span>
       <Busy chat={chat.id} />
       <Icon name="right" />
     </button>
@@ -22,8 +23,18 @@ function Recent({ chat }: { chat: Chat }) {
 
 /** Where a new chat starts, with the last ones above the message box. */
 export function PhoneHome() {
-  const chats = useApp((s) => s.chats)
+  const all = useApp((s) => s.chats)
   const place = useApp((s) => chosenModel(s)?.place)
+  const project = useApp((s) => projectOf(s, s.projectId))
+  if (project) {
+    return (
+      <>
+        <div className="phone-page phone-home"><div className="hello"><h1>{text.threads.newTitle}</h1><p className="muted">{text.threads.newAbout}</p></div></div>
+        <div className="dock"><Composer key={project.id} projectId={project.id} placeholder={text.threads.newPlaceholder} /></div>
+      </>
+    )
+  }
+  const chats = recent(all).slice(0, 3)
   return (
     <>
       <div className="phone-page phone-home">
@@ -31,7 +42,7 @@ export function PhoneHome() {
         {chats.length > 0 && (
           <section aria-label={text.home.recent}>
             <h2>{text.home.recent}</h2>
-            {chats.slice(0, 3).map((c) => <Recent key={c.id} chat={c} />)}
+            {chats.map((c) => <Recent key={c.id} chat={c} />)}
           </section>
         )}
       </div>

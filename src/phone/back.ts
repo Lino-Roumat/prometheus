@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from 'react'
 import { get, goTo, openChat, openProject, watch, type View } from '../store'
+import { newThread } from '../threads/state'
 import { onPhone } from './on'
 
 interface Spot {
@@ -22,7 +23,7 @@ let left: Spot | null = null
 
 const spot = (): Spot => {
   const s = get()
-  return { view: s.view, id: s.open?.chat.id ?? s.projectId, over: closers.length }
+  return { view: s.view, id: s.projectId ?? s.open?.chat.id ?? null, over: closers.length }
 }
 const same = (a: Spot, b: Spot) => a.view === b.view && a.id === b.id
 
@@ -60,6 +61,7 @@ async function lead(to: Spot) {
   leadingTo = to
   if (to.view === 'chat') await openChat(to.id!)
   else if (to.view === 'project') openProject(to.id!)
+  else if (to.view === 'home' && to.id) newThread(to.id)
   else goTo(to.view)
   leadingTo = null
   later()

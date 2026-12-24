@@ -1,5 +1,5 @@
-use super::{files, now, search, NewAnswer, Store};
-use crate::problem::Result;
+use super::{files, now, search, NewAnswer, State, Store};
+use crate::problem::{Problem, Result};
 use rusqlite::{params, Row};
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,24 @@ pub struct Chat {
     pub project_id: Option<String>,
     /// The model may search the web.
     pub web: bool,
+    /// The chat its project opens on, which gives work to threads.
+    pub main: bool,
+    /// The chat it was branched off from, while that exists.
+    pub branch_of: Option<String>,
+    /// The main chat gave it a job.
+    pub given: bool,
+    /// How its last answer ended, or that it is being written.
+    pub last: Option<State>,
+}
+
+/// A chat about to begin.
+#[derive(Default)]
+pub struct NewChat<'a> {
+    pub title: &'a str,
+    /// The title stays, whatever a model would call it.
+    pub named: bool,
+    pub project: Option<&'a str>,
+    pub main: bool,
 }
 
 /// Only what is given is changed.
@@ -32,9 +50,10 @@ pub struct ChatChange {
     pub project_id: Option<String>,
 }
 
-const COLUMNS: &str = "id, title, named, pinned, model, effort, created_at, updated_at, project_id, web";
+pub(super) const COLUMNS: &str = "id, title, named, pinned, model, effort, created_at, updated_at, project_id, web, main, branch_of,
+    EXISTS (SELECT 1 FROM jobs WHERE thread_id = chats.id), (SELECT state FROM messages WHERE id = chats.head)";
 
-fn read(r: &Row) -> rusqlite::Result<Chat> {
+pub(super) fn read(r: &Row) -> rusqlite::Result<Chat> {
     Ok(Chat {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -46,6 +65,10 @@ fn read(r: &Row) -> rusqlite::Result<Chat> {
         updated_at: r.get(7)?,
         project_id: r.get(8)?,
         web: r.get(9)?,
+        main: r.get(10)?,
+        branch_of: r.get(11)?,
+        given: r.get(12)?,
+        last: r.get::<_, Option<String>>(13)?.map(|s| State::parse(&s)),
     })
 }
 
@@ -64,6 +87,10 @@ impl Store {
     pub fn change_chat(&self, id: &str, change: &ChatChange) -> Result<Chat> {
         let mut db = self.db();
         let tx = db.transaction()?;
+        let main: bool = tx.query_row("SELECT main FROM chats WHERE id = ?1", [id], |r| r.get(0))?;
+        if main && change.project_id.is_some() {
+            return Err(Problem::new("bad_request"));
+        }
         if let Some(title) = change.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
             tx.execute("UPDATE chats SET title = ?2, named = 1 WHERE id = ?1", params![id, title])?;
             search::index_title(&tx, id, title)?;
@@ -101,12 +128,15 @@ impl Store {
         Ok(())
     }
 
-    pub(super) fn insert_chat(tx: &rusqlite::Transaction, id: &str, title: &str, project: Option<&str>, a: &NewAnswer) -> Result<()> {
+    pub(super) fn insert_chat(tx: &rusqlite::Transaction, id: &str, c: &NewChat, a: &NewAnswer) -> Result<()> {
+        // two that begin at the same moment still have an order
+        let newest: Option<i64> = tx.query_row("SELECT max(created_at) FROM chats", [], |r| r.get(0))?;
         let t = now();
+        let t = newest.filter(|n| (t..t + 100).contains(n)).map_or(t, |n| n + 1);
         tx.execute(
-            "INSERT INTO chats (id, title, model, effort, created_at, updated_at, project_id, web) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7)",
-            params![id, title, a.model.key, a.effort, t, project, a.web],
+            "INSERT INTO chats (id, title, model, effort, created_at, updated_at, project_id, web, named, main) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8, ?9)",
+            params![id, c.title, a.model.key, a.effort, t, c.project, a.web, c.named, c.main],
         )?;
-        search::index_title(tx, id, title)
+        search::index_title(tx, id, c.title)
     }
 }

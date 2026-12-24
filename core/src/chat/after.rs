@@ -7,17 +7,18 @@ use crate::models::Route;
 use crate::problem::Result;
 
 impl Job {
-    /// After the first answer, the model is asked for a better name.
+    /// After the first answer, or the first one in a branch, the model is asked for a better name.
     pub async fn name(&self, route: &Route, key: Option<String>, body: &str) {
         let store = &self.all.store;
         let Ok(messages) = store.messages(&self.chat) else { return };
-        let first = messages.len() == 2 && messages[1].id == self.answer;
+        let own: Vec<_> = messages.iter().filter(|m| !m.copied).collect();
+        let [question, answer] = own[..] else { return };
         let named = store.chat(&self.chat).map_or(true, |c| c.named);
         let can_be_quick = self.model.efforts.is_empty() || self.model.efforts[0] == "off";
-        if !first || named || !can_be_quick {
+        if answer.id != self.answer || named || !can_be_quick {
             return;
         }
-        if let Some(t) = title::suggest(route, key, self.model.effort("off"), &messages[0].body, body).await {
+        if let Some(t) = title::suggest(route, key, self.model.effort("off"), &question.body, body).await {
             if let Ok(chat) = store.suggest_title(&self.chat, &t) {
                 (self.all.tell)(Event::Chat { chat });
             }

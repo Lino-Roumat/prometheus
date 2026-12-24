@@ -6,6 +6,7 @@ use crate::events::{Event, Phase};
 use crate::models::{Model, Place, Route};
 use crate::problem::{Problem, Result};
 use crate::store::{Finish, State};
+use crate::threads;
 use crate::tools::Tools;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -78,6 +79,7 @@ impl Job {
         }
         self.all.running.lock().unwrap().remove(&self.chat);
         (self.all.tell)(Event::Finished { chat_id: self.chat.clone(), message_id: self.answer.clone() });
+        self.all.share(&self.chat);
         // Never a cloud model: that would use up the person's free requests for something they did not ask.
         if let Some((_, desk)) = written.filter(|_| self.model.place == Place::Local) {
             let stop = CancellationToken::new();
@@ -94,13 +96,16 @@ impl Job {
     /// Waits for a turn at the model app, and gets the model ready.
     pub async fn sit_down(&self) -> Result<Desk> {
         let hub = &self.all.hub;
-        let turn = self.all.gate.enter(&self.model.source, &self.model.key, hub.at_once(&self.model), || {
+        // the person waits for an answer of their own, not for each thread
+        let job = self.all.store.job_number(&self.answer)?;
+        let turn = self.all.gate.enter(&self.model.source, &self.model.key, hub.at_once(&self.model), job, || {
             if let Some(extras) = self.all.extras.lock().unwrap().get(&self.model.source) {
                 extras.cancel();
             }
             self.phase(Phase::Waiting);
         });
         let turn = turn.await;
+        self.all.let_threads_go(&self.chat);
         self.phase(if self.model.place == Place::Local && !self.model.loaded { Phase::Loading } else { Phase::Reading });
         let (route, key) = hub.prepare(&self.model, || self.phase(Phase::Opening)).await?;
         Ok(Desk { route, key, turn: Some(turn) })
@@ -110,7 +115,10 @@ impl Job {
         if self.all.no_tools.lock().unwrap().contains(&self.model.key) {
             return Ok(vec![]);
         }
-        self.all.toolbox.offered(&self.all.store.chat(&self.chat)?, &self.model)
+        let chat = self.all.store.chat(&self.chat)?;
+        let mut tools = self.all.toolbox.offered(&chat, &self.model)?;
+        tools.extend(threads::offered(&self.all, &chat, &self.model, &self.effort)?);
+        Ok(tools)
     }
 
     pub fn save(&self, draft: &Mutex<Draft>) -> Result<()> {

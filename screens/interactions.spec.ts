@@ -50,7 +50,7 @@ test('right-click: Windows helps with writing and pictures, Prometheus with link
   await ask(page, 'see [this page](https://example.com/a)')
   await expect(answer(page).getByText(/Worked for/)).toBeVisible()
   await answer(page).getByRole('link').click({ button: 'right' })
-  await expect(items).toHaveText(['Open link', 'Copy link', 'Copy', 'Try again'])
+  await expect(items).toHaveText(['Open link', 'Copy link', 'Copy', 'Try again', 'Branch from here'])
   await items.getByText('Copy link').click()
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('https://example.com/a')
   await answer(page).getByRole('link').click({ button: 'right' })
@@ -58,7 +58,7 @@ test('right-click: Windows helps with writing and pictures, Prometheus with link
   await expect.poll(async () => (await page.request.get(`${address}/api/shell/any`)).json()).toContainEqual({ name: 'open_link', args: { url: 'https://example.com/a' } })
   // beside the link there is nothing to open
   await answer(page).locator('.status').click({ button: 'right' })
-  await expect(items).toHaveText(['Copy', 'Try again'])
+  await expect(items).toHaveText(['Copy', 'Try again', 'Branch from here'])
 })
 
 test('model aliases and work display are remembered', async ({ page, open }) => {

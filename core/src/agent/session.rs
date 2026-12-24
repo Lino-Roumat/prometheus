@@ -13,9 +13,12 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 /// How much of the project's own notes goes with every question, in letters.
 const NOTES: usize = 6000;
+/// How often a chat looks whether another one is done with the project.
+const LOOK_AGAIN: Duration = Duration::from_secs(1);
 
 pub struct Session {
     pub folder: Folder,
@@ -107,8 +110,8 @@ impl Session {
         if reply.yes { Ok(()) } else { Err(Outcome::refused(&reply, shown.clone())) }
     }
 
-    /// Changes something in the project, after making the copy if this is the first change. Runs to its end
-    /// even when the person presses Stop, because half a change is worse than one more.
+    /// Changes something in the project, after making the copy if this is the first change. While another
+    /// chat changes the project it waits. Runs to its end even when the person presses Stop, because half a change is worse than one more.
     /// The step that made the copy says so with `copied`.
     pub async fn change(self: &Arc<Self>, shown: &Value, at: &At<'_>, how: impl FnOnce(&Session, &mut State) -> Did + Send + 'static) -> Outcome {
         if self.state().task.is_none() {
@@ -116,15 +119,43 @@ impl Session {
             now["copying"] = json!(true);
             at.show(now);
         }
-        let (me, message) = (self.clone(), at.message_id.to_string());
+        let mut waits = false;
+        let first = loop {
+            let (me, message) = (self.clone(), at.message_id.to_string());
+            let copied = tokio::task::spawn_blocking(move || {
+                let mut state = me.state();
+                if state.over {
+                    return Err(Problem::new("stopped"));
+                }
+                let first = state.task.is_none();
+                me.copy(&mut state, &message).map(|()| first)
+            });
+            match copied.await.unwrap_or_else(|e| Err(Problem::new("files").detail(e.to_string()))) {
+                Ok(first) => break first,
+                // threads work side by side, but only one at a time changes the project
+                Err(p) if p.code == "project_busy" => {
+                    if !std::mem::replace(&mut waits, true) {
+                        let mut now = shown.clone();
+                        now["waits"] = json!(true);
+                        at.show(now);
+                    }
+                    tokio::time::sleep(LOOK_AGAIN).await;
+                }
+                Err(p) => {
+                    let mut shown = shown.clone();
+                    let said = copy_failed(&p);
+                    shown["problem"] = json!(p);
+                    return Outcome::failed(said, shown);
+                }
+            }
+        };
+        let me = self.clone();
         let did = tokio::task::spawn_blocking(move || {
             let mut state = me.state();
             if state.over {
-                return Err((String::from("The answer was stopped."), None));
+                return Err(String::from("The answer was stopped."));
             }
-            let first = state.task.is_none();
-            me.copy(&mut state, &message).map_err(|p| (copy_failed(&p), Some(p)))?;
-            let (said, mut shown) = how(&me, &mut state).map_err(|e| (e, None))?;
+            let (said, mut shown) = how(&me, &mut state)?;
             if first {
                 shown["copied"] = json!(true);
             }
@@ -132,13 +163,7 @@ impl Session {
         });
         match did.await {
             Ok(Ok((said, shown))) => Outcome::done(said, shown),
-            Ok(Err((said, problem))) => {
-                let mut shown = shown.clone();
-                if let Some(p) = problem {
-                    shown["problem"] = json!(p);
-                }
-                Outcome::failed(said, shown)
-            }
+            Ok(Err(said)) => Outcome::failed(said, shown.clone()),
             Err(e) => Outcome::failed(format!("This failed inside Prometheus: {e}"), shown.clone()),
         }
     }
@@ -192,7 +217,7 @@ pub fn finish(undo: &Undo, store: &Store, message: &str, task: &str) -> Result<(
 
 fn copy_failed(p: &Problem) -> String {
     match p.code.as_str() {
-        "project_busy" => "Nothing was done: another chat is changing this project right now. Tell the person to wait until it is done, or to stop it.".into(),
+        "stopped" => "The answer was stopped.".into(),
         "no_space" => "Nothing was done: the disk is too full to keep a copy of the project for undo. Tell the person.".into(),
         "folder_missing" => "Nothing was done: the project's folder is gone or was moved. Tell the person to choose it again on the project's page.".into(),
         _ => format!("Nothing was done, because no copy of the project could be made for undo ({}). Tell the person.", p.code),

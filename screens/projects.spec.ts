@@ -20,17 +20,17 @@ test('a project is made, and its instructions and files reach the model', async 
   await about(page).getByRole('button', { name: 'Edit instructions' }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: 'Instructions' }).fill('Speak slowly.')
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
   await expect(about(page).getByText('Speak slowly.')).toBeVisible()
   await page.locator('aside input[type=file]').setInputFiles([file('verbs.txt', 'ser, estar'), file('nouns.txt', 'casa')])
   await expect(about(page).getByRole('listitem')).toHaveText(['verbs.txt', 'nouns.txt'])
 
   await ask(page, 'hola')
   await expect(answer(page)).toContainText('You said: hola')
+  // the main chat stays on the page of its project, and is the project in the list of chats
   await expect(page.locator('.topbar-title')).toContainText('Learn Spanish')
-  await page.locator('.topbar-title').getByRole('button', { name: 'Learn Spanish' }).click()
-  const chats = page.getByRole('region', { name: 'Chats', exact: true })
-  await expect(chats.getByRole('button')).toHaveCount(1)
-  await expect(chats).toContainText('Today')
+  await expect(page.getByRole('heading', { name: 'Learn Spanish', level: 1 })).toBeVisible()
+  await expect(side(page).getByRole('region', { name: 'Recent chats' }).getByRole('button')).toHaveText(['Learn Spanish'])
 
   await about(page).getByText('nouns.txt').hover()
   await about(page).getByRole('button', { name: 'Remove nouns.txt' }).click()
@@ -38,7 +38,7 @@ test('a project is made, and its instructions and files reach the model', async 
   await expect(about(page).getByRole('listitem')).toHaveCount(1)
   await page.reload()
   await side(page).getByRole('button', { name: 'Projects', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Learn Spanish' })).toContainText('1 chat, 1 file')
+  await expect(page.locator('.project-cells').getByRole('button', { name: 'Learn Spanish' })).toContainText('1 chat, 1 file')
 })
 
 test('its look, name and place in the list are chosen', async ({ page, open }) => {
@@ -78,7 +78,7 @@ test('chats move into a project, and stay when it is deleted', async ({ page, op
   await page.getByRole('button', { name: 'Move to a project' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Sea' }).click()
   await page.locator('.topbar-title').getByRole('button', { name: 'Sea' }).click()
-  await expect(page.getByRole('region', { name: 'Chats', exact: true })).toContainText('Softer water waves')
+  await expect(page.getByRole('region', { name: 'Threads', exact: true }).getByRole('listitem')).toHaveText([/Softer water waves.*Today/])
 
   await page.getByRole('button', { name: 'Options for Sea' }).click()
   await page.getByRole('button', { name: 'Delete' }).click()
@@ -105,7 +105,7 @@ test('a project goes on with the model last used in it', async ({ page, open }) 
   await pickModel(page, 'Mistral Small')
   await ask(page, 'hello')
   await expect(answer(page)).toContainText('You said: hello')
-  await page.locator('.topbar-title').getByRole('button', { name: 'Quiet' }).click()
+  await page.getByRole('button', { name: 'New thread' }).click()
   await expect(model).toContainText('Mistral Small')
   await side(page).getByRole('button', { name: 'New chat' }).click()
   await expect(model).toContainText('gemma3')

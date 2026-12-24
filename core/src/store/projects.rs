@@ -1,6 +1,6 @@
-use super::{files, new_id, now, FileInfo, Store};
+use super::{files, new_id, now, search, FileInfo, Store};
 use crate::problem::{Problem, Result};
-use rusqlite::{params, Connection, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
 /// A repository on GitHub that a project's folder is a copy of.
@@ -121,14 +121,23 @@ impl Store {
              updated_at = CASE WHEN ?8 THEN ?9 ELSE updated_at END WHERE id = ?1",
             params![id, name(c), trimmed(&c.about), trimmed(&c.instructions), c.icon, c.colour, c.pinned, work, now()],
         )?;
+        // its main chat goes by the name of the project
+        if let Some(name) = name(c) {
+            let main: Option<String> = db.query_row("SELECT id FROM chats WHERE project_id = ?1 AND main = 1", [id], |r| r.get(0)).optional()?;
+            if let Some(chat) = main {
+                db.execute("UPDATE chats SET title = ?2 WHERE id = ?1", params![chat, name])?;
+                search::index_title(&db, &chat, name)?;
+            }
+        }
         load(&db, id)
     }
 
-    /// Its instructions and files go. Its chats stay.
+    /// Its instructions and files go. Its chats stay, each one as an ordinary chat.
     pub fn delete_project(&self, id: &str) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
         let had: Vec<String> = files::of_project(&tx, id)?.into_iter().map(|f| f.id).collect();
+        tx.execute("UPDATE chats SET main = 0 WHERE project_id = ?1", [id])?;
         tx.execute("DELETE FROM projects WHERE id = ?1", [id])?;
         files::drop_unused(&tx, &had)?;
         tx.commit()?;

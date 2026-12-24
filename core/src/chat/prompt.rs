@@ -5,9 +5,10 @@ use super::draft::from_js;
 use super::fit;
 use super::parts::whole;
 use super::{project, recall};
-use crate::models::Model;
+use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
-use crate::store::{FilesLeft, Message, Store, Used};
+use crate::store::{FilesLeft, Message, Store, Used, JOB};
+use crate::threads::told;
 use crate::tools::Tools;
 use crate::wire::{call_id, Picture, ToolCall, Turn};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -38,6 +39,9 @@ fn turn(m: &Message, model: &Model, is_question: bool, added: &Attached, apart: 
             // the chat moved to a model that cannot see, so it is told a picture was here
             _ => text.push_str(&format!("[A picture was here: {}]\n\n", f.name)),
         }
+    }
+    if m.written_by.as_deref() == Some(JOB) {
+        text.push_str(&told::job(&m.said));
     }
     text.push_str(&m.body);
     Ok(Turn { pictures, ..Turn::new(if m.role == "user" { "user" } else { "assistant" }, text) })
@@ -82,29 +86,35 @@ pub struct Left {
     pub facts: i64,
 }
 
-/// The conversation after the instructions, up to the question.
-fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools, added: &Attached, apart: bool) -> Result<Vec<Turn>> {
+/// The conversation after the instructions, up to the question. `results` is the room for what threads bring, in
+/// letters.
+fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools, added: &Attached, apart: bool, results: usize) -> Result<Vec<Turn>> {
     let mut out: Vec<Turn> = vec![];
     let question = history.len().saturating_sub(1);
-    let mut told = String::new();
+    let mut aside = String::new();
     for (n, m) in history.iter().enumerate() {
         let used = if m.steps.is_empty() { vec![] } else { store.used(&m.id)? };
         if !used.is_empty() && !tools.is_empty() {
             out.extend(with_calls(m, &used));
-            told.push_str(undone(m));
+            aside.push_str(undone(m));
             continue;
         }
         if !used.is_empty() {
-            told.push_str(&in_words(&used));
-            told.push_str(undone(m));
+            aside.push_str(&in_words(&used));
+            aside.push_str(undone(m));
         }
         if m.role == "assistant" && m.body.trim().is_empty() {
             // an answer that failed before its first word; its question goes with the next one
             continue;
         }
         let mut t = turn(m, model, n == question, added, apart)?;
+        if !m.brings.is_empty() {
+            // the newest results in full as far as they fit, the older ones only so that they are not forgotten
+            let room = if n == question { results } else { told::OLDER * m.brings.len() };
+            t.text.insert_str(0, &told::brought(store, m, model.place == Place::Cloud, room)?);
+        }
         if m.role == "user" {
-            t.text.insert_str(0, &std::mem::take(&mut told));
+            t.text.insert_str(0, &std::mem::take(&mut aside));
         }
         match out.last_mut().filter(|last| last.role == t.role) {
             // many models refuse two questions in a row
@@ -126,7 +136,8 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
         system.text.push_str(&format!("\n\n{hint}"));
     }
     let history = store.messages_before(&answer.id)?;
-    let project = store.chat(&answer.chat_id)?.project_id.map(|id| store.project(&id)).transpose()?;
+    let chat = store.chat(&answer.chat_id)?;
+    let project = chat.project_id.as_ref().map(|id| store.project(id)).transpose()?;
     // what tools find needs room too
     let memory = if tools.is_empty() { memory } else { memory.map(|m| m / 4 * 3) };
     // before the files, which measure how much room is left
@@ -138,16 +149,22 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
     let mut left = Left { facts, ..Left::default() };
 
     let added = Attached::read(store, &history)?;
+    // half of the memory, at a careful three letters for each token
+    let results = memory.map_or(100_000, |m| fit::room(m) as usize / 2 * 3);
     let mut out = vec![system];
-    out.extend(conversation(store, &history, model, tools, &added, false)?);
+    out.extend(conversation(store, &history, model, tools, &added, false, results)?);
     let mut attached = 0;
     if let Some(m) = memory {
         let taken = files.cost(fit::room(m));
         if !added.stay(&out, m, taken) {
             out.truncate(1);
-            out.extend(conversation(store, &history, model, tools, &added, true)?);
+            out.extend(conversation(store, &history, model, tools, &added, true, results)?);
             attached = added.with_last(&mut out, m, taken, &asked);
         }
+    }
+    if chat.main && !tools.is_empty() {
+        let last = out.len() - 1;
+        out[last].text.insert_str(0, &told::list(store, &chat, model.place == Place::Cloud)?);
     }
     if let Some(p) = &project {
         left.files = project::add(&mut out, p, files, memory, &asked);

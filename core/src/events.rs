@@ -28,6 +28,8 @@ pub enum Event {
     Words { chat_id: String, message_id: String, body_at: usize, body: String, thinking_at: usize, thinking: String, thinking_ms: Option<i64> },
     /// A step that began, went on or ended.
     Step { chat_id: String, message_id: String, step: Step },
+    /// Prometheus began an answer by itself, so a screen that shows the chat reads it again.
+    Begun { chat_id: String },
     Finished { chat_id: String, message_id: String },
     Chat { chat: Chat },
     /// Something new is known about the models, so the screen should ask for them again.

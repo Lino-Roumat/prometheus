@@ -7,6 +7,7 @@ import { memory } from './memory'
 import { panel } from './panel'
 import { phone } from './phone'
 import { projects } from './projects'
+import { threads } from './threads'
 import { updates } from './updates'
 import { web } from './web'
 import { steps } from './steps'
@@ -28,6 +29,7 @@ export const en = {
   panel,
   phone,
   projects,
+  threads,
   updates,
   web,
   steps,

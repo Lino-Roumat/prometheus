@@ -8,6 +8,8 @@ import { Sent } from '../github/Sent'
 import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
 import { onPhone } from '../phone/on'
+import { Back, Started } from '../threads/Started'
+import { branch } from '../threads/state'
 import { kindOf } from '../steps/kinds'
 import { told } from '../steps/say'
 import { Steps } from '../steps/Steps'
@@ -59,6 +61,8 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
     if (body.current) setTall(body.current.scrollHeight > 330)
   }, [m.body, editing])
 
+  // Prometheus asked by itself, when the threads were done
+  if (m.writtenBy === 'results') return <div className="question by-itself" data-message={m.id}><Back brings={m.brings} /></div>
   const files = m.files.length > 0 && <div className="chips">{m.files.map((f) => <FileChip key={f.id} file={f} />)}</div>
   if (editing) {
     const send = async () => {
@@ -89,6 +93,8 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
         <button className="item" onClick={() => void navigator.clipboard.writeText(window.getSelection()?.toString() || m.body)}>{text.copy}</button>
         <button className="item" disabled={busy} onClick={() => { setWords(m.body); setEditing(true) }}>{t.edit}</button>
       </>)}
+      {m.writtenBy === 'job' && <small className="muted written-by">{text.threads.given}</small>}
+      <Back brings={m.brings} />
       {files}
       {m.body && (
         <div className="bubble">
@@ -152,6 +158,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
         <button className="item" onClick={() => void navigator.clipboard.writeText(window.getSelection()?.toString() || withSources(answer, sources))} disabled={!answer && menu.shown && !window.getSelection()?.toString()}>{text.copy}</button>
         {steps && <button className="item" onClick={() => setOpen(!open)}>{open ? t.hideSteps : t.showSteps}</button>}
         {!live && <button className="item" disabled={busy} onClick={() => void again(m.id)}>{t.again}</button>}
+        {!live && <button className="item" onClick={() => void branch(m.id)}>{text.threads.branchHere}</button>}
       </>)}
       <div className="status" role="status">
         <Nano mood={status.mood} size={52} place={m.place ?? 'local'} />
@@ -178,12 +185,14 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
           </div>
         </div>
       )}
+      <Started m={m} />
       {!live && <Sent m={m} />}
       {!live && m.changes && <Changed m={m} changes={m.changes} busy={busy} />}
       {!live && (
         <div className="under">
           {answer.trim() && <CopyButton value={withSources(answer, sources)} label={t.copyAnswer} />}
           <IconButton icon="redo" label={t.again} disabled={busy} onClick={() => void again(m.id)} />
+          <IconButton icon="branch" label={text.threads.branchHere} onClick={() => void branch(m.id)} />
           <Versions m={m} busy={busy} />
           <UsageCard m={m} />
           <small className="muted">{alias || m.modelName}</small>

@@ -82,7 +82,7 @@ test('it asks before risky steps and does as it is told', async ({ page, open })
 
   // it still asks after the person looked elsewhere
   await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('navigation').getByRole('button', { name: /^Use:/ }).click()
+  await page.getByRole('navigation').getByRole('button', { name: /^Boat/ }).click()
   await card.getByRole('button', { name: 'Delete', exact: true }).click()
 
   await expect(card.getByRole('heading')).toHaveText('Delete older.js?')

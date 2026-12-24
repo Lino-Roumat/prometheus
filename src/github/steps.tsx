@@ -1,13 +1,13 @@
 // How the steps on GitHub look.
 
-import { field, value, type Kind } from '../steps/field'
+import { beforeChange, field, value, type Kind } from '../steps/field'
 import { explain, text } from '../text'
 import type { Problem, Step } from '../types'
 
 const t = text.github.steps
 const number = (s: Step, name: string) => Number(value(s, name) ?? 0)
 const pull = (s: Step) => value(s, 'pull') === true
-const copying = (s: Step, or: string) => (value(s, 'copying') ? text.agent.steps.copying : or)
+const copying = (s: Step, or: string) => beforeChange(s) ?? or
 
 /** What went wrong, or what the person said instead, before what the step itself has to say. */
 const more = (inside: (s: Step) => string | null) => (s: Step) => {

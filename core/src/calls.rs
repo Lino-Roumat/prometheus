@@ -1,45 +1,15 @@
 //! Everything the screen can ask for, by name. The app and the test bridge both come through here.
 
 use crate::agent::undo::Edited;
-use crate::chat::first_title;
 use crate::models::{Model, PRESETS};
 use crate::problem::{Problem, Result};
-use crate::store::{ChatChange, Fact, NewAnswer, NewFile, ProjectChange, Service, PRIVATE};
+use crate::store::{ChatChange, Fact, NewFile, ProjectChange, Service, PRIVATE};
 use crate::tools::Reply;
 use crate::{backup, export, App};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Ask {
-    /// None starts a new chat.
-    chat_id: Option<String>,
-    /// Where the new chat goes.
-    project_id: Option<String>,
-    text: String,
-    #[serde(default)]
-    files: Vec<String>,
-    model: String,
-    effort: String,
-    /// The model may search the web. Never unless it is said.
-    #[serde(default)]
-    web: bool,
-}
-
-/// Another try: an edited question when there is text, a new answer when there is none.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Again {
-    message_id: String,
-    text: Option<String>,
-    model: String,
-    effort: String,
-    #[serde(default)]
-    web: bool,
-}
 
 #[derive(Deserialize)]
 struct Connect {
@@ -79,6 +49,13 @@ struct UndoChanges {
 struct SeeChange {
     id: String,
     path: String,
+}
+
+/// The main chat of a project becomes a thread with this name.
+#[derive(Deserialize)]
+struct EndMain {
+    id: String,
+    title: String,
 }
 
 #[derive(Deserialize)]
@@ -157,7 +134,7 @@ impl App {
         let (store, hub) = (&self.store, &self.hub);
         match name {
             "start" => answer(json!({
-                "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "asking": self.answers.open_questions(), "settings": store.settings()?,
+                "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "waiting": self.answers.waiting_chats(), "asking": self.answers.open_questions(), "settings": store.settings()?,
                 "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"),
             })),
             "chats" => answer(store.chats()?),
@@ -169,8 +146,13 @@ impl App {
             }
             "delete_chat" => {
                 let id = given::<Id>(args)?.id;
+                let waited = store.mains_of(&id)?;
+                store.forget_jobs(&id)?;
                 self.answers.stop_and_wait(&id).await;
-                answer(store.delete_chat(&id)?)
+                store.delete_chat(&id)?;
+                // it may have been the last one its main chat waited for
+                waited.iter().for_each(|m| self.answers.share(m));
+                Ok(Value::Null)
             }
             "projects" => answer(store.projects()?),
             "save_project" => {
@@ -186,6 +168,10 @@ impl App {
                 store.delete_project(&id)?;
                 self.left(folder)?;
                 Ok(Value::Null)
+            }
+            "end_main" => {
+                let e: EndMain = given(args)?;
+                answer(store.end_main(&e.id, &e.title)?)
             }
             "forget_folder" => self.move_to(&given::<Id>(args)?.id, None),
             "undo_changes" => {
@@ -223,6 +209,9 @@ impl App {
             }
             "ask" => self.ask(given(args)?),
             "again" => self.again(given(args)?),
+            "branch" => self.show(&store.branch(&given::<Id>(args)?.id)?),
+            "stop_threads" => answer(self.answers.stop_jobs(&given::<Id>(args)?.id)?),
+            "resume_threads" => answer(self.answers.resume_jobs(&given::<Id>(args)?.id)?),
             "stop" => {
                 self.answers.stop(&given::<Id>(args)?.id);
                 Ok(Value::Null)
@@ -329,66 +318,5 @@ impl App {
     /// A file an answer made or changed, for the person to open.
     pub fn file_of(&self, message: &str, path: &str) -> Result<std::path::PathBuf> {
         self.agent.to_open(message, path)
-    }
-
-    fn show(&self, id: &str) -> Result<Value> {
-        let chat = self.store.chat(id)?;
-        let mut messages = self.store.messages(id)?;
-        let running = self.answers.catch_up(id, &mut messages);
-        answer(json!({ "chat": chat, "messages": messages, "running": running }))
-    }
-
-    /// Refused before anything is saved, so the person's text and picture stay in the message box.
-    fn check_pictures(&self, model: &Model, files: &[String]) -> Result<()> {
-        for id in files {
-            if !model.vision && self.store.file(id)?.info.kind == "image" {
-                return Err(Problem::new("no_vision").app(&model.name));
-            }
-        }
-        Ok(())
-    }
-
-    fn ask(&self, a: Ask) -> Result<Value> {
-        // two questions pressed at once must not both get through
-        let _one = self.asking.lock().unwrap_or_else(|e| e.into_inner());
-        let text = a.text.trim();
-        if text.is_empty() && a.files.is_empty() {
-            return Err(Problem::new("bad_request"));
-        }
-        let model = self.hub.model(&a.model)?;
-        self.check_pictures(&model, &a.files)?;
-        let new = NewAnswer { model: &model, effort: &a.effort, web: a.web };
-        let (chat, id) = match a.chat_id {
-            Some(chat) => {
-                self.answers.check_free(&chat)?;
-                let id = self.store.ask(&chat, text, &a.files, &new)?;
-                (chat, id)
-            }
-            None => {
-                let file = a.files.first().map(|f| self.store.file(f)).transpose()?;
-                let title = first_title(text, file.as_ref().map(|f| f.info.name.as_str()));
-                self.store.start_chat(&title, a.project_id.as_deref(), text, &a.files, &new)?
-            }
-        };
-        self.answers.begin(chat.clone(), id, model, a.effort);
-        self.show(&chat)
-    }
-
-    fn again(&self, a: Again) -> Result<Value> {
-        let _one = self.asking.lock().unwrap_or_else(|e| e.into_inner());
-        let old = self.store.message(&a.message_id)?;
-        self.answers.check_free(&old.chat_id)?;
-        let model = self.hub.model(&a.model)?;
-        let new = NewAnswer { model: &model, effort: &a.effort, web: a.web };
-        let id = match a.text.as_deref().map(str::trim) {
-            Some("") if old.files.is_empty() => return Err(Problem::new("bad_request")),
-            Some(text) => {
-                self.check_pictures(&model, &old.files.iter().map(|f| f.id.clone()).collect::<Vec<_>>())?;
-                self.store.edit_question(&a.message_id, text, &new)?
-            }
-            None => self.store.answer_again(&a.message_id, &new)?,
-        };
-        self.answers.begin(old.chat_id.clone(), id, model, a.effort);
-        self.show(&old.chat_id)
     }
 }

@@ -21,6 +21,21 @@ export interface Chat {
   projectId: string | null
   /** The model may search the web. */
   web: boolean
+  /** The chat its project opens on, which gives work to threads. */
+  main: boolean
+  /** The chat it was branched off from, while that exists. */
+  branchOf: string | null
+  /** The main chat gave it a job. */
+  given: boolean
+  /** How its last answer ended, or that it is being written. */
+  last: Message['state'] | null
+}
+
+/** A thread that comes back to the main chat with a question there. No answer when it did not finish. */
+export interface Brought {
+  thread: string
+  name: string
+  answer: string | null
 }
 
 /** What the model could not read of the files. */
@@ -183,6 +198,12 @@ export interface Message {
   createdAt: number
   files: FileInfo[]
   versions: string[]
+  /** It came along when this chat was branched off. */
+  copied: boolean
+  /** Who wrote a question when it was not the person: the main chat gave a job, or Prometheus brings results. */
+  writtenBy: 'job' | 'results' | null
+  /** The threads whose results come with this question. */
+  brings: Brought[]
 }
 
 export type Phase = 'waiting' | 'opening' | 'loading' | 'reading'
@@ -291,45 +312,11 @@ export interface WebStatus {
   againAt: number
 }
 
-/** A phone that may use this Prometheus. */
-export interface Phone {
-  id: string
-  name: string
-  since: number
-  /** It has Prometheus open right now. */
-  here: boolean
-  /** It has the app. Those that were added before there was one don't. */
-  app: boolean
-}
-
-/** How far phones can get, see phone/src/link.rs. */
-export type Reach =
-  | { state: 'off' | 'starting' | 'ready' }
-  | { state: 'trouble'; problem: Problem }
-
-export interface Phones {
-  on: boolean
-  awake: boolean
-  running: boolean
-  reach: Reach
-  phones: Phone[]
-  /** A code is waiting to be scanned. */
-  adding: boolean
-}
-
-/** What a new phone scans, as a drawing. */
-export interface PhoneCode {
-  url: string
-  size: number
-  path: string
-  /** In seconds. */
-  lasts: number
-}
-
 export interface Start {
   chats: Chat[]
   projects: Project[]
   busy: string[]
+  waiting: string[]
   asking: Question[]
   settings: Settings
   favourites: string[]
@@ -365,6 +352,7 @@ export type CoreEvent =
   | Words
   | ({ type: 'phase'; chatId: string } & Progress)
   | { type: 'step'; chatId: string; messageId: string; step: Step }
+  | { type: 'begun'; chatId: string }
   | { type: 'finished'; chatId: string; messageId: string }
   | { type: 'chat'; chat: Chat }
   | { type: 'models' }

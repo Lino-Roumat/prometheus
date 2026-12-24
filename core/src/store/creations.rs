@@ -129,6 +129,7 @@ impl Store {
     }
 
     /// The finished answers with a block of code in them, from the version of each chat that is on screen.
+    /// A branch only counts for what was written in it, or everything before it would be there twice.
     /// `from` is how many chats to pass over, the one used last being the first.
     pub fn makers(&self, from: usize) -> Result<Makers> {
         let db = self.db();
@@ -138,7 +139,7 @@ impl Store {
                SELECT m.id, m.parent_id, 0 FROM chats c JOIN messages m ON m.id = c.head WHERE c.id = ?1
                UNION ALL SELECT m.id, m.parent_id, depth + 1 FROM line JOIN messages m ON m.id = line.parent)
              SELECT m.id, m.body, m.created_at FROM line JOIN messages m ON m.id = line.id
-             WHERE m.role = 'assistant' AND m.state NOT IN ('waiting', 'running') AND (instr(m.body, '```') OR instr(m.body, '~~~')) ORDER BY depth DESC",
+             WHERE m.role = 'assistant' AND m.copy_of IS NULL AND m.state NOT IN ('waiting', 'running') AND (instr(m.body, '```') OR instr(m.body, '~~~')) ORDER BY depth DESC",
         )?;
         let mut steps = db.prepare("SELECT round, body_at FROM steps WHERE message_id = ?1 ORDER BY position")?;
         let mut out = Makers::default();

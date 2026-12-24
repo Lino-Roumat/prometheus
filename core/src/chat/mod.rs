@@ -20,6 +20,7 @@ mod rounds;
 mod title;
 mod using;
 
+pub(crate) use fit::cut;
 pub use fit::tokens;
 pub use parts::closest;
 pub use title::from_question as first_title;
@@ -40,9 +41,11 @@ use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
 pub struct Answers {
-    store: Arc<Store>,
-    hub: Arc<Hub>,
-    tell: Tell,
+    pub(crate) store: Arc<Store>,
+    pub(crate) hub: Arc<Hub>,
+    pub(crate) tell: Tell,
+    /// Held from looking whether a chat is free until its answer has begun, so that two never begin at once.
+    pub(crate) one: Arc<Mutex<()>>,
     gate: Gate,
     toolbox: Arc<Toolbox>,
     /// Steps that wait for the person.
@@ -62,6 +65,8 @@ struct Running {
     draft: Arc<Mutex<Draft>>,
     phase: Option<Phase>,
     behind: Option<String>,
+    /// Since it gave out work, until it goes on writing.
+    hold: Option<gate::Hold>,
 }
 
 /// Where a running answer stands, for a screen that opens the chat halfway.
@@ -75,7 +80,7 @@ pub struct Progress {
 
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell, toolbox: Toolbox) -> Answers {
-        Answers { store, hub, tell, gate: Gate::default(), toolbox: Arc::new(toolbox), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
+        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
     }
 
     /// Models that turned out not to accept tools say so from then on.
@@ -130,7 +135,7 @@ impl Answers {
     pub fn begin(&self, chat: String, answer: String, model: Model, effort: String) {
         let stop = CancellationToken::new();
         let draft = Arc::<Mutex<Draft>>::default();
-        let running = Running { answer: answer.clone(), source: model.source.clone(), stop: stop.clone(), draft: draft.clone(), phase: None, behind: None };
+        let running = Running { answer: answer.clone(), source: model.source.clone(), stop: stop.clone(), draft: draft.clone(), phase: None, behind: None, hold: None };
         self.running.lock().unwrap().insert(chat.clone(), running);
         let me = self.clone();
         tokio::spawn(async move {
@@ -139,9 +144,26 @@ impl Answers {
         });
     }
 
+    /// What this chat gives out now begins after it said its last words about it.
+    pub(crate) fn hold_threads(&self, chat: &str) {
+        if let Some(r) = self.running.lock().unwrap().get_mut(chat) {
+            r.hold = Some(self.gate.hold(&r.source));
+        }
+    }
+
+    fn let_threads_go(&self, chat: &str) {
+        let hold = self.running.lock().unwrap().get_mut(chat).and_then(|r| r.hold.take());
+        drop(hold);
+    }
+
     /// The chats being answered now.
     pub fn busy_chats(&self) -> Vec<String> {
         self.running.lock().unwrap().keys().cloned().collect()
+    }
+
+    /// Those of them that wait for their turn.
+    pub fn waiting_chats(&self) -> Vec<String> {
+        self.running.lock().unwrap().iter().filter(|(_, r)| r.phase == Some(Phase::Waiting)).map(|(id, _)| id.clone()).collect()
     }
 
     /// Brings messages read from the store up to the last word the screen was sent, so the next words fit on.

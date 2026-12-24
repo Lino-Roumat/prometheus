@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { explain, text } from '../text'
-import type { PhoneCode, Phones } from '../types'
+import type { PhoneCode, Phones } from '../phone/types'
 import { Nano } from '../ui/Nano'
 import { Button, Dialog } from '../ui/parts'
 import { askPhones } from './Phones'

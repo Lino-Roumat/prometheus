@@ -1,14 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { call } from '../host'
 import { attempt } from '../store'
 import { lookOfSending } from '../github/ask'
 import { lookOfChanging, lookOfCreating, lookOfMerging } from '../github/keep'
 import { field, value } from '../steps/field'
+import { ThreadsCard } from '../threads/ThreadsCard'
 import { text } from '../text'
 import type { Message, Step } from '../types'
 import { Icon, type IconName } from '../ui/Icon'
 import { Button } from '../ui/parts'
 import { Diff } from './Diff'
+import { useCalm } from './calm'
 import './agent.css'
 
 const t = text.agent.ask
@@ -92,17 +94,13 @@ function lookOf(s: Step, a: Asked, m: Message): Look {
   }
 }
 
-/** Cards can follow each other in the same place, so a second click of a double click must not say yes to the next. */
-function useCalm() {
-  const [calm, setCalm] = useState(false)
-  useEffect(() => {
-    const wait = setTimeout(() => setCalm(true), 400)
-    return () => clearTimeout(wait)
-  }, [])
-  return calm
+export function AskCard({ step, m }: { step: Step; m: Message }) {
+  const what = (value(step, 'ask') as { what?: string } | undefined)?.what
+  return what === 'threads' ? <ThreadsCard step={step} m={m} /> : <StepCard step={step} m={m} />
 }
 
-export function AskCard({ step, m }: { step: Step; m: Message }) {
+/** One step of the coding agent, or something for GitHub. */
+function StepCard({ step, m }: { step: Step; m: Message }) {
   const calm = useCalm()
   const [sent, setSent] = useState(false)
   const asked = value(step, 'ask') as Asked | undefined

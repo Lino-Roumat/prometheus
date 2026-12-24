@@ -4,6 +4,7 @@
 import { agentKinds } from '../agent/steps'
 import { githubKinds } from '../github/steps'
 import { text } from '../text'
+import { threadKinds } from '../threads/steps'
 import type { Step } from '../types'
 import { readPage, webSearch } from '../web/kinds'
 import { field, type Kind } from './field'
@@ -18,6 +19,6 @@ const plain: Kind = {
 }
 
 /** By the name of the tool. */
-const kinds: Record<string, Kind> = { ...agentKinds, ...githubKinds, web_search: webSearch, read_page: readPage }
+const kinds: Record<string, Kind> = { ...agentKinds, ...githubKinds, ...threadKinds, web_search: webSearch, read_page: readPage }
 
 export const kindOf = (s: Step): Kind => kinds[s.tool] ?? plain

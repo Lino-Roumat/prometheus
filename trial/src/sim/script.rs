@@ -63,10 +63,12 @@ pub fn too_long(b: &Value, memory: usize) -> Option<Response> {
 
 fn last_question(b: &Value) -> String {
     let content = b["messages"].as_array().and_then(|m| m.iter().rfind(|m| m["role"] == "user" && !is_aside(m))).map(|m| m["content"].clone()).unwrap_or_default();
-    match content {
+    let all = match content {
         Value::Array(parts) => format!("[{} picture] {}", parts.len() - 1, parts[0]["text"].as_str().unwrap_or("")),
         v => v.as_str().unwrap_or("").to_string(),
-    }
+    };
+    // a thread does its own job, and not what the person asked the main chat for
+    all.split_once("\nYour part of it, and only this one:\n").map_or(all.clone(), |(_, job)| job.into())
 }
 
 /// The question after an answer, whether there was something to remember.
@@ -102,6 +104,8 @@ fn found(b: &Value) -> Vec<String> {
 /// The tools to ask for next, or None when there is nothing more to ask.
 fn uses(b: &Value, q: &str) -> Option<Vec<Line>> {
     let may = b["tools"].is_array() && b["tool_choice"] != "none";
+    // the name of another thread may hold these words too, until the model found a better one
+    let q = q.strip_prefix("[The threads of this project now:").and_then(|q| q.split_once("]\n\n")).map_or(q, |(_, q)| q);
     let q = q.split("\n\n[What you already did").next()?;
     let next = q.split_once("Use:")?.1.split(" then ").nth(found(b).len()).filter(|_| may)?;
     let mut out: Vec<Line> = words("Let me look. ").collect();
