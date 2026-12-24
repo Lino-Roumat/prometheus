@@ -93,6 +93,12 @@ impl Inside {
         self.model.place == Place::Cloud
     }
 
+    /// Whether memory works by itself here: the model is told what is remembered, and new facts are found after the
+    /// answer (`chat/recall.rs`, `chat/learn.rs`).
+    fn knows_facts(&self) -> bool {
+        !self.cloud() && self.store().memory_on().unwrap_or(false)
+    }
+
     /// The screens read everything again.
     fn tell(&self) {
         (self.all.tell)(Event::Elsewhere);
@@ -188,7 +194,7 @@ impl Inside {
 fn themselves(shown: &Value, part: &str, said: &str) -> Outcome {
     let mut shown = shown.clone();
     shown["go"] = json!({ "view": "settings", "part": part });
-    Outcome::failed(format!("Only the person can do this. {said} A button that leads there is under your answer now, so say in one sentence what they do there."), shown)
+    Outcome::failed(format!("Only the person can do this, so nothing was done yet. {said} A button that leads there is under your answer now: say in one sentence what they do there."), shown)
 }
 
 /// What a step shows, with more in it.

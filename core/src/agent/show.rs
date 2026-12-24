@@ -101,7 +101,7 @@ impl Tool for ShowApp {
     }
     async fn run(&self, i: Value, _: &At<'_>) -> Outcome {
         match self.check(&i) {
-            Ok(app) => Outcome::done(format!("The person now has a Play button for {}. Tell them to press it, and not how to start it by hand.", app["name"]), app),
+            Ok(app) => Outcome::done(format!("The person now has a Play button for {}, which opens it in a window of its own. Tell them to press it, and not how to start it by hand.", app["name"]), app),
             Err(e) => Outcome::failed(e, self.starting(&i)),
         }
     }

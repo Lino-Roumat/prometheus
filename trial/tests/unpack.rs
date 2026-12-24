@@ -73,7 +73,7 @@ async fn everything_in_a_zip_goes_into_the_folder_and_can_be_undone() {
     assert_eq!((w.read("index.html").as_deref(), w.read("art/ship.png").as_deref()), (Some(&b"<h1>"[..]), Some(PNG)));
     assert!(!w.at.join(".git").exists() && !w.at.join("game").exists() && !w.at.join("__MACOSX").exists());
     let said = m["body"].as_str().unwrap();
-    assert!(said.contains("was in a folder game") && said.contains(".git folder was left out"), "{said}");
+    assert!(said.contains("There is no folder game") && said.contains(".git folder was left out"), "{said}");
     assert_eq!(m["changes"]["changes"].as_array().unwrap().len(), 3);
 
     // a second time in the same chat, what is there is not replaced by accident

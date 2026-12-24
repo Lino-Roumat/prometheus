@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+/// Memory is the last, because it is left out where it works by itself.
 const KINDS: [&str; 4] = ["conversation", "project", "file", "memory"];
 /// The conversations one answer may begin. Each one keeps the model busy.
 const MOST: usize = 8;
@@ -111,6 +112,11 @@ impl Add {
     }
 
     fn memory(&self, inputs: &Value, shown: &Value, at: &At<'_>) -> Did {
+        // `chat/learn.rs` finds what is worth remembering, and checks it. The model itself would also save that the
+        // printer is broken today.
+        if self.0.knows_facts() {
+            return Ok(("Nothing to do: what the person says about themselves is remembered by itself after your answer. Go on with your answer.".into(), with(shown, json!({ "same": true }))));
+        }
         let (me, store) = (&self.0, self.0.store());
         let text = word(inputs, "text").split_whitespace().collect::<Vec<_>>().join(" ");
         if text.is_empty() || text.chars().count() > 1000 {
@@ -154,15 +160,17 @@ fn free_name(wanted: &str, there: &[FileInfo]) -> String {
 #[async_trait]
 impl Tool for Add {
     fn spec(&self) -> ToolSpec {
+        let own = self.0.knows_facts();
+        let or = |words: &str| if own { String::new() } else { words.to_string() };
         ToolSpec {
             name: super::ADD,
-            about: "Makes something new in Prometheus when the person asks for it. conversation: a new one in their list, which is answered there by itself. project: an empty one. file: a text file every conversation of a project can use. memory: a fact to remember in every conversation.".into(),
+            about: format!("Makes something new in Prometheus when the person asks for it. conversation: a new one in their list, which is answered there by itself. project: an empty one. file: a text file every conversation of a project can use.{}", or(" memory: a fact to remember in every conversation.")),
             inputs: json!({ "type": "object", "properties": {
-                "what": { "type": "string", "enum": KINDS },
-                "name": { "type": "string", "description": "What it is called. Leave out for memory." },
-                "text": { "type": "string", "description": "conversation: its first message, complete, because nothing from here is known there. project: its instructions, if any. file: all of its words, or just \"last answer\" for what you answered before. memory: the fact in one sentence, with \"you\" for the person." },
+                "what": { "type": "string", "enum": if own { &KINDS[..3] } else { &KINDS[..] } },
+                "name": { "type": "string", "description": format!("What it is called.{}", or(" Leave out for memory.")) },
+                "text": { "type": "string", "description": format!("conversation: its first message, complete, because nothing from here is known there. project: its instructions, if any. file: all of its words, or just \"last answer\" for what you answered before.{}", or(" memory: the fact in one sentence, with \"you\" for the person.")) },
                 "about": { "type": "string", "description": "project: what it is about, in one line" },
-                "project": { "type": "string", "description": "The project it goes into. Leave out for the one of this conversation. memory: only for a fact about one project." },
+                "project": { "type": "string", "description": format!("The project it goes into. Leave out for the one of this conversation.{}", or(" memory: only for a fact about one project.")) },
                 "model": { "type": "string", "description": "conversation: only when the person named one" }
             }, "required": ["what"] }),
         }

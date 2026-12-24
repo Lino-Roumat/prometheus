@@ -186,7 +186,7 @@ impl Tool for Unpack {
             let names: Vec<String> = plan.files.iter().map(|(_, p)| p.name.clone()).filter(|n| !bad.contains(n)).collect();
             let mut said = format!("Unpacked {} files: {}.", names.len(), few(&names));
             if let Some(own) = &plan.own {
-                said.push_str(&format!(" Everything in the zip was in a folder {own}, which was left out."));
+                said.push_str(&format!(" There is no folder {own}: everything in the zip was in it, so it was left out."));
             }
             if plan.git {
                 said.push_str(" Its .git folder was left out, because git's own files are never taken from a zip.");

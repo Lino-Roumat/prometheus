@@ -35,7 +35,7 @@ fn meant(inputs: &Value) -> Value {
     let (what, name, field) = (kind(inputs, &KINDS), plain(inputs["name"].as_str().unwrap_or("")).replace(' ', "_"), inputs["field"].as_str().unwrap_or("").trim());
     if what == Some("setting") && ["web_search", "model", "effort"].contains(&name.as_str()) {
         (out["what"], out["field"], out["name"]) = (json!("conversation"), json!(name), json!(""));
-    } else if field.is_empty() && ["conversation", "project"].contains(&what.unwrap_or("")) && on(&inputs["to"]).is_none() && !words(&inputs["to"]).is_empty() {
+    } else if field.is_empty() && what == Some("conversation") && on(&inputs["to"]).is_none() && !words(&inputs["to"]).is_empty() {
         out["field"] = json!("name");
     }
     out
@@ -112,7 +112,7 @@ impl Change {
             let now = chat_as(&me.store().change_chat(&chat.id, &change)?, &change);
             // which one answers, and how, is asked for with each question
             let next = if ["model", "effort", "web_search", "project"].contains(&a.field) { " It counts from the next question on." } else { "" };
-            Ok::<_, Problem>((format!("Done.{next}"), Back::Chat { id: chat.id.clone(), before, now }.into(shown.clone())))
+            Ok::<_, Problem>((format!("Done: {} of the conversation \"{}\" is \"{readable}\" now.{next}", a.field, chat.title), Back::Chat { id: chat.id.clone(), before, now }.into(shown.clone())))
         };
         Ok(save().map_err(broke))
     }
@@ -146,7 +146,7 @@ impl Change {
             return Ok(("It is so already.".into(), with(&shown, json!({ "same": true }))));
         }
         let next = if a.field.ends_with("instructions") { " They count from the next question on." } else { "" };
-        Ok((format!("Done.{next}"), Back::Project { id: p.id, before, now }.into(shown)))
+        Ok((format!("Done: {} of the project \"{}\" is \"{}\" now.{next}", a.field, p.name, crate::chat::cut(&to, 200)), Back::Project { id: p.id, before, now }.into(shown)))
     }
 
     async fn creation(&self, a: &Asked<'_>) -> Did {
@@ -184,6 +184,7 @@ impl Change {
         if let Some((_, part)) = settings::THEIRS.iter().find(|(name, _)| bare.contains(name)) {
             return themselves(a.shown, part, "It is a switch or a button in Settings.");
         }
+        let mut refused = None;
         let did = async {
             if bare == settings::MODEL || bare == "model" || bare == "default_model" {
                 let model = me.find_model(&words(a.to)).await?;
@@ -204,13 +205,15 @@ impl Change {
                 question["ask"] = json!({ "what": "memory_cloud" });
                 let reply = at.ask(question).await;
                 if !reply.yes {
-                    return Err(Outcome::refused(&reply, shown).said);
+                    refused = Some(Outcome::refused(&reply, shown));
+                    return Err(String::new());
                 }
             }
             let back = set(store, s.key, value)?;
             Ok((format!("{} is {readable} now.", s.name), back.into(shown)))
         };
-        finish(did.await, a.shown.clone())
+        let did = did.await;
+        refused.unwrap_or_else(|| finish(did, a.shown.clone()))
     }
 
     async fn model(&self, a: &Asked<'_>) -> Did {
@@ -292,7 +295,7 @@ impl Tool for Change {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "change_in_prometheus",
-            about: "Changes one thing in Prometheus when the person asks for it, also connecting an account such as GitHub. The person can undo it.".into(),
+            about: "Changes one thing that is there in Prometheus when the person asks for it: what it is called, a setting, the model, the project it is in, or the connection to an account such as GitHub. The person can undo it.".into(),
             inputs: json!({ "type": "object", "properties": {
                 "what": { "type": "string", "enum": KINDS },
                 "name": { "type": "string", "description": "Which one. Leave out for this conversation or its project. setting: its name, such as theme, text_size or memory. memory: the fact as it is." },
