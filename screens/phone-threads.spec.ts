@@ -16,18 +16,20 @@ test('the work of a project is started and followed on the phone', async ({ page
   await card.getByRole('button', { name: 'Start 2 threads' }).tap()
 
   // the PC shows the same, and hears the result too
-  await pc.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Video game' }).click()
-  await expect(pc.getByRole('region', { name: 'Threads', exact: true }).getByRole('listitem')).toHaveCount(2)
+  await pc.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Video game/ }).click()
+  await expect(pc.getByRole('region', { name: 'Conversations' }).getByRole('listitem')).toHaveCount(3)
+  await pc.getByRole('region', { name: 'Conversations' }).getByRole('button', { name: /^Main chat/ }).click()
   for (const screen of [phone, pc]) await expect(screen.getByRole('group', { name: 'Back from the threads' })).toBeVisible({ timeout: 15_000 })
-  await expect(phone.locator('.bar-title')).toHaveText('Main chatVideo game')
+  await expect(phone.locator('.bar-title')).toHaveText('Video gameMain chat')
 
-  await phone.getByRole('button', { name: /^Threads and files/ }).tap()
-  const threads = phone.getByRole('region', { name: 'Threads', exact: true })
-  await expect(threads.getByRole('listitem')).toHaveText(['Act oneDone', 'Act twoDone'])
+  // back from the chat is the page of the project, with everything in it
+  await back(phone)
+  const threads = phone.getByRole('region', { name: 'Conversations' })
+  await expect(threads.getByRole('listitem')).toHaveText([/^Main chat/, 'Act oneDone', 'Act twoDone'])
   await threads.getByRole('button', { name: /^Act one/ }).tap()
   await expect(answer(phone)).toContainText('The hero leaves home.')
   await back(phone)
-  await expect(phone.locator('.bar-title')).toHaveText('Main chatVideo game')
+  await expect(threads).toBeVisible()
 
   // a new main chat, begun on the PC, is there on the phone
   await tellPc(address, 'call', 'end_main', { id: project.id, title: 'Main chat until today' })
@@ -36,5 +38,7 @@ test('the work of a project is started and followed on the phone', async ({ page
   await pc.getByRole('button', { name: 'Video game' }).last().click()
   await ask(pc, 'a fresh start')
   await expect(answer(pc)).toContainText('a fresh start')
+  await expect(threads.getByRole('listitem')).toHaveCount(4)
+  await threads.getByRole('button', { name: /^Main chat(?! until)/ }).tap()
   await expect(answer(phone)).toContainText('a fresh start')
 })

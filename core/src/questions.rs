@@ -81,7 +81,7 @@ impl App {
                 self.answers.check_free(&chat)?;
                 self.store.name_branch(&chat, &title)?;
                 // what threads found since the last question comes along with this one
-                let brings = if self.store.chat(&chat)?.main { self.answers.brings(&chat, false)? } else { vec![] };
+                let brings = self.answers.brings(&chat, false)?;
                 let id = self.store.ask(&chat, &NewQuestion { brings: &brings, ..question }, &new)?;
                 (chat, id)
             }

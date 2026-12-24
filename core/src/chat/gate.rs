@@ -11,8 +11,9 @@ struct Line {
     /// Each with its number when it is work in a thread.
     waiting: VecDeque<(u64, Option<i64>)>,
     active: usize,
-    /// How many main chats are about to come back. Work in threads waits for them.
-    held: usize,
+    /// Chats that gave out work and are about to come back, each with its own number when it is a thread. Work
+    /// that was given later waits for them.
+    held: Vec<Option<i64>>,
     /// The model the active answers use. Another model has to wait until they are done.
     model: String,
 }
@@ -36,6 +37,7 @@ pub struct Turn {
 pub struct Hold {
     gate: Gate,
     app: String,
+    job: Option<i64>,
 }
 
 /// Leaves the line if the person stops waiting.
@@ -68,16 +70,19 @@ impl Drop for Turn {
 impl Drop for Hold {
     fn drop(&mut self) {
         if let Some(line) = self.gate.0.lines.lock().unwrap().1.get_mut(&self.app) {
-            line.held -= 1;
+            if let Some(at) = line.held.iter().position(|h| *h == self.job) {
+                line.held.remove(at);
+            }
         }
         self.gate.0.moved.notify_waiters();
     }
 }
 
 impl Gate {
-    pub fn hold(&self, app: &str) -> Hold {
-        self.0.lines.lock().unwrap().1.entry(app.into()).or_default().held += 1;
-        Hold { gate: self.clone(), app: app.into() }
+    /// `job` is the number of the chat that holds, when it is a thread at work.
+    pub fn hold(&self, app: &str, job: Option<i64>) -> Hold {
+        self.0.lines.lock().unwrap().1.entry(app.into()).or_default().held.push(job);
+        Hold { gate: self.clone(), app: app.into(), job }
     }
 
     pub fn someone_waits(&self, app: &str) -> bool {
@@ -106,7 +111,7 @@ impl Gate {
                 let mut l = self.0.lines.lock().unwrap();
                 let line = l.1.entry(app.into()).or_default();
                 let room = line.active == 0 || (line.active < at_once && line.model == model);
-                let held = job.is_some() && line.held > 0;
+                let held = job.is_some_and(|j| line.held.iter().any(|h| h.is_none_or(|h| j > h)));
                 if room && !held && line.waiting.front().is_some_and(|(t, _)| *t == ticket) {
                     line.active += 1;
                     line.model = model.into();
@@ -172,7 +177,7 @@ mod tests {
     #[tokio::test]
     async fn threads_wait_for_the_chat_they_come_from() {
         let g = Gate::default();
-        let hold = g.hold("a");
+        let hold = g.hold("a", None);
         let line = |job| {
             let g = g.clone();
             tokio::spawn(async move { g.enter("a", "m", 1, job, || {}).await })
@@ -186,6 +191,22 @@ mod tests {
         assert!(!thread.is_finished());
         drop(main);
         timeout(SOON, thread).await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_thread_that_gives_out_work_is_not_held_by_itself() {
+        let g = Gate::default();
+        let hold = g.hold("a", Some(2));
+        let line = |job| {
+            let g = g.clone();
+            tokio::spawn(async move { g.enter("a", "m", 1, job, || {}).await })
+        };
+        let below = line(Some(3));
+        tokio::time::sleep(SOON).await;
+        assert!(!below.is_finished());
+        drop(timeout(SOON, line(Some(2))).await.unwrap().unwrap());
+        drop(hold);
+        timeout(SOON, below).await.unwrap().unwrap();
     }
 
     #[tokio::test]

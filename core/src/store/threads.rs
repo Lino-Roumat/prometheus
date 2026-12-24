@@ -1,4 +1,4 @@
-//! What the chats of a project are to each other: its main chat, the jobs that one gave to threads, and
+//! What the chats of a project are to each other: its main chat, the jobs that chats gave to threads, and
 //! chats that were branched off from others.
 
 use super::{chats, messages, new_id, now, search, Chat, Message, State, Store};
@@ -6,12 +6,12 @@ use crate::problem::{Problem, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-/// Who wrote a question, when it was not the person: the main chat for one of its threads, or Prometheus
-/// when it brings results to the main chat.
+/// Who wrote a question, when it was not the person: a chat for one of its threads, or Prometheus when it brings
+/// results to the chat that gave the jobs.
 pub const JOB: &str = "job";
 pub const RESULTS: &str = "results";
 
-/// A thread that comes back to the main chat with a question there. What it found stays in the thread.
+/// A thread that comes back with a question to the chat that gave it a job. What it found stays in the thread.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Brought {
     pub thread: String,
@@ -20,10 +20,10 @@ pub struct Brought {
     pub answer: Option<String>,
 }
 
-/// The results in `brings` went to the main chat. Those that did not finish may still come.
-pub(super) fn set_brought(db: &Connection, main: &str, brings: &[Brought]) -> Result<()> {
+/// The results in `brings` went to this chat. Those that did not finish may still come.
+pub(super) fn set_brought(db: &Connection, giver: &str, brings: &[Brought]) -> Result<()> {
     for b in brings.iter().filter(|b| b.answer.is_some()) {
-        db.execute("UPDATE jobs SET brought = 1 WHERE main_id = ?1 AND thread_id = ?2", params![main, b.thread])?;
+        db.execute("UPDATE jobs SET brought = 1 WHERE main_id = ?1 AND thread_id = ?2", params![giver, b.thread])?;
     }
     Ok(())
 }
@@ -54,34 +54,63 @@ impl Store {
         Ok(all)
     }
 
-    pub fn add_job(&self, main: &str, thread: &str) -> Result<()> {
-        self.db().execute("INSERT INTO jobs (id, main_id, thread_id, created_at) VALUES (?1, ?2, ?3, ?4)", params![new_id(), main, thread, now()])?;
+    pub fn add_job(&self, giver: &str, thread: &str) -> Result<()> {
+        self.db().execute("INSERT INTO jobs (id, main_id, thread_id, created_at) VALUES (?1, ?2, ?3, ?4)", params![new_id(), giver, thread, now()])?;
         Ok(())
     }
 
-    /// The threads whose results the main chat still waits for, in the order they were given their jobs.
-    pub fn open_jobs(&self, main: &str) -> Result<Vec<Chat>> {
+    /// The threads that got a job from this chat, in the order of their last one. With `open` only those whose
+    /// results it still waits for.
+    pub fn given(&self, giver: &str, open: bool) -> Result<Vec<Chat>> {
         let db = self.db();
         let mut q = db.prepare(&format!(
-            "SELECT {} FROM chats WHERE id IN (SELECT thread_id FROM jobs WHERE main_id = ?1 AND brought = 0) ORDER BY (SELECT max(rowid) FROM jobs WHERE thread_id = chats.id)",
+            "SELECT {} FROM chats WHERE id IN (SELECT thread_id FROM jobs WHERE main_id = ?1 AND NOT (?2 AND brought)) ORDER BY (SELECT max(rowid) FROM jobs WHERE thread_id = chats.id)",
             chats::COLUMNS
         ))?;
-        let all = q.query_map([main], chats::read)?.collect::<rusqlite::Result<_>>()?;
+        let all = q.query_map(params![giver, open], chats::read)?.collect::<rusqlite::Result<_>>()?;
         Ok(all)
     }
 
-    /// The main chats that wait for this thread.
-    pub fn mains_of(&self, thread: &str) -> Result<Vec<String>> {
+    /// The chats that wait for this thread.
+    pub fn givers(&self, thread: &str) -> Result<Vec<String>> {
         let db = self.db();
         let mut q = db.prepare_cached("SELECT DISTINCT main_id FROM jobs WHERE thread_id = ?1 AND brought = 0")?;
         let all = q.query_map([thread], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(all)
     }
 
-    /// No main chat waits for this thread any more.
+    /// Every thread below this chat with a job that is not done with.
+    pub fn below(&self, giver: &str) -> Result<Vec<String>> {
+        let db = self.db();
+        let mut q = db.prepare_cached(
+            "WITH RECURSIVE below (thread) AS (
+               SELECT thread_id FROM jobs WHERE main_id = ?1 AND brought = 0
+               UNION SELECT j.thread_id FROM jobs j JOIN below ON j.main_id = below.thread WHERE j.brought = 0)
+             SELECT thread FROM below",
+        )?;
+        let all = q.query_map([giver], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(all)
+    }
+
+    /// How many chats are above this one, each of which gave a job to the next.
+    pub fn depth(&self, thread: &str) -> Result<usize> {
+        let sql = "WITH RECURSIVE up (id, n) AS (
+                     SELECT ?1, 0
+                     UNION SELECT (SELECT main_id FROM jobs WHERE thread_id = up.id ORDER BY rowid LIMIT 1), n + 1 FROM up WHERE up.id IS NOT NULL AND n < 20)
+                   SELECT max(n) - 1 FROM up";
+        Ok(self.db().query_row(sql, [thread], |r| r.get(0))?)
+    }
+
+    /// Nobody waits for this thread any more, and what it gave out goes to the chat it had its own job from.
     pub fn forget_jobs(&self, thread: &str) -> Result<()> {
-        self.db().execute("DELETE FROM jobs WHERE thread_id = ?1", [thread])?;
-        Ok(())
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let parent: Option<String> = tx.query_row("SELECT main_id FROM jobs WHERE thread_id = ?1 ORDER BY rowid LIMIT 1", [thread], |r| r.get(0)).optional()?;
+        if let Some(parent) = parent {
+            tx.execute("UPDATE jobs SET main_id = ?2 WHERE main_id = ?1", [thread, &parent])?;
+        }
+        tx.execute("DELETE FROM jobs WHERE thread_id = ?1", [thread])?;
+        Ok(tx.commit()?)
     }
 
     /// The last message of the version of a chat on screen.
@@ -91,11 +120,15 @@ impl Store {
         head.map(|id| messages::load(&db, &id)).transpose()
     }
 
-    /// The place among all jobs when this answer is work the main chat gave: a higher number was given later.
-    /// None when it is something the person asked here.
+    /// The place among all jobs when this answer is work that a chat gave: a higher number was given later. What
+    /// the thread writes once its own threads are back still belongs to its job. None when the person asked.
     pub fn job_number(&self, answer: &str) -> Result<Option<i64>> {
-        let sql = "SELECT a.rowid FROM messages a JOIN messages q ON q.id = a.parent_id WHERE a.id = ?1 AND q.written_by = ?2";
-        Ok(self.db().query_row(sql, [answer, JOB], |r| r.get(0)).optional()?)
+        let sql = "WITH RECURSIVE up (id, by) AS (
+                     SELECT q.id, q.written_by FROM messages a JOIN messages q ON q.id = a.parent_id WHERE a.id = ?1
+                     UNION ALL SELECT q.id, q.written_by FROM up JOIN messages here ON here.id = up.id JOIN messages a ON a.id = here.parent_id
+                       JOIN messages q ON q.id = a.parent_id WHERE up.by = ?3)
+                   SELECT m.rowid FROM up JOIN messages m ON m.id = up.id WHERE up.by = ?2";
+        Ok(self.db().query_row(sql, [answer, JOB, RESULTS], |r| r.get(0)).optional()?)
     }
 
     /// A new chat with everything up to this answer. The chat it comes from stays as it is.

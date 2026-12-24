@@ -54,15 +54,25 @@ test('after the restart the person is where they were', async ({ page, open }) =
   await ask(page, 'hello')
   await expect(answer(page)).toContainText(/\w/)
   await expect(button(page, 'Send')).toBeVisible()
-  const title = await page.locator('.topbar-title').innerText()
   await box(page).fill('half a thought')
+  // a split screen comes back too, with the same one in use
+  await button(page, 'New chat').click()
+  await ask(page, 'and hello')
+  await expect(answer(page)).toContainText('and hello')
+  await expect(button(page, 'Send')).toBeVisible()
+  await button(page, 'Split screen').click()
+  await page.locator('.split-menu').getByRole('button').click()
+  const [left, right] = [page.locator('.pane').nth(0), page.locator('.pane').nth(1)]
+  await box(page).first().fill('and another')
   await button(page, restart).click()
   await expect(button(page, 'Restarting…')).toBeDisabled()
 
   went = { version: '99.0.0', well: true }
   await page.reload()
-  await expect(page.locator('.topbar-title')).toHaveText(title)
-  await expect(box(page)).toHaveValue('half a thought')
+  await expect(left.getByRole('article')).toContainText('and hello')
+  await expect(left.getByRole('textbox')).toHaveValue('and another')
+  await expect(right.getByRole('textbox')).toHaveValue('half a thought')
+  await expect(left).toHaveAttribute('data-in-use', 'true')
   await expect(button(page, restart)).toHaveCount(0)
   const news = page.getByRole('status').filter({ hasText: 'Prometheus is now version 99.0.0.' })
   await expect(news).toBeVisible()

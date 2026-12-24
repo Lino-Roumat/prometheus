@@ -140,8 +140,11 @@ test('it opens in any chat and leads back to each question', async ({ page, open
   await list(page, 'Your questions').getByRole('button', { name: 'About rivers' }).click()
   await expect(page.locator('.bubble').first()).toBeInViewport()
 
-  // in a small window it lies over the chat, so it makes way
+  // in a small window there is no room for both: the chat stays, and the panel lies over it when it is asked for
   await page.setViewportSize({ width: 960, height: 640 })
+  await expect(box(page)).toBeVisible()
+  await expect(panel(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open side panel' }).click()
   await expect(box(page)).toBeHidden()
   await list(page, 'Your questions').getByRole('button', { name: 'About mountains' }).click()
   await expect(box(page)).toBeVisible()
@@ -149,6 +152,9 @@ test('it opens in any chat and leads back to each question', async ({ page, open
   await page.getByRole('button', { name: 'Open side panel' }).click()
   await list(page, 'Your questions').getByRole('button', { name: 'About rivers' }).click()
   await expect(page.locator('.bubble').first()).toBeInViewport()
+  // with room again, it is there as the person left it
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(panel(page)).toBeVisible()
 })
 
 test('it lists what was written and added, and opens each', async ({ page, open }) => {

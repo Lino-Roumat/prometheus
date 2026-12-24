@@ -26,7 +26,7 @@ impl Read {
     /// How far it is, for the model.
     fn stands(&self, c: &Chat) -> &'static str {
         match c.last {
-            _ if self.all.busy(&c.id) => "It is still working on something, so this may change.",
+            _ if self.all.unsettled(c) => "It is still working on something, so this may change.",
             Some(State::Done) => "",
             _ => "Its last answer did not finish.",
         }
@@ -58,7 +58,7 @@ impl Tool for Read {
         let shown = json!({ "name": asked });
         let store = &self.all.store;
         let read = || {
-            let Some(chat) = by_name(store, &self.project, &self.chat, self.cloud, asked)? else { return Ok(None) };
+            let Some(chat) = by_name(store.threads(&self.project, &self.chat, self.cloud)?, asked) else { return Ok(None) };
             let all = store.messages(&chat.id)?;
             Ok::<_, crate::problem::Problem>(Some((chat, all)))
         };

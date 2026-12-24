@@ -1,4 +1,5 @@
-import { choose, chosenEffort, chosenModel, nearestEffort, useApp } from '../store'
+import { choose, chosenEffort, chosenModel, nearestEffort } from '../chosen'
+import { useApp } from '../store'
 import { text } from '../text'
 import type { Effort } from '../types'
 import { Bars, Icon } from '../ui/Icon'

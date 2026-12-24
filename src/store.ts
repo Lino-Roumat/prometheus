@@ -1,11 +1,11 @@
 // What the screen knows. The core owns the truth; this is the part being looked at.
 
-import { useSyncExternalStore } from 'react'
+import { createContext, useContext, useSyncExternalStore } from 'react'
 import { putBack } from './chat/drafts'
 import { asProblem, call, listen, shell } from './host'
 import { keepLook, withOwnLook } from './phone/look'
 import { onPhone } from './phone/on'
-import type { Chat, CoreEvent, Effort, GitHubStatus, Message, Model, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
+import type { Chat, CoreEvent, Effort, GitHubStatus, Message, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
 import { addWords, putStep } from './words'
 
 export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory' | 'creations'
@@ -25,7 +25,11 @@ export interface State {
   /** Steps that wait for the person, in any chat. */
   asking: Question[]
   opening: boolean
+  /** The conversation the person is using. */
   open: OpenChat | null
+  /** The conversations side by side, `open` among them. Empty without a split screen. It stays while the person
+   *  looks at a page, and comes back with any of its conversations. */
+  split: OpenChat[]
   /** null until the first look is done. */
   sources: Source[] | null
   settings: Settings
@@ -57,7 +61,7 @@ export interface State {
 }
 
 let state: State = {
-  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], waiting: [], asking: [], opening: false, open: null, sources: null, settings: withOwnLook({}), favourites: [],
+  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], waiting: [], asking: [], opening: false, open: null, split: [], sources: null, settings: withOwnLook({}), favourites: [],
   presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, update: null, restarting: false, away: false, welcome: false,
 }
 const watchers = new Set<() => void>()
@@ -70,9 +74,14 @@ export const get = () => state
 /** Hears every change. */
 export const watch = (w: () => void) => void watchers.add(w)
 
+/** In a split screen, the conversation a part of the screen belongs to. For that part, it is the open one. */
+export const Beside = createContext<string | null>(null)
+const seenFrom = (id: string | null): State => (!id || state.open?.chat.id === id ? state : { ...state, open: state.split.find((o) => o.chat.id === id) ?? null })
+
 /** Pick only what is needed: the part is drawn again when that value changes. */
 export function useApp<T>(pick: (s: State) => T): T {
-  return useSyncExternalStore((w) => (watchers.add(w), () => watchers.delete(w)), () => pick(state))
+  const of = useContext(Beside)
+  return useSyncExternalStore((w) => (watchers.add(w), () => watchers.delete(w)), () => pick(seenFrom(of)))
 }
 
 export const notify = (e: unknown) => set({ notice: asProblem(e) })
@@ -141,12 +150,11 @@ async function renew(): Promise<void> {
     // the PC was updated meanwhile, and this screen belongs to the older version
     if (onPhone && s.version !== state.version) return location.reload()
     set({ ...s, settings: withOwnLook(s.settings), notice: state.notice ?? s.notice, away: false })
-    const { open, projectId, view } = state
+    leave((o) => !s.chats.some((c) => c.id === o.chat.id))
+    const { projectId, view } = state
     if (projectId && !s.projects.some((p) => p.id === projectId)) goTo('projects')
-    // its main chat was begun, or put away, on another screen
-    else if (view === 'project' && projectId && mainOf(state, projectId)?.id !== open?.chat.id) openProject(projectId)
-    else if (open && !s.chats.some((c) => c.id === open.chat.id)) goTo('home')
-    else if (open) await reload(open.chat.id)
+    else if (view === 'chat' && !state.open) goTo('home')
+    await Promise.all(onScreen().map((o) => reload(o.chat.id)))
   })()
   await renewing
   renewing = null
@@ -166,6 +174,25 @@ function withNews(open: OpenChat): OpenChat {
   if (news !== 'finished') return { ...open, running: news }
   void reload(open.chat.id)
   return open
+}
+
+/** Every conversation on the screen, or waiting for the person to come back to the split screen. */
+export const onScreen = () => (state.split.length ? state.split : state.open ? [state.open] : [])
+export const seen = (id: string) => onScreen().find((o) => o.chat.id === id) ?? null
+
+/** Puts a conversation in the place of how it was before. */
+function put(open: OpenChat) {
+  const now = <T extends OpenChat | null>(o: T) => (o?.chat.id === open.chat.id ? open : o)
+  set({ open: now(state.open), split: state.split.length ? state.split.map(now) : state.split })
+}
+
+/** Takes conversations off the screen. In a split screen the one beside goes on. */
+export function leave(gone: (o: OpenChat) => boolean) {
+  const all = onScreen()
+  const left = all.filter((o) => !gone(o))
+  if (left.length === all.length) return
+  const at = all.findIndex((o) => o.chat.id === state.open?.chat.id)
+  set({ open: state.open && gone(state.open) ? left[Math.min(at, left.length - 1)] ?? null : state.open, split: left.length > 1 ? left : [] })
 }
 
 /** Parts of the screen that show which phones may come in. */
@@ -190,7 +217,7 @@ function onEvent(e: CoreEvent) {
     if (known) set({ downloads: { ...state.downloads, [e.projectId]: { ...known, percent: e.percent } } })
     return
   }
-  const open = state.open?.chat.id === e.chatId ? state.open : null
+  const open = seen(e.chatId)
   if (e.type === 'begun') return void (open && reload(e.chatId))
   if (e.type === 'memory') {
     set({ justSaved: e.messageId })
@@ -217,7 +244,7 @@ function onEvent(e: CoreEvent) {
   const waits = e.type === 'phase' && e.phase === 'waiting'
   if (waits !== state.waiting.includes(e.chatId)) set({ waiting: waits ? [...state.waiting, e.chatId] : state.waiting.filter((id) => id !== e.chatId) })
   if (!open) return
-  if (e.type === 'phase') return set({ open: { ...open, running: progress } })
+  if (e.type === 'phase') return put({ ...open, running: progress })
   change(open, e.messageId, progress, (m) => addWords(m, e))
 }
 
@@ -233,7 +260,7 @@ function noteQuestion(chat: string, step: Step) {
 function change(open: OpenChat, messageId: string, running: Progress | null, how: (m: Message) => Message | null) {
   const messages = open.messages.map((m) => (m.id === messageId ? how(m) : m))
   if (messages.includes(null)) return void reload(open.chat.id)
-  set({ open: { ...open, messages: messages as Message[], running } })
+  put({ ...open, messages: messages as Message[], running })
 }
 
 // ---- chats
@@ -243,7 +270,9 @@ export function putChat(chat: Chat) {
   changes++
   heard++
   const chats = [chat, ...state.chats.filter((c) => c.id !== chat.id)].sort((a, b) => b.updatedAt - a.updatedAt)
-  set({ chats, open: state.open?.chat.id === chat.id ? { ...state.open, chat } : state.open })
+  set({ chats })
+  const open = seen(chat.id)
+  if (open) put({ ...open, chat })
 }
 
 let listing = 0
@@ -260,18 +289,39 @@ export async function refreshChats(): Promise<void> {
 
 // A background refresh of the old chat must never cancel a choice made in the sidebar.
 let navigation = 0
-let refreshing = 0
-export function show(open: OpenChat) {
-  navigation++
+
+/** The newest reading of each chat. The older ones are worth nothing. */
+const readings = new Map<string, number>()
+function reading(id: string): () => boolean {
+  const mine = (readings.get(id) ?? 0) + 1
+  readings.set(id, mine)
+  return () => readings.get(id) === mine
+}
+
+/** Takes in a chat as it was sent. The person stays where they are. */
+export function take(open: OpenChat, change: Partial<State> = {}) {
   const id = open.chat.id
+  // whatever was read of it before this
+  reading(id)
   const busy = state.busy.filter((b) => b !== id)
   const running = open.running && latest.get(open.running.messageId) !== 'finished'
-  // the main chat of a project is on the page of that project
-  const { main, projectId } = open.chat
   const chats = state.chats.some((c) => c.id === id) ? state.chats : [open.chat, ...state.chats]
-  set({ opening: false, open, chats, view: main ? 'project' : 'chat', projectId: main ? projectId : null, busy: running ? [...busy, id] : busy })
-  set({ open: withNews(open) })
+  set({ ...change, chats, busy: running ? [...busy, id] : busy })
+  put(open)
+  put(withNews(open))
 }
+
+/** Leads to a chat. In a split screen it takes the place of the one in use, unless it is there already. */
+export function show(open: OpenChat) {
+  navigation++
+  const { split, view } = state
+  const at = split.some((o) => o.chat.id === open.chat.id) ? open.chat.id : view === 'chat' ? state.open?.chat.id : null
+  const next = split.map((o) => (o.chat.id === at ? open : o))
+  take(open, { opening: false, open, split: next.includes(open) ? next : [], view: 'chat', projectId: null })
+}
+
+/** Shows what the person did in a chat, without taking them away from another one beside it. */
+export const answered = (open: OpenChat) => (state.view === 'chat' && seen(open.chat.id) ? take(open) : show(open))
 
 /** Reads a chat, unless the person moved on or a newer reading began. */
 async function read(id: string, current: () => boolean): Promise<OpenChat | null> {
@@ -282,26 +332,34 @@ async function read(id: string, current: () => boolean): Promise<OpenChat | null
   return open && before !== changes ? read(id, current) : open
 }
 
-/** Reads the open chat again, after a change made outside the usual events. */
+/** Reads a chat on the screen again, after a change made outside the usual events. */
 export async function refreshOpen(id: string) {
-  if (state.open?.chat.id === id) await reload(id)
+  if (seen(id)) await reload(id)
 }
 
 async function reload(id: string) {
-  const turn = navigation
-  const request = ++refreshing
-  const open = await read(id, () => turn === navigation && request === refreshing)
-  if (open && state.open?.chat.id === id) set({ open: withNews(open) })
+  const newest = reading(id)
+  const open = await read(id, () => !!seen(id) && newest())
+  if (open && seen(id)) put(withNews(open))
 }
 
-export async function openChat(id: string) {
+/** Reads a chat the person chose, and does something with it unless they chose something else meanwhile. */
+export async function reach(id: string, then: (open: OpenChat) => void) {
   const turn = ++navigation
   set({ opening: true })
   const open = await read(id, () => turn === navigation)
   if (turn !== navigation) return
-  if (open) show(open)
+  if (open) then(open)
   else set({ opening: false })
 }
+
+export async function openChat(id: string) {
+  const beside = state.view === 'chat' && state.split.find((o) => o.chat.id === id)
+  if (beside) return set({ open: beside })
+  await reach(id, show)
+}
+
+// ---- pages
 
 export function goTo(view: Exclude<View, 'chat' | 'project'>) {
   navigation++
@@ -312,8 +370,6 @@ export function goTo(view: Exclude<View, 'chat' | 'project'>) {
 export function openProject(id: string) {
   goTo('projects')
   set({ view: 'project', projectId: id })
-  const main = mainOf(state, id)
-  if (main) void openChat(main.id)
 }
 
 export const mainOf = (s: State, projectId: string | null): Chat | undefined => s.chats.find((c) => c.main && c.projectId === projectId)
@@ -331,57 +387,7 @@ export function lookForModels(): Promise<void> {
   return looking
 }
 
-export const allModels = (s: State): Model[] => s.sources?.flatMap((x) => x.models) ?? []
-
-/** The model for the open chat, or for the one about to start. */
-export function chosenModel(s: State): Model | null {
-  const all = allModels(s)
-  const find = (key?: string | null) => all.find((m) => m.key === key)
-  if (s.open) return find(s.open.chat.model) ?? null
-  // a project goes on with the model last used in it, so its files don't go anywhere new by surprise
-  const last = s.projectId ? s.chats.find((c) => c.projectId === s.projectId && find(c.model)) : null
-  return find(s.newModel) ?? find(last?.model) ?? usualModel(s)
-}
-
-/** The model for new chats: the one chosen in Settings, or the one most likely to answer at once. */
-export function usualModel(s: State): Model | null {
-  const all = allModels(s)
-  return all.find((m) => m.key === s.settings.model) ?? all.find((m) => m.loaded) ?? all[0] ?? null
-}
-
-export const chosenEffort = (s: State): Effort => s.open?.chat.effort ?? s.newEffort ?? s.settings.effort ?? 'medium'
-
-/** Whether the model may search the web in the open chat, or in the one about to start. */
-export const webOn = (s: State): boolean => s.open?.chat.web ?? s.newWeb ?? s.settings.web ?? true
-
-/** The closest effort a model offers, the same way the core decides it. */
-export function nearestEffort(m: Model, wanted: Effort): Effort | null {
-  const e = m.efforts
-  if (!e.length) return null
-  if (e.includes(wanted)) return wanted
-  if (wanted === 'off') return e[0]!
-  return e.includes('on') ? 'on' : e.includes('medium') ? 'medium' : e[e.length - 1]!
-}
-
-export async function choose(change: { model?: string; effort?: Effort; web?: boolean }) {
-  if (state.open) {
-    const chat = await attempt(call<Chat>('change_chat', { id: state.open.chat.id, ...change }))
-    if (chat) putChat(chat)
-    return
-  }
-  if (change.model) set({ newModel: change.model })
-  if (change.effort) set({ newEffort: change.effort })
-  if (change.web !== undefined) set({ newWeb: change.web })
-  // the first choice ever becomes the usual one
-  if (change.model && !state.settings.model) await saveSetting({ model: change.model })
-}
-
 export async function saveSetting(change: Settings) {
   set({ settings: { ...state.settings, ...change } })
   for (const [key, value] of Object.entries(keepLook(change))) await attempt(call('set', { key, value }))
-}
-
-export async function favourite(id: string, on: boolean) {
-  set({ favourites: on ? [...state.favourites, id] : state.favourites.filter((f) => f !== id) })
-  await attempt(call('favourite', { id, on }))
 }

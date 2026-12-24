@@ -32,28 +32,29 @@ function inChats(chats: Makers['chats']): Omit<Creation, 'pinned'>[] {
   })
 }
 
-/** What was found the last time, to have something to show at once. */
-let known: { found: Omit<Creation, 'pinned'>[]; marks: Map<string, Mark> } | null = null
+interface Known { found: Omit<Creation, 'pinned'>[]; marks: Map<string, Mark> }
+/** What was found the last time, to have something to show at once. For one project, or for all under ''. */
+const before = new Map<string, Known>()
 
-export function useCreations() {
+export function useCreations(projectId = '') {
   const [, draw] = useState(0)
   const [looking, setLooking] = useState(true)
   // a chat that was answered, renamed or deleted
   const chats = useApp((s) => s.chats)
   useEffect(() => {
     let current = true
-    const first = !known
+    const first = !before.has(projectId)
     const look = async () => {
       const found: Omit<Creation, 'pinned'>[] = []
       let marks = new Map<string, Mark>()
       for (let from: number | null = 0; from !== null;) {
-        const part: Makers | null = await attempt(call<Makers>('creations', { from }))
+        const part: Makers | null = await attempt(call<Makers>('creations', { from, projectId: projectId || null }))
         if (!current) return
         if (!part) break
         if (from === 0) marks = new Map(part.marked.map((m) => [m.id, m]))
         found.push(...inChats(part.chats))
         // only the first time is each part shown as it comes
-        if (first || part.next === null) known = { found: [...found], marks }
+        if (first || part.next === null) before.set(projectId, { found: [...found], marks })
         from = part.next
         draw((n) => n + 1)
       }
@@ -63,11 +64,14 @@ export function useCreations() {
     return () => {
       current = false
     }
-  }, [chats])
+  }, [chats, projectId])
+
+  const known = before.get(projectId)
 
   const mark = async (id: string, change: { pinned?: boolean; hidden?: boolean }) => {
     if ((await attempt(call('creation_mark', { id, ...change }).then(() => true))) === null || !known) return
-    known.marks.set(id, { ...(known.marks.get(id) ?? { id, pinned: false, hidden: false }), ...change })
+    // it may be listed on both pages
+    for (const { marks } of before.values()) marks.set(id, { ...(marks.get(id) ?? { id, pinned: false, hidden: false }), ...change })
     draw((n) => n + 1)
   }
   const all = (known?.found ?? [])

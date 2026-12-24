@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
+import { onPhone } from '../phone/on'
+import { useChatMenu } from '../sidebar/ChatMenu'
 import { openChat, useApp } from '../store'
 import { text } from '../text'
-import type { Project } from '../types'
-import { useChatMenu } from '../sidebar/ChatMenu'
+import type { Chat, Project } from '../types'
 import { Icon } from '../ui/Icon'
-import { IconButton } from '../ui/parts'
-import { arrange, type Stand, type Thread } from './order'
-import { newThread } from './state'
+import { Button, IconButton } from '../ui/parts'
+import { treeOf, type Stand, type Thread } from './order'
+import { nameOf, newThread } from './state'
 import './threads.css'
 
 const t = text.threads
@@ -19,51 +20,47 @@ export function StandNote({ stand }: { stand: Stand }) {
   return <small className="stand" data-stand={stand}>{light && <i className="busy" data-asks={stand === 'asks'} />}{t.stands[stand]}</small>
 }
 
-function ThreadRow({ thread: { chat, stand, under } }: { thread: Thread }) {
+/** How deep a line of a tree is, for the lines drawn before it. */
+export const depthOf = (depth: number) => ({ '--depth': depth }) as CSSProperties
+
+/** A branch has its own picture. The main chat and the threads are told apart by where they are. */
+export const Kind = ({ chat }: { chat: Chat }) =>
+  chat.main ? <Icon name="speech" size={16} /> : chat.branchOf ? <i className="branch-mark" role="img" aria-label={t.branch} title={t.branch}><Icon name="branch" size={16} /></i> : null
+
+function Line({ thread: { chat, stand, depth } }: { thread: Thread }) {
   const menu = useChatMenu(chat)
+  const name = nameOf(chat)
   return (
-    <li data-under={under} onContextMenu={menu.open}>
-      <button type="button" title={chat.title} onClick={() => void openChat(chat.id)}>
-        {chat.branchOf && <i className="branch-mark" role="img" aria-label={t.branch} title={t.branch}><Icon name="branch" size={16} /></i>}
-        <span>{chat.title}</span>
+    <li style={depthOf(depth)} onContextMenu={menu.open}>
+      <button type="button" title={name} onClick={() => void openChat(chat.id)}>
+        <Kind chat={chat} />
+        <span>{name}</span>
         {stand ? <StandNote stand={stand} /> : <small>{text.projects.when(chat.updatedAt)}</small>}
       </button>
+      {!onPhone && <IconButton icon="more" size={16} label={text.side.more(name)} aria-expanded={menu.shown} onClick={menu.open} />}
       {menu.content}
     </li>
   )
 }
 
-export function useThreads(projectId: string): Thread[] {
+export function useTree(projectId: string): Thread[] {
   const chats = useApp((s) => s.chats)
   const asking = useApp((s) => s.asking)
   const busy = useApp((s) => s.busy)
   const waiting = useApp((s) => s.waiting)
-  return arrange(chats, projectId, { asking, busy, waiting })
+  return treeOf(projectId, { chats, asking, busy, waiting })
 }
 
-/** Every chat of a project except its main chat, the ones that need the person first. */
+/** All conversations of a project, the threads under the chat they come from. */
 export function Threads({ project }: { project: Project }) {
-  const all = useThreads(project.id)
+  const all = useTree(project.id)
   const [whole, setWhole] = useState(false)
   const shown = whole ? all : all.slice(0, SHORT)
   return (
     <section className="threads" aria-label={t.title}>
-      <div className="aside-title"><h2>{t.title}</h2><IconButton icon="plus" label={t.new} onClick={() => newThread(project.id)} /></div>
-      {all.length ? <ul>{shown.map((x) => <ThreadRow key={x.chat.id} thread={x} />)}</ul> : <p className="muted">{t.none}</p>}
+      <div className="aside-title"><h2>{t.title}</h2><Button onClick={() => newThread(project.id)}><Icon name="plus" size={16} />{t.new}</Button></div>
+      {all.length ? <ul className="tree">{shown.map((x) => <Line key={x.chat.id} thread={x} />)}</ul> : <p className="muted">{t.none}</p>}
       {shown.length < all.length && <button type="button" className="quiet" onClick={() => setWhole(true)}>{t.all(all.length)}</button>}
     </section>
-  )
-}
-
-/** Leads to the threads and the rest of a project where there is no room for them beside the chat. */
-export function ProjectLead({ project, open = false, onClick }: { project: Project; open?: boolean; onClick: () => void }) {
-  const all = useThreads(project.id)
-  const how = (...stands: Stand[]) => all.filter((x) => x.stand && stands.includes(x.stand)).length
-  return (
-    <button type="button" className="line project-lead" aria-expanded={open} onClick={onClick}>
-      <Icon name={open ? 'back' : 'speech'} size={22} />
-      <span><b>{open ? t.main : t.lead}</b>{!open && <small>{t.sum(all.length, how('asks'), how('working', 'waiting'))}</small>}</span>
-      {!open && <Icon name="right" />}
-    </button>
   )
 }

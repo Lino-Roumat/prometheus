@@ -145,10 +145,12 @@ impl Answers {
     }
 
     /// What this chat gives out now begins after it said its last words about it.
-    pub(crate) fn hold_threads(&self, chat: &str) {
+    pub(crate) fn hold_threads(&self, chat: &str, answer: &str) -> Result<()> {
+        let job = self.store.job_number(answer)?;
         if let Some(r) = self.running.lock().unwrap().get_mut(chat) {
-            r.hold = Some(self.gate.hold(&r.source));
+            r.hold = Some(self.gate.hold(&r.source, job));
         }
+        Ok(())
     }
 
     fn let_threads_go(&self, chat: &str) {

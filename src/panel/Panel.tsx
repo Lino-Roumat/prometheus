@@ -3,9 +3,12 @@ import { Lines, OpenFile } from '../agent/Changed'
 import { Markdown } from '../chat/Markdown'
 import { shell } from '../host'
 import { onPhone } from '../phone/on'
-import { attempt } from '../store'
+import { ProjectSide } from '../projects/About'
+import { projectOf } from '../projects/state'
+import { turnTo } from '../split/state'
+import { attempt, Beside, useApp } from '../store'
 import { text } from '../text'
-import { Button, CopyButton, IconButton } from '../ui/parts'
+import { Button, CopyButton, IconButton, Pick } from '../ui/parts'
 import { useKnownSources } from '../web/state'
 import { titleOf } from './Card'
 import { CodeView } from './CodeView'
@@ -15,7 +18,7 @@ import type { Item, Place } from './items'
 import { Overview } from './Overview'
 import { fileName } from './page'
 import { PageView } from './PageView'
-import { useContents, usePanel } from './state'
+import { toggle, useContents, usePanel, usePart, useShownFor } from './state'
 import './panel.css'
 
 const t = text.panel
@@ -45,7 +48,7 @@ function Versions({ at, count, go, label = t.versions, older = t.older, newer = 
 
 /** The top of one thing, with the way back to the list. */
 function Head({ title, hint = title, children }: { title: string; hint?: string; children?: ReactNode }) {
-  const { toggle, wide, widen, back, backTo } = usePanel()
+  const { wide, widen, back, backTo } = usePanel()
   return (
     <header>
       <IconButton icon="back" label={backTo} onClick={back} />
@@ -101,9 +104,28 @@ function ChangeView({ file, messageId }: { file: ChangedFile; messageId?: string
   )
 }
 
+/** The two lists of the panel. A chat outside of a project only has its own. */
+function Lists({ hidesChat }: { hidesChat: () => boolean }) {
+  const project = useApp((s) => projectOf(s, s.open?.chat.projectId))
+  const [part, toPart] = usePart()
+  // a phone has a page for the project
+  const both = project && !onPhone
+  return (
+    <>
+      <header>
+        {both
+          ? <><Pick label={t.which} value={part} options={[['project', t.project], ['chat', t.chat]]} onPick={toPart} /><span className="space" /></>
+          : <h2>{t.all}</h2>}
+        <IconButton icon="close" label={t.close} onClick={toggle} />
+      </header>
+      {both && part === 'project' ? <ProjectSide project={project} /> : <Overview hidesChat={hidesChat} />}
+    </>
+  )
+}
+
 /** What the chat holds, or one thing of it, beside the chat. */
-export function Panel() {
-  const { found, place, on, at, wide, follow, toggle } = usePanel()
+function Inside({ onUse }: { onUse: () => void }) {
+  const { found, place, on, at, wide, follow } = usePanel()
   const { files, changed } = useContents()
   const box = useRef<HTMLElement>(null)
   // also when an answer starts, before it holds anything
@@ -113,24 +135,24 @@ export function Panel() {
   const file = at.is === 'file' && files.find((f) => f.id === at.id)
   const one = place || change || file
   return (
-    <aside ref={box} className={one ? (wide ? 'panel wide' : 'panel') : 'panel all'} aria-label={t.label}>
+    <aside ref={box} className={one ? (wide ? 'panel wide' : 'panel') : 'panel all'} aria-label={t.label} onPointerDownCapture={onUse} onFocusCapture={onUse}>
       {place && <PieceView place={place} />}
       {change && at.is === 'change' && <ChangeView file={change} messageId={at.messageId} />}
       {file && <><Head title={file.name} /><FileView key={file.id} file={file} /></>}
-      {!one && (
-        <>
-          <header>
-            <h2>{t.all}</h2>
-            <IconButton icon="close" label={t.close} onClick={toggle} />
-          </header>
-          <Overview hidesChat={() => !box.current?.previousElementSibling?.clientWidth} />
-        </>
-      )}
+      {!one && <Lists hidesChat={() => !box.current?.previousElementSibling?.clientWidth} />}
     </aside>
   )
 }
 
+/** The one sidebar on the right. In a split screen it belongs to the conversation in use, and what is done in it
+ *  turns to that one. */
+export function Panel() {
+  const open = useApp((s) => s.open?.chat.id ?? null)
+  const id = useShownFor() ?? open
+  return <Beside.Provider value={id}><Inside onUse={() => { if (id) turnTo(id) }} /></Beside.Provider>
+}
+
 export function PanelButton() {
-  const { on, toggle } = usePanel()
+  const on = useShownFor() !== null
   return <IconButton className="panel-button" icon="panel" label={on ? t.close : t.open} aria-pressed={on} onClick={toggle} />
 }

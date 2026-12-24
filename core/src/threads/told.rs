@@ -9,9 +9,12 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 /// For a thread that was given a job.
-const JOB: &str = "This chat is a thread: it does one job of a larger piece of work in the project. The job was written by the project's main chat, and your last answer goes back there as the result, so it must hold everything on its own, in about one page unless the job needs more. Nobody is there to answer questions: when something is left open, choose what fits best and say in one line what you chose. Do only this job. Other threads do the other parts.";
+const JOB: &str = "This chat is a thread: it does one job of a larger piece of work in the project. The job was written by another chat of the project, and your last answer goes back there as the result, so it must hold everything on its own, in about one page unless the job needs more. Nobody is there to answer questions: when something is left open, choose what fits best and say in one line what you chose. Do only this job. Other threads do the other parts.";
 
 const TOGETHER: &str = "Now answer what I asked for before, with these results brought together. Don't repeat all of it, because I can open each thread: give me the whole picture, the decisions that matter, and where the parts don't fit each other. End with what you suggest to do next.";
+
+/// The same for a thread that shared out the job it was given itself.
+const ON: &str = "Now finish the job this thread was given, with these results brought together. Only this answer goes back to the chat that gave you the job, and nobody there reads your threads, so it must hold everything that matters from them, in about one page unless the job needs more. Where the parts don't fit each other, choose what fits best and say so in one line.";
 
 /// How much of a result stays in the conversation once it was dealt with, in letters.
 pub const OLDER: usize = 1000;
@@ -45,16 +48,20 @@ pub fn result(chat: &[Message], letters: usize) -> String {
 }
 
 /// What comes before a job. Small models write a job as a story now and then, and not as something to do, so the
-/// thread also hears it from the person.
-pub fn job(said: &[String]) -> String {
+/// thread also hears it from the person. Or they give every thread the whole of it, so it also hears its name.
+pub fn job(name: &str, said: &[String]) -> String {
     let said: String = said.iter().map(|s| format!("<said>\n{s}\n</said>\n")).collect();
-    let said = if said.is_empty() { said } else { format!("[What the person said in the main chat, so that you know what your job is a part of:]\n{said}\n") };
-    format!("[{JOB}]\n\n{said}Your part of it, and only this one:\n")
+    let said = if said.is_empty() { said } else { format!("[What the person said before, so that you know what your job is a part of:]\n{said}\n") };
+    format!("[{JOB}]\n\n{said}Your part of it is \"{name}\", and only this one:\n")
 }
 
-/// How far each thread is, for the main chat.
-pub fn list(store: &Store, main: &Chat, cloud: bool) -> Result<String> {
-    let all = store.threads(main.project_id.as_deref().unwrap_or_default(), &main.id, cloud)?;
+/// How far each thread is, for the main chat. Another chat only hears of its own.
+pub fn list(store: &Store, chat: &Chat, cloud: bool) -> Result<String> {
+    let mut all = store.threads(chat.project_id.as_deref().unwrap_or_default(), &chat.id, cloud)?;
+    if !chat.main {
+        let own = store.given(&chat.id, false)?;
+        all.retain(|c| own.iter().any(|o| o.id == c.id));
+    }
     if all.is_empty() {
         return Ok(String::new());
     }
@@ -62,6 +69,7 @@ pub fn list(store: &Store, main: &Chat, cloud: bool) -> Result<String> {
         .iter()
         .map(|c| {
             let now = match c.last {
+                _ if c.waits => "working",
                 Some(State::Waiting | State::Running) => "working",
                 Some(State::Done) => "done",
                 _ => "not finished",
@@ -69,11 +77,13 @@ pub fn list(store: &Store, main: &Chat, cloud: bool) -> Result<String> {
             format!("\"{}\" ({now})", c.title)
         })
         .collect();
-    Ok(format!("[The threads of this project now: {}]\n\n", lines.join(", ")))
+    let whose = if chat.main { "of this project" } else { "you started" };
+    Ok(format!("[The threads {whose} now: {}]\n\n", lines.join(", ")))
 }
 
-/// The results that come with a question. `room` is for all of them together, in letters.
-pub fn brought(store: &Store, m: &Message, cloud: bool, room: usize) -> Result<String> {
+/// The results that come with a question. `room` is for all of them together, in letters, and `job` is set when
+/// they are for a job the chat was given itself.
+pub fn brought(store: &Store, m: &Message, cloud: bool, room: usize, job: bool) -> Result<String> {
     let done = m.brings.iter().filter(|b| b.answer.is_some()).count().max(1);
     let mut out = String::from("[What the threads you started came back with:]\n\n");
     for b in &m.brings {
@@ -92,7 +102,7 @@ pub fn brought(store: &Store, m: &Message, cloud: bool, room: usize) -> Result<S
         out.push_str(&format!("<thread name=\"{}\">\n{said}\n</thread>\n\n", b.name));
     }
     if m.body.trim().is_empty() {
-        out.push_str(TOGETHER);
+        out.push_str(if job { ON } else { TOGETHER });
     }
     Ok(out)
 }

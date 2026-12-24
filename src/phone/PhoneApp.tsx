@@ -1,20 +1,21 @@
 import { useState } from 'react'
-import { ChatPage } from '../chat/ChatPage'
 import { CreationsPage } from '../creations/CreationsPage'
 import { MemoryPage } from '../memory/MemoryPage'
 import { Notice } from '../Notice'
-import { Panel, PanelButton } from '../panel/Panel'
-import { usePanel } from '../panel/state'
-import { ProjectMenu } from '../projects/ProjectPage'
+import { PanelButton } from '../panel/Panel'
+import { toggle, useShownFor } from '../panel/state'
+import { ProjectMenu } from '../projects/ProjectMenu'
 import { ProjectsPage } from '../projects/ProjectsPage'
 import { projectOf } from '../projects/state'
 import { SettingsPage } from '../settings/SettingsPage'
 import { useChatMenu } from '../sidebar/ChatMenu'
 import { Search } from '../sidebar/Search'
 import { Sidebar } from '../sidebar/Sidebar'
+import { Talk } from '../split/Talk'
 import { goTo, openProject, useApp } from '../store'
 import { Stuck } from '../Stuck'
 import { text } from '../text'
+import { nameOf } from '../threads/state'
 import { Tour } from '../tour/Tour'
 import type { Chat } from '../types'
 import { Dialog, IconButton } from '../ui/parts'
@@ -27,8 +28,7 @@ const t = text.phone
 
 /** What the open chat holds. The back button leaves it. */
 function PanelWay() {
-  const { on, toggle } = usePanel()
-  useBack(on, toggle)
+  useBack(useShownFor() !== null, toggle)
   return <PanelButton />
 }
 
@@ -40,7 +40,7 @@ function ChatBar({ chat }: { chat: Chat }) {
     <>
       <div className="bar-title">
         {project && <button type="button" onClick={() => openProject(project.id)}>{project.name}</button>}
-        <h1>{chat.title}</h1>
+        <h1>{nameOf(chat)}</h1>
       </div>
       <PanelWay />
       <IconButton icon="more" size={22} label={t.chatOptions} aria-expanded={menu.shown} onClick={menu.open} />
@@ -54,12 +54,10 @@ function Bar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void })
   const chat = useApp((s) => s.open?.chat)
   const project = useApp((s) => projectOf(s, s.projectId))
   const up = view === 'project' ? () => goTo('projects') : view === 'memory' ? () => goTo('settings') : view === 'home' && project ? () => openProject(project.id) : null
-  const name = project && (view === 'home' ? [project.name, text.threads.new] : chat && [text.threads.main, project.name])
   return (
     <header className="topbar">
       {up ? <IconButton icon="back" size={22} label={t.back} onClick={up} /> : <IconButton icon="menu" size={22} label={t.openMenu} onClick={onMenu} />}
-      {view === 'chat' && chat ? <ChatBar key={chat.id} chat={chat} /> : name ? <div className="bar-title"><span>{name[0]}</span><h1>{name[1]}</h1></div> : <span className="space" />}
-      {view === 'project' && chat && <PanelWay key={chat.id} />}
+      {view === 'chat' && chat ? <ChatBar key={chat.id} chat={chat} /> : view === 'home' && project ? <div className="bar-title"><span>{project.name}</span><h1>{text.threads.new}</h1></div> : <span className="space" />}
       {view === 'project' && project && <ProjectMenu key={project.id} project={project} />}
       {view === 'home' && !project && <IconButton icon="search" size={22} label={text.side.search} onClick={onSearch} />}
     </header>
@@ -99,7 +97,7 @@ export function PhoneApp() {
       <main>
         <Bar onMenu={() => setOpen('menu')} onSearch={() => setOpen('search')} />
         {view === 'home' && <PhoneHome />}
-        {view === 'chat' && <div className="beside"><div className="talk"><ChatPage /></div><Panel /></div>}
+        {view === 'chat' && <Talk />}
         {view === 'projects' && <ProjectsPage />}
         {view === 'project' && <PhoneProject />}
         {view === 'creations' && <CreationsPage />}

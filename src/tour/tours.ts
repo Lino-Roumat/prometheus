@@ -3,6 +3,7 @@
 import type { ComponentType } from 'react'
 import type { View } from '../store'
 import { text } from '../text'
+import { Aside, Deeper, Page, SideBySide } from './overview'
 import { Branching, Proposed, Working } from './projects'
 
 const t = text.tour
@@ -24,6 +25,12 @@ export interface Tour {
 }
 
 export const tours: Tour[] = [
+  { version: '1.15.0', stops: [
+    { words: t.overview.page, picture: Page },
+    { words: t.overview.deeper, picture: Deeper },
+    { words: t.overview.beside, picture: SideBySide },
+    { words: t.overview.aside, picture: Aside },
+  ] },
   { version: '1.14.0', stops: [
     { words: t.itself, go: 'settings', at: 'tour' },
   ] },

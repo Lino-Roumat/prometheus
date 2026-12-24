@@ -1,6 +1,7 @@
 import { LEVEL } from '../chat/EffortMenu'
 import { ModelList } from '../chat/ModelMenu'
-import { choose, chosenEffort, chosenModel, nearestEffort, useApp } from '../store'
+import { choose, chosenEffort, chosenModel, nearestEffort } from '../chosen'
+import { useApp } from '../store'
 import { text } from '../text'
 import { Bars, Icon } from '../ui/Icon'
 import { Mark } from '../ui/Nano'

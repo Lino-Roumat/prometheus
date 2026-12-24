@@ -1,9 +1,10 @@
 import { call } from '../host'
+import { canOpenBeside, openBeside } from '../split/state'
 import { attempt, openChat, useApp } from '../store'
 import { text } from '../text'
 import type { Brought, Message } from '../types'
 import { Icon } from '../ui/Icon'
-import { Button } from '../ui/parts'
+import { Button, IconButton } from '../ui/parts'
 import { standOf } from './order'
 import { givenIn, type GivenThread } from './ThreadsCard'
 import { StandNote } from './Threads'
@@ -14,14 +15,18 @@ const t = text.threads
 function Line({ thread }: { thread: GivenThread }) {
   const chat = useApp((s) => s.chats.find((c) => c.id === thread.chat))
   const stand = useApp((s) => chat && standOf(s, chat))
+  const beside = useApp((s) => !!chat && canOpenBeside(s, chat))
   // it was deleted since
   if (!chat) return null
   return (
-    <button type="button" onClick={() => void openChat(chat.id)}>
-      <span>{chat.title}</span>
-      {stand && <StandNote stand={stand} />}
-      <Icon name="right" size={16} />
-    </button>
+    <div className="started-line">
+      <button type="button" onClick={() => void openChat(chat.id)}>
+        <span>{chat.title}</span>
+        {stand && <StandNote stand={stand} />}
+        <Icon name="right" size={16} />
+      </button>
+      {beside && <IconButton icon="beside" size={16} label={text.split.openOne(chat.title)} onClick={() => void openBeside(chat.id)} />}
+    </div>
   )
 }
 
@@ -35,8 +40,8 @@ export function Started({ m }: { m: Message }) {
     <section className="started" aria-label={t.started}>
       {all.map((x) => <Line key={x.chat} thread={x} />)}
       {some('asks', 'working', 'waiting')
-        ? <div><Button onClick={() => void attempt(call('stop_threads', { id: m.chatId }))}>{t.stopAll}</Button></div>
-        : some('stopped', 'failed') && <div><Button onClick={() => void attempt(call('resume_threads', { id: m.chatId }))}>{t.goOn}</Button></div>}
+        ? <div className="started-all"><Button onClick={() => void attempt(call('stop_threads', { id: m.chatId }))}>{t.stopAll}</Button></div>
+        : some('stopped', 'failed') && <div className="started-all"><Button onClick={() => void attempt(call('resume_threads', { id: m.chatId }))}>{t.goOn}</Button></div>}
     </section>
   )
 }

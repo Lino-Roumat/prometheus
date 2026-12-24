@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod boat;
+pub mod game;
 
 use prometheus_core::events::Event;
 use prometheus_core::secrets::InMemory;

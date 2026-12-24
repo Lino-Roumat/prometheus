@@ -78,18 +78,23 @@ ol.how li::before { content: counter(step); position: absolute; left: 0; top: 14
 [data-on='phone'] .project-name h1 { font-size: 1.9375rem; }
 [data-on='phone'] .project-name p { font-size: .875rem; }
 [data-on='phone'] .project-name > .popover { justify-self: start; }
-[data-on='phone'] .project-lead.line { display: flex; padding: 8px var(--edge); }
-[data-on='phone'] .phone-page > .project-lead.line { border-top: 1px solid var(--line); }
+[data-on='phone'] .phone-project > .threads, [data-on='phone'] .phone-project > .made { padding: 16px 0 20px; border-top: 1px solid var(--line); }
+[data-on='phone'] .phone-project > :not(.about) > .aside-title { padding-left: var(--edge); padding-right: 12px; }
+[data-on='phone'] .phone-project > .threads > .muted { padding: 4px var(--edge); font-size: .875rem; line-height: 1.6; }
+[data-on='phone'] .made ul { margin: 8px 0 0; }
+[data-on='phone'] .made li { border-width: 0 0 1px; border-radius: 0; }
+[data-on='phone'] .main-needs { width: 100%; }
 [data-on='phone'] .main-about { padding: 18px var(--edge); font-size: .875rem; line-height: 1.6; }
-[data-on='phone'] .project-body { display: block; }
-[data-on='phone'] .about { width: auto; border: 0; overflow: visible; }
-[data-on='phone'] .threads li > button { min-height: 48px; padding-right: 24px; }
+[data-on='phone'] .about { border-top: 1px solid var(--line); }
+[data-on='phone'] .threads li > button { min-height: 52px; padding-right: var(--edge); }
+[data-on='phone'] .threads .tree { --from: var(--edge); }
+[data-on='phone'] .threads li > button:not(.icon-button) { padding-left: calc(var(--edge) + var(--depth, 0) * var(--step)); }
 [data-on='phone'] .about section { padding: 16px 4px 20px var(--edge); }
 [data-on='phone'] .about p { padding-right: 12px; font-size: .875rem; }
 [data-on='phone'] .aside-title { min-height: 44px; }
 [data-on='phone'] .aside-title h2 { padding: 0; font: 500 1.125rem var(--head); color: var(--tx); }
-[data-on='phone'] .about section:not(.threads) li { min-height: 48px; }
-[data-on='phone'] .about section:not(.threads) li .icon-button { width: 44px; height: 44px; opacity: 1; }
+[data-on='phone'] .about li { min-height: 48px; }
+[data-on='phone'] .about li .icon-button { width: 44px; height: 44px; opacity: 1; }
 
 /* settings and memory */
 [data-on='phone'] .settings { overscroll-behavior: contain; }

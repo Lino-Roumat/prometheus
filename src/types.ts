@@ -21,17 +21,19 @@ export interface Chat {
   projectId: string | null
   /** The model may search the web. */
   web: boolean
-  /** The chat its project opens on, which gives work to threads. */
+  /** The main chat of its project. */
   main: boolean
   /** The chat it was branched off from, while that exists. */
   branchOf: string | null
-  /** The main chat gave it a job. */
-  given: boolean
+  /** The chat that first gave it a job, while that exists. */
+  parent: string | null
+  /** It gave out jobs itself and has not heard of all of them, so its last answer is not its last word. */
+  waits: boolean
   /** How its last answer ended, or that it is being written. */
   last: Message['state'] | null
 }
 
-/** A thread that comes back to the main chat with a question there. No answer when it did not finish. */
+/** A thread that comes back with a question to the chat that gave it a job. No answer when it did not finish. */
 export interface Brought {
   thread: string
   name: string
@@ -280,7 +282,9 @@ export interface Settings {
   /** The newest version whose tour was shown. */
   toured?: string
   /** Where the person was when Prometheus closed for an update. */
-  back?: { chat: string | null; words: Record<string, string> } | null
+  back?: { chat: string | null; beside?: string[]; words: Record<string, string> } | null
+  /** The sidebar on the right is open. */
+  aside?: boolean
 }
 
 /** What is known about a newer Prometheus, and how the last update went. See core/src/update/mod.rs. */

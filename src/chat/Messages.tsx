@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
-import { attempt, chosenEffort, chosenModel, get, goTo, show, useApp, webOn } from '../store'
+import { chosenEffort, chosenModel, webOn } from '../chosen'
+import { answered, attempt, get, goTo, useApp } from '../store'
 import { explain, inSettings, text } from '../text'
 import { AskCard } from '../agent/AskCard'
 import { Changed } from '../agent/Changed'
@@ -30,7 +31,7 @@ async function again(messageId: string, words?: string) {
   const model = chosenModel(get())
   if (!model) return
   const open = await attempt(call<OpenChat>('again', { messageId, text: words ?? null, model: model.key, effort: chosenEffort(get()), web: webOn(get()) }))
-  if (open) show(open)
+  if (open) answered(open)
   return open
 }
 
@@ -39,7 +40,7 @@ function Versions({ m, busy }: { m: Message; busy: boolean }) {
   const at = m.versions.indexOf(m.id)
   const go = async (n: number) => {
     const open = await attempt(call<OpenChat>('show_version', { id: m.versions[n] }))
-    if (open) show(open)
+    if (open) answered(open)
   }
   return (
     <div className="versions">
@@ -52,6 +53,8 @@ function Versions({ m, busy }: { m: Message; busy: boolean }) {
 
 export function Question({ m, busy }: { m: Message; busy: boolean }) {
   const menu = usePopup()
+  // null for the main chat
+  const giver = useApp((s) => s.chats.find((c) => c.id === s.open?.chat.parent && !c.main)?.title ?? null)
   const [editing, setEditing] = useState(false)
   const [words, setWords] = useState('')
   const [whole, setWhole] = useState(false)
@@ -93,7 +96,7 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
         <button className="item" onClick={() => void navigator.clipboard.writeText(window.getSelection()?.toString() || m.body)}>{text.copy}</button>
         <button className="item" disabled={busy} onClick={() => { setWords(m.body); setEditing(true) }}>{t.edit}</button>
       </>)}
-      {m.writtenBy === 'job' && <small className="muted written-by">{text.threads.given}</small>}
+      {m.writtenBy === 'job' && <small className="muted written-by">{text.threads.given(giver)}</small>}
       <Back brings={m.brings} />
       {files}
       {m.body && (

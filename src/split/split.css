@@ -1,0 +1,43 @@
+/* Conversations side by side. */
+.talk { display: grid; grid-template-columns: repeat(var(--count, 1), minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); container: talk / inline-size; }
+.talk[data-count='2'] { --count: 2; }
+.talk[data-count='3'] { --count: 3; }
+.pane { grid-row: 1 / 3; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pane + .pane { border-left: 1px solid var(--line); }
+.pane-talk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: pane / inline-size; }
+.pane > header { height: 44px; flex: none; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 20px; border-bottom: 1px solid var(--line); color: var(--mu); }
+.pane > header > button:not(.icon-button) { flex: 1; min-width: 0; height: 100%; }
+.pane > header h2 { font: 400 .9375rem 'Inter Variable', sans-serif; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the one in use: its name stands out, over a line */
+.pane[data-in-use='true'] > header { color: var(--tx); box-shadow: inset 0 -2px var(--tx); }
+.pane[data-in-use='true'] > header h2 { font-weight: 500; }
+
+@container pane (max-width: 480px) {
+  .pane-talk .messages { padding: 16px 14px; scrollbar-gutter: auto; }
+  .pane-talk .dock { padding: 0 12px 12px; }
+  .pane-talk .question { max-width: 90%; }
+  .pane-talk .bars-word { display: none; }
+}
+
+/* too narrow for all of them: one at a time, and their names above it are the way to the others */
+@container talk (max-width: 700px) {
+  .talk[data-count='2'] > .pane { display: contents; }
+  .talk[data-count='2'] > .pane > header { grid-row: 1; }
+  .talk[data-count='2'] > .pane + .pane > header { border-left: 1px solid var(--line); }
+  .talk[data-count='2'] > .pane > .pane-talk { grid-area: 2 / 1 / 3 / -1; }
+  .talk[data-count='2'] > .pane[data-in-use='false'] > .pane-talk { display: none; }
+}
+@container talk (max-width: 1000px) {
+  .talk[data-count='3'] > .pane { display: contents; }
+  .talk[data-count='3'] > .pane > header { grid-row: 1; }
+  .talk[data-count='3'] > .pane + .pane > header { border-left: 1px solid var(--line); }
+  .talk[data-count='3'] > .pane > .pane-talk { grid-area: 2 / 1 / 3 / -1; }
+  .talk[data-count='3'] > .pane[data-in-use='false'] > .pane-talk { display: none; }
+}
+
+.menu.split-menu { width: 20rem; max-height: 70vh; overflow-y: auto; }
+.split-menu .item > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.split-menu .item > svg { flex: none; color: var(--mu); }
+.split-menu .item:disabled { opacity: .5; background: none; }
+.split-menu .tree .item { padding-left: calc(14px + var(--depth) * var(--step)); }
+.split-menu > p { padding: 8px 14px; }

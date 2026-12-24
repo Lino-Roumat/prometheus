@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { allModels, choose, chosenModel, favourite, goTo, saveSetting, lookForModels, useApp } from '../store'
+import { allModels, choose, chosenModel, favourite } from '../chosen'
+import { goTo, saveSetting, lookForModels, useApp } from '../store'
 import { text } from '../text'
 import type { Model } from '../types'
 import { Icon } from '../ui/Icon'

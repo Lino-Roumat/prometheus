@@ -17,12 +17,14 @@ pub struct Chat {
     pub project_id: Option<String>,
     /// The model may search the web.
     pub web: bool,
-    /// The chat its project opens on, which gives work to threads.
+    /// The main chat of its project.
     pub main: bool,
     /// The chat it was branched off from, while that exists.
     pub branch_of: Option<String>,
-    /// The main chat gave it a job.
-    pub given: bool,
+    /// The chat that first gave it a job, while that exists.
+    pub parent: Option<String>,
+    /// It gave out jobs itself and has not heard of all of them, so its last answer is not its last word.
+    pub waits: bool,
     /// How its last answer ended, or that it is being written.
     pub last: Option<State>,
 }
@@ -50,8 +52,12 @@ pub struct ChatChange {
     pub project_id: Option<String>,
 }
 
-pub(super) const COLUMNS: &str = "id, title, named, pinned, model, effort, created_at, updated_at, project_id, web, main, branch_of,
-    EXISTS (SELECT 1 FROM jobs WHERE thread_id = chats.id), (SELECT state FROM messages WHERE id = chats.head)";
+pub(super) const COLUMNS: &str = concat!(
+    "id, title, named, pinned, model, effort, created_at, updated_at, project_id, web, main, branch_of,
+     (SELECT main_id FROM jobs WHERE thread_id = chats.id ORDER BY rowid LIMIT 1), ",
+    include_str!("waits.sql"),
+    ", (SELECT state FROM messages WHERE id = chats.head)"
+);
 
 pub(super) fn read(r: &Row) -> rusqlite::Result<Chat> {
     Ok(Chat {
@@ -67,8 +73,9 @@ pub(super) fn read(r: &Row) -> rusqlite::Result<Chat> {
         web: r.get(9)?,
         main: r.get(10)?,
         branch_of: r.get(11)?,
-        given: r.get(12)?,
-        last: r.get::<_, Option<String>>(13)?.map(|s| State::parse(&s)),
+        parent: r.get(12)?,
+        waits: r.get(13)?,
+        last: r.get::<_, Option<String>>(14)?.map(|s| State::parse(&s)),
     })
 }
 

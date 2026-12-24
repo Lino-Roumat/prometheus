@@ -14,6 +14,19 @@ export const tour = {
 
   itself: ['A tour with every update', 'From now on, each new version shows you what is new, right here in the app. You can take the tour again whenever you like.'],
 
+  overview: {
+    page: ['A whole project on one page', 'Open a project and you see all its conversations as a tree, what was made in them, and its files and instructions.'],
+    deeper: ['Threads can start threads', 'A thread can share out its own work too. It shows you the list and asks you, each time. The tree shows what came from where.'],
+    beside: ['Conversations side by side', 'On your PC, this button at the top puts two or three conversations next to each other, such as a thread and the main chat.'],
+    aside: ['One sidebar on the right', 'It shows what belongs to the project, or to the chat you are in. Close it, and it stays closed until you want it back.'],
+    /** What the pictures show. */
+    threads: ['Act one', 'Act two', 'Act three'],
+    deep: ['The storm', 'The letter'],
+    said: ['Plan the three acts', 'Three threads are on it.', 'Make the storm longer', 'It now lasts the whole night.'],
+    file: 'map.png',
+    instructions: 'The hero is called Ada, and she never gives up.',
+  },
+
   projects: {
     main: ['Projects that work with you', 'A project now has one main chat. Say there what you want to make, and Prometheus shares the work out to threads.'],
     start: ['You decide what starts', 'Ask for something with several parts, and you see a list first. Leave out what you don’t want. Nothing begins without you.'],
