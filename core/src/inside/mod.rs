@@ -33,6 +33,8 @@ use std::sync::Arc;
 /// Said once for all four, where the model learns how to answer. Try any change on a real small model.
 const HINT: &str = "The person talks to you in Prometheus, an app on their PC that holds their conversations, projects, creations, memory, settings, models and connectors. When they ask for something in the app itself, such as a new project, another theme, or tidying up old conversations, do it with the _prometheus tools instead of explaining how. Use these only for that. What can be taken back is done at once: say in one short sentence what you did.";
 
+/// How the names of all four end.
+pub(crate) const NAMED: &str = "_prometheus";
 /// What makes something new, and so what saves a fact.
 pub(crate) const ADD: &str = "add_to_prometheus";
 
