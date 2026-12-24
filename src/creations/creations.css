@@ -1,0 +1,25 @@
+/* The page of everything models made. Its top and its cells look like the ones of the projects. */
+.creations ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container projects (max-width: 760px) { .creations ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.creations li { position: relative; display: flex; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.creations li > .icon-button { position: absolute; top: 20px; right: 16px; }
+.creation { flex: 1; min-width: 0; min-height: 13.125rem; padding: 28px; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.creation:hover { background: var(--act); }
+.tile.plain { background: var(--soft); color: var(--tx); }
+.creation b { margin-top: 12px; font: 500 1.375rem/1.25 var(--head); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.creation .muted { font-size: .9375rem; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.creation small { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; color: var(--mu); }
+.creation small span { display: flex; align-items: center; gap: 6px; }
+.creations .gone { margin-top: 20px; }
+.creations > header .pick { flex-basis: auto; }
+.creations-empty { padding: 72px 28px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.creations-empty p { max-width: 30rem; margin-bottom: 12px; line-height: 1.55; }
+
+[data-on='phone'] .creations ul { display: block; }
+[data-on='phone'] .creations li { border-right: 0; }
+[data-on='phone'] .creations li > .icon-button { top: 10px; right: 4px; width: 48px; height: 48px; }
+[data-on='phone'] .creation { min-height: 0; padding: 16px 56px 16px var(--edge); display: grid; grid-template-columns: 44px 1fr; gap: 2px 14px; }
+[data-on='phone'] .creation .tile { grid-row: 1 / 4; }
+[data-on='phone'] .creation b { margin: 0; font: 500 .9375rem/1.35 'Inter Variable', sans-serif; }
+[data-on='phone'] .creation .muted { font-size: .8125rem; line-height: 1.45; }
+[data-on='phone'] .creation small { justify-content: flex-start; gap: 0 12px; font-size: .75rem; }

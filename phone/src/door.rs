@@ -12,7 +12,7 @@ use axum::response::sse::{Event as Sse, KeepAlive, Sse as Stream};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use prometheus_core::preview::Previews;
+use prometheus_core::preview::{with_libraries, Previews};
 use prometheus_core::problem::{Problem, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -176,7 +176,9 @@ async fn preview(State(door): D, Json(p): Json<Page>) -> Response {
 /// A page a model wrote, closed in: see `seal.rs`.
 async fn page(State(door): D, Path(id): Path<String>) -> Response {
     let Some(page) = door.previews.get(&id) else { return StatusCode::NOT_FOUND.into_response() };
-    let mut answer = seal::close_in(&page).into_response();
+    // after closing it in, which reads every word of what the model wrote
+    let whole = with_libraries(&seal::close_in(&page), |file| door.home.screen(file));
+    let mut answer = whole.into_response();
     for (name, value) in seal::headers() {
         answer.headers_mut().insert(HeaderName::from_static(name), value.parse().expect("a header of our own"));
     }

@@ -9,7 +9,7 @@ mod phone;
 use fence::Fenced;
 use prometheus_core::agent::runner::Runner;
 use prometheus_core::models::Addresses;
-use prometheus_core::preview::{Previews, HEADERS, NO_CALLS};
+use prometheus_core::preview::{with_libraries, Previews, HEADERS, NO_CALLS};
 use prometheus_core::problem::{Problem, Result};
 use prometheus_core::{update, App, Config};
 use prometheus_line::Ways;
@@ -160,6 +160,7 @@ fn preview(pages: State<'_, Previews>, page: String) -> String {
 
 fn sealed_page(app: &AppHandle, address: &http::Uri) -> http::Response<Vec<u8>> {
     let page = app.state::<Previews>().get(address.path().trim_start_matches('/'));
+    let page = page.map(|p| with_libraries(&p, |file| phone::screen_file(app, file)));
     let answer = HEADERS.iter().fold(http::Response::builder(), |r, (name, value)| r.header(*name, *value));
     answer.status(if page.is_some() { 200 } else { 404 }).body(page.unwrap_or_default().into_bytes()).expect("fixed headers")
 }

@@ -1,11 +1,12 @@
 {
   "name": "prometheus",
   "private": true,
-  "version": "1.10.0",
+  "version": "1.11.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "libraries": "node libraries/build.mjs",
+    "dev": "npm run libraries && vite",
+    "build": "tsc --noEmit && npm run libraries && vite build",
     "build:start": "vite build --mode app",
     "build:app": "npm run build:start && node scripts/app-line.mjs",
     "check": "tsc --noEmit && node scripts/check-size.mjs && node scripts/check-words.mjs",
@@ -32,6 +33,8 @@
     "remark-math": "^6.0.0"
   },
   "devDependencies": {
+    "@fortawesome/fontawesome-free": "^7.3.1",
+    "@tailwindcss/browser": "^4.3.5",
     "@tauri-apps/cli": "^2.13.1",
     "@types/hast": "^3.0.5",
     "@types/mdast": "^4.0.4",
@@ -39,7 +42,17 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "chart.js": "^4.6.3",
+    "d3": "^7.9.2",
+    "lucide": "^1.96.0",
+    "lucide-react": "^1.96.0",
+    "marked": "^18.4.4",
+    "mermaid": "^13.0.0",
     "playwright": "^1.63.0",
+    "recharts": "^3.11.3",
+    "rolldown": "^1.5.1",
+    "sucrase": "^3.35.1",
+    "three": "^0.160.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

@@ -64,9 +64,7 @@ impl Home for Pc {
     }
 
     fn screen(&self, path: &str) -> Option<Vec<u8>> {
-        let file = self.app.asset_resolver().get(path.into())?;
-        // for a file that isn't there it hands out the first page
-        (path == "index.html" || !file.mime_type.starts_with("text/html")).then_some(file.bytes)
+        screen_file(&self.app, path)
     }
 
     fn keep(&self, awake: bool, running: bool) {
@@ -75,6 +73,12 @@ impl Home for Pc {
         let app = self.app.clone();
         let _ = self.app.run_on_main_thread(move || beside_the_clock(&app, running));
     }
+}
+
+/// A file of the interface. For one that isn't there the app hands out its first page instead.
+pub fn screen_file(app: &AppHandle, path: &str) -> Option<Vec<u8>> {
+    let file = app.asset_resolver().get(path.into())?;
+    (path == "index.html" || !file.mime_type.starts_with("text/html")).then_some(file.bytes)
 }
 
 /// The way back to a hidden window, and the way to really close it.

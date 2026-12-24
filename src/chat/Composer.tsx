@@ -3,16 +3,17 @@ import { call } from '../host'
 import { Attach } from '../phone/Attach'
 import { ModelButton } from '../phone/ModelButton'
 import { onPhone } from '../phone/on'
-import { attempt, chosenEffort, chosenModel, get, notify, refreshChats, show, useApp, webOn } from '../store'
+import { attempt, chosenModel, get, notify, useApp } from '../store'
 import { text } from '../text'
 import { projectOf } from '../projects/state'
-import type { FileInfo, OpenChat } from '../types'
+import type { FileInfo } from '../types'
 import { IconButton } from '../ui/parts'
 import { EffortMenu } from './EffortMenu'
 import { FileChip } from './FileChip'
 import { useDrop } from './drop'
 import { addFile } from './files'
 import { ModelMenu } from './ModelMenu'
+import { send as ask } from './send'
 import { Globe } from '../web/Globe'
 
 interface Draft {
@@ -79,13 +80,9 @@ export function Composer({ chatId, projectId, placeholder }: { chatId?: string; 
     if (!ready) return
     setSending(true)
     try {
-      const open = await call<OpenChat>('ask', {
-        chatId: chatId ?? null, projectId: projectId ?? null, text: draft.words, files: draft.files.map((f) => f.id), model: model.key, effort: chosenEffort(get()), web: webOn(get()),
-      })
+      await ask({ chatId, projectId, text: draft.words, files: draft.files.map((f) => f.id), model })
       drafts.delete(id)
       setDraft(EMPTY)
-      show(open)
-      void refreshChats()
     } catch (e) {
       // nothing was sent, so the words stay in the box
       notify(e)

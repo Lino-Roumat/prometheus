@@ -119,6 +119,7 @@ const said: Record<string, Say> = {
   zip_no_text: () => 'No file in this zip holds words that can be read. Drop pictures by themselves, not in a zip.',
   zip_locked: () => 'This zip has a password, so it can’t be read. Unpack it first, then add the files.',
   zip_too_full: () => 'There is too much in this zip. Make one with only the folders that matter.',
+  creation_full: () => 'There is no more room for what you do in this one, so the last change was not kept.',
   files: () => 'A file could not be saved or opened. Check that the disk is not full.',
   key_store: () => 'The key could not be saved in the Windows password store.',
   bad_link: () => 'This link can’t be opened.',

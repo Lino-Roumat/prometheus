@@ -17,7 +17,7 @@ test('a web page opens beside the chat and really runs', async ({ page, open }) 
   await expect(inside.getByText('Height 5')).toBeVisible()
   await inside.getByRole('slider', { name: 'Wave height' }).fill('9')
   await expect(inside.getByText('Height 9')).toBeVisible()
-  await expect(panel(page)).toContainText('This page is sealed.')
+  await expect(panel(page)).toContainText('Sealed off from your files, your chats and the internet.')
   await expect(panel(page)).not.toContainText('blocked here')
   // its code is never shown in the answer
   await expect(answer(page)).not.toContainText('<!doctype html>')
@@ -79,7 +79,7 @@ test('closing it is respected, and each chat keeps its own', async ({ page, open
 test('a stopped page says it is not finished', async ({ page, open }) => {
   await open('strata')
   await write(page, PLAYGROUND.replace(/\n```\n$/, '\n' + '<!-- more -->\n'.repeat(400)))
-  await expect(panel(page)).toContainText('The page opens when it is written.')
+  await expect(panel(page)).toContainText('It opens as soon as it is written.')
   await page.getByRole('button', { name: 'Stop' }).click()
   await expect(panel(page)).toContainText('this may be incomplete')
   await expect(card(page, 'Wave playground')).toContainText('not finished')

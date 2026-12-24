@@ -7,6 +7,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { _android, chromium, type AndroidDevice, type Page } from 'playwright'
 import { expect } from 'playwright/test'
+import { HABITS } from './made.ts'
 import { PLAYGROUND } from './pieces.ts'
 
 const APP = 'app.prometheus.phone'
@@ -229,6 +230,20 @@ try {
   await step('follows the phone into the dark', async () => {
     adb('shell', 'cmd', 'uimode', 'night', 'yes')
     await main(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  })
+
+  await step('runs a creation with its libraries, and remembers what was done in it', async () => {
+    page = await reopen(phone)
+    await say(page, `Write this:\n${HABITS}`)
+    await answer(page).getByRole('button', { name: 'Habit tracker' }).click()
+    const saved = page.waitForResponse((r) => r.request().postData()?.includes('{"days":"1"}') ?? false)
+    await page.frameLocator('iframe').getByRole('button', { name: 'Done today' }).click()
+    await saved
+    page = await reopen(phone)
+    await button(page, 'Open the menu').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Creations', exact: true }).click()
+    await button(page, 'Habit tracker').click()
+    await main(page.frameLocator('iframe').getByText('1 days')).toBeVisible()
   })
 
   await step('opens again where the chats are', async () => {

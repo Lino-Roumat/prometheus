@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChatPage } from './chat/ChatPage'
+import { CreationsPage } from './creations/CreationsPage'
 import { Home } from './Home'
 import { shell } from './host'
 import { SettingsPage } from './settings/SettingsPage'
@@ -107,6 +108,7 @@ function Window() {
         {view === 'chat' && <div className="beside"><div className="talk"><ChatPage /></div><Panel /></div>}
         {view === 'projects' && <ProjectsPage />}
         {view === 'project' && <ProjectPage />}
+        {view === 'creations' && <CreationsPage />}
         {view === 'settings' && <SettingsPage />}
         {view === 'memory' && <MemoryPage />}
       </main>

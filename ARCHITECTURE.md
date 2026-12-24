@@ -9,6 +9,7 @@
 | `android/` | The phone app: a little Kotlin around a web view and the phone's end of the line. |
 | `fence/` | Rust, for Windows. Closes in the programs that the coding agent starts. Also the small helper program installed beside the app. |
 | `src/` | React and TypeScript. Shows what the core says and sends back what the person does. |
+| `libraries/` | Puts together the libraries that the apps a model makes may count on, so they work without internet. |
 | `trial/` | Rust, never shipped. Pretend model apps, and a small web server so the tests drive the real screens on the real core. |
 | `screens/` | Tests that use the app the way a person does. |
 
@@ -23,7 +24,11 @@
 - **A chat is a tree.** Editing a question or trying again adds a branch, so nothing is overwritten. `chats.head` is the last message of the version on screen.
 - **Damaged data is never thrown away.** `core/src/backup.rs` goes back to the newest copy that works. When none does, the app opens on `src/Stuck.tsx`, and only the person can start fresh, which moves the old files aside.
 - **Data upgrades only add.** Never change `core/src/store/schema.sql` once released; add a new file to `UPGRADES` in `store/mod.rs`.
-- **Nothing about files, documents and pages is saved apart.** `src/panel/` finds them in the answers each time; the same name again is a new version. The panel opens in any chat with a list of what is in it, worked out the same way (`src/panel/contents.ts`).
+- **What a model made lives in its answer.** The words of the answer are the only copy. `src/panel/find.ts` finds the files, documents, pages, apps and diagrams in them each time, and is the only idea of what counts as one; the same name again is a new version. The panel opens in any chat with a list of what is in it (`src/panel/contents.ts`), and the page of all creations finds them the same way in answers the core hands over in parts (`src/creations/state.ts`).
+  - Saved apart is only what an answer can't hold: what the person did in a creation, and whether it is pinned or left out of the page (`core/src/store/creations.rs`). Its id is the answer with its first version and the place where it begins there, so `at` in `find.ts` must keep meaning the same. All versions share what was done.
+  - An app that keeps something in `localStorage` tells the screen, which saves it (`core/src/preview.js`, `src/panel/creation.ts`). A page can say three things: what to keep, what went wrong, and what was blocked. The screen listens only to its own frame and believes only these shapes.
+- **Libraries come with the app.** Models write the usual addresses of React, Three.js, Chart.js and others from habit, and a sealed page can't fetch them. `src/panel/libraries.ts` recognises the addresses and names; `libraries/build.mjs` makes the files, before the interface is built; `with_libraries` in `core/src/preview.rs` puts them in as the page is handed out, so the rules of the seal stay as they are. Three.js stays at 0.160, the last one that can still show pages written for older ones. Another library is a file in `libraries/parts/`, a line in `KNOWN`, and a page in `screens/made.ts`.
+- **The words that tell a model how to make something** are in `core/src/chat/prompt.rs`. Try any change to them on a real small model as well, and on plain questions too: told how to write apps, it wrote one as an answer to "hi".
 - **A project only adds to a question.** `core/src/chat/project.rs` puts its instructions and files in front of the conversation each time; nothing of it is copied into the chats. When the files are too long, the parts closest to the question are chosen and the answer says so.
 - **A file is its words.** The screen takes them out (`src/chat/files.ts`, and `src/chat/zip.ts` for zips), because only it can read PDFs. The core keeps those words, or the picture, never the file itself.
   - A zip is one file with many inside (`core/src/store/zipped.rs`). Files that usually hold passwords are taken out before anything is saved, and what could not be read is named to the model and the person. Its limits count what really comes out of it, because a small zip can hold far too much.

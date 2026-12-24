@@ -30,7 +30,12 @@ export const panel = {
     left: 'Files it can’t read',
     back: 'All files',
   },
-  kinds: { web: 'Web page', code: 'Code', document: 'Document' },
+  kinds: { web: 'Page', app: 'App', drawing: 'Drawing', diagram: 'Diagram', code: 'Code', document: 'Document' },
+  /** By how the diagram begins, for one without a name. */
+  diagrams: {
+    graph: 'Flowchart', flowchart: 'Flowchart', sequenceDiagram: 'Sequence', gantt: 'Schedule', mindmap: 'Mind map', timeline: 'Timeline', pie: 'Pie chart',
+    erDiagram: 'Data model', classDiagram: 'Class diagram', stateDiagram: 'States', journey: 'Journey', quadrantChart: 'Quadrants',
+  } as Record<string, string>,
   codeIn: (language: string) => (NAMES[language] ? `${NAMES[language]} code` : 'Code'),
   writing: (kind: string) => `${kind}, being written`,
   cut: (kind: string) => `${kind}, not finished`,
@@ -43,8 +48,17 @@ export const panel = {
   toLatest: 'Back to the latest',
   save: 'Save to your PC',
   saved: 'Saved',
-  pageSoon: 'The page opens when it is written.',
-  sealed: 'This page is sealed. It cannot reach your files, your chats or the internet.',
-  wantsInternet: 'This page asks for something from the internet, which is blocked here, so parts of it may be missing.',
+  pageSoon: 'It opens as soon as it is written.',
+  sealed: 'Sealed off from your files, your chats and the internet.',
+  wantsInternet: 'It asks for something from the internet, which is blocked here, so parts of it may be missing.',
+  keeps: 'What you do in it is kept on your PC.',
+  startOver: 'Start over',
+  trouble: 'Something in it doesn’t work.',
+  repair: 'Ask to repair it',
+  /** Goes to the model as a question. */
+  repairAsk: (title: string, words: string, line: string) =>
+    `“${title}” doesn’t work. It says: ${words}${line ? `\n\nIt happens in this line:\n\n\`${line.replace(/`/g, '')}\`` : ''}\n\nFind the cause, then write all of it again, repaired.`,
+  larger: 'Fill the window',
+  smaller: 'Show the chat',
   cutAbout: 'The answer stopped before the end, so this may be incomplete.',
 }

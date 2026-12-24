@@ -1,5 +1,6 @@
 node_modules/
 dist/
+public/libraries/
 target/
 test-results/
 src-tauri/gen/

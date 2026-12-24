@@ -5,13 +5,28 @@ import { text } from '../text'
 import type { Message } from '../types'
 import { Icon } from '../ui/Icon'
 import type { Item } from './items'
+import { isComponent, isSvg } from './page'
 import { useSources } from '../web/state'
 import { usePanel } from './state'
 import './panel.css'
 
 const t = text.panel
-export const ICONS = { web: 'web', code: 'code', document: 'file' } as const
-export const titleOf = (item: Item) => item.name ?? (item.kind === 'code' ? t.codeIn(item.language) : t.kinds[item.kind])
+export const ICONS = { web: 'web', diagram: 'diagram', code: 'code', document: 'file' } as const
+
+/** The model's name for it, or what it looks like. */
+export function titleOf(item: Item): string {
+  if (item.name) return item.name
+  if (item.kind === 'code') return t.codeIn(item.language)
+  const begins = item.kind === 'diagram' && /^\s*(?:%%.*\n\s*|---[\s\S]*?---\s*)*([a-z]+)/i.exec(item.versions.at(-1)!.content)?.[1]
+  return (begins && t.diagrams[begins]) || t.kinds[item.kind]
+}
+
+/** What to call it: "App", "Drawing", "Document". */
+export function whatIs(item: Item): string {
+  if (item.kind !== 'web') return t.kinds[item.kind]
+  const { content } = item.versions.at(-1)!
+  return isSvg(item, content) ? t.kinds.drawing : /<script\b/i.test(content) || isComponent(item) ? t.kinds.app : t.kinds.web
+}
 
 /** Stands in the answer for something that opens in the side panel. */
 function Card({ at }: { at: string }) {
@@ -20,7 +35,7 @@ function Card({ at }: { at: string }) {
   if (!mine) return null
   const { item, version } = mine
   const v = item.versions[version]!
-  const kind = t.kinds[item.kind]
+  const kind = whatIs(item)
   const about = v.live ? t.writing(kind) : v.cut ? t.cut(kind) : item.versions.length > 1 ? t.versionOf(kind, version + 1, item.versions.length) : kind
   return (
     <button type="button" className="card" aria-pressed={on && place?.item === item && place.version === version} onClick={() => go(at)}>

@@ -288,6 +288,7 @@ impl App {
                 let days: Vec<String> = backup::copies(&self.copies_dir).iter().filter_map(|p| Some(p.file_stem()?.to_str()?.trim_start_matches("prometheus-").chars().take(10).collect())).collect();
                 answer(days)
             }
+            _ if name.starts_with("creation") => self.creation_call(name, args),
             _ => self.github_call(name, args).await,
         }
     }

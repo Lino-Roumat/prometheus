@@ -38,7 +38,8 @@ pub const HEADERS: [(&str, &str); 6] = [
 pub const NO_CALLS: &str = include_str!("no_calls.js");
 
 /// Runs before the page. What a sealed page cannot have would stop many of them at their first line,
-/// so it gets stand-ins that forget everything when the page closes.
+/// so it gets stand-ins. What it keeps and what goes wrong in it is told to the screen, which believes only
+/// the few shapes it knows.
 const FIRST: &str = include_str!("preview.js");
 
 /// How many pages stay ready to be shown.
@@ -64,6 +65,33 @@ impl Previews {
     }
 }
 
+/// Where the interface asks for a library, see src/panel/libraries.ts.
+const MARK: &str = "<script library=\"";
+/// Where the page itself begins, see `withKept` in src/panel/page.ts.
+const PAGE: &str = "<script>__prometheus.begin(";
+
+/// Puts in the libraries a page counts on. They come with the app, because the seal lets the page fetch nothing.
+/// `file` finds a file of the interface.
+///
+/// Marks the page wrote itself are not looked at. It could place one where the library is read as a part of the page,
+/// and the words of a library never passed the seal of a phone.
+pub fn with_libraries(page: &str, file: impl Fn(&str) -> Option<Vec<u8>>) -> String {
+    let (mut rest, theirs) = page.split_at(page.find(PAGE).unwrap_or(0));
+    let mut out = String::with_capacity(page.len());
+    while let Some(at) = rest.find(MARK) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + MARK.len()..];
+        let Some((name, after)) = rest.split_once("\">") else { break };
+        rest = after;
+        out.push_str("<script>");
+        // names come from a list of our own
+        if name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
+            out.push_str(&file(&format!("libraries/{name}.js")).and_then(|code| String::from_utf8(code).ok()).unwrap_or_default());
+        }
+    }
+    out + rest + theirs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +104,18 @@ mod tests {
         let last = (0..KEPT).map(|n| p.add(&n.to_string())).last().unwrap();
         assert!(p.get(&first).is_none());
         assert!(p.get(&last).is_some());
+    }
+
+    #[test]
+    fn libraries_take_the_place_of_their_marks() {
+        let file = |name: &str| (name == "libraries/d3.js").then(|| b"let d3".to_vec());
+        let begin = format!("{PAGE}{{}})</script>");
+        let d3 = "<script library=\"d3\"></script>";
+        assert_eq!(with_libraries(&format!("<b>{d3}{begin}<p>"), file), format!("<b><script>let d3</script>{begin}<p>"));
+        assert_eq!(with_libraries(&format!("{begin}{d3}"), file), format!("{begin}{d3}"), "not where the page wrote one");
+        assert_eq!(with_libraries(d3, file), d3);
+        let all = |_: &str| Some(b"secret".to_vec());
+        assert_eq!(with_libraries(&format!("<script library=\"../x\"></script>{begin}"), all), format!("<script></script>{begin}"));
     }
 
     #[test]

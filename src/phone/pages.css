@@ -61,10 +61,10 @@ ol.how li::before { content: counter(step); position: absolute; left: 0; top: 14
 
 /* all projects, one under the other */
 [data-on='phone'] .projects { container-type: normal; padding-bottom: calc(84px + var(--below)); overscroll-behavior: contain; }
-[data-on='phone'] .projects header { flex-direction: column; align-items: stretch; gap: 18px; padding: 24px var(--edge) 20px; }
+[data-on='phone'] .projects > header { flex-direction: column; align-items: stretch; gap: 18px; padding: 24px var(--edge) 20px; }
 [data-on='phone'] .projects h1 { flex: none; font-size: 2.25rem; }
 [data-on='phone'] .projects .find { width: auto; height: 48px; }
-[data-on='phone'] .projects header .button { position: fixed; z-index: 3; inset: auto 0 0; height: auto; min-height: 48px; margin: 12px var(--edge) calc(16px + var(--below)); box-shadow: 0 0 0 40px var(--bg); clip-path: inset(-12px -40px -40px); }
+[data-on='phone'] .projects > header .button { position: fixed; z-index: 3; inset: auto 0 0; height: auto; min-height: 48px; margin: 12px var(--edge) calc(16px + var(--below)); box-shadow: 0 0 0 40px var(--bg); clip-path: inset(-12px -40px -40px); }
 [data-on='phone'] .project-cells { display: block; }
 [data-on='phone'] .project-cells > button { width: 100%; min-height: 0; padding: 16px var(--edge); display: grid; grid-template-columns: 44px 1fr; gap: 2px 14px; border-right: 0; }
 [data-on='phone'] .project-cells .tile { grid-row: 1 / 4; }

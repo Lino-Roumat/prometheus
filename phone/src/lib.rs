@@ -96,7 +96,7 @@ enum Ask {
 
 /// What changes something other screens show.
 fn changes(call: &str) -> bool {
-    !matches!(call, "start" | "chats" | "chat" | "search" | "projects" | "memories" | "see_change" | "stop" | "picture" | "file_words" | "add_file" | "sources" | "offered" | "web" | "copies" | "github" | "wait_github" | "github_repos" | "repo_state")
+    !matches!(call, "start" | "chats" | "chat" | "search" | "projects" | "memories" | "see_change" | "creations" | "creation_kept" | "creation_keep" | "stop" | "picture" | "file_words" | "add_file" | "sources" | "offered" | "web" | "copies" | "github" | "wait_github" | "github_repos" | "repo_state")
 }
 
 impl Phones {

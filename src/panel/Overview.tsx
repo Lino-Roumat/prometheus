@@ -7,7 +7,7 @@ import { text } from '../text'
 import { Icon } from '../ui/Icon'
 import { siteOf } from '../web/sources'
 import { useKnownSources } from '../web/state'
-import { ICONS, titleOf } from './Card'
+import { ICONS, titleOf, whatIs } from './Card'
 import { kindOf } from './contents'
 import { Group, Row } from './rows'
 import { useContents, usePanel } from './state'
@@ -30,7 +30,7 @@ export function Overview({ hidesChat }: { hidesChat: () => boolean }) {
     <div className="panel-all" tabIndex={-1}>
       <Group title={t.made} rows={items.map((i) => {
         const last = i.versions.at(-1)!
-        const about = last.live ? t.writing(t.kinds[i.kind]) : t.versionsOf(t.kinds[i.kind], i.versions.length)
+        const about = last.live ? t.writing(whatIs(i)) : t.versionsOf(whatIs(i), i.versions.length)
         return <Row key={i.versions[0]!.ref} icon={<Icon name={ICONS[i.kind]} />} name={titleOf(i)} about={about} onClick={() => go(last.ref)} />
       })} />
       <Group title={t.changed} rows={changed.map((f) => (

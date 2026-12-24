@@ -68,6 +68,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
       <div className="side-links">
         <button type="button" onClick={onSearch}><Icon name="search" />{t.search}</button>
         <button type="button" aria-current={view === 'projects' ? 'page' : undefined} onClick={() => goTo('projects')}><Icon name="projects" />{text.projects.title}</button>
+        <button type="button" aria-current={view === 'creations' ? 'page' : undefined} onClick={() => goTo('creations')}><Icon name="creations" />{text.creations.title}</button>
       </div>
       <div className="chat-list">
         {pinned.length > 0 && (

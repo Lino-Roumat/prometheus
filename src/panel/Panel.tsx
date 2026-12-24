@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Lines, OpenFile } from '../agent/Changed'
 import { Markdown } from '../chat/Markdown'
 import { shell } from '../host'
+import { onPhone } from '../phone/on'
 import { attempt } from '../store'
 import { text } from '../text'
 import { Button, CopyButton, IconButton } from '../ui/parts'
@@ -44,12 +45,13 @@ function Versions({ at, count, go, label = t.versions, older = t.older, newer = 
 
 /** The top of one thing, with the way back to the list. */
 function Head({ title, hint = title, children }: { title: string; hint?: string; children?: ReactNode }) {
-  const { show, toggle } = usePanel()
+  const { toggle, wide, widen, back, backTo } = usePanel()
   return (
     <header>
-      <IconButton icon="back" label={t.back} onClick={() => show({ is: 'all' })} />
+      <IconButton icon="back" label={backTo} onClick={back} />
       <h2 title={hint}>{title}</h2>
       {children}
+      {!onPhone && <IconButton icon={wide ? 'smaller' : 'larger'} label={wide ? t.smaller : t.larger} onClick={widen} />}
       <IconButton icon="close" label={t.close} onClick={toggle} />
     </header>
   )
@@ -71,7 +73,7 @@ function PieceView({ place: { item, version } }: { place: Place }) {
       </Head>
       {version < count - 1 && <div className="panel-note"><span>{t.isOlder}</span><Button onClick={() => toVersion(count - 1)}>{t.toLatest}</Button></div>}
       {v.cut && <div className="panel-note"><span>{t.cutAbout}</span></div>}
-      {item.kind === 'web' && <PageView items={found.items} item={item} version={version} title={title} />}
+      {(item.kind === 'web' || item.kind === 'diagram') && <PageView items={found.items} item={item} version={version} title={title} />}
       {item.kind === 'code' && <CodeView key={v.ref} code={v.content} language={item.language} file={item.name ?? undefined} live={v.live} />}
       {item.kind === 'document' && <div key={v.ref} className="panel-document" tabIndex={0}><Markdown text={v.content} sources={sources} /></div>}
     </>
@@ -101,7 +103,7 @@ function ChangeView({ file, messageId }: { file: ChangedFile; messageId?: string
 
 /** What the chat holds, or one thing of it, beside the chat. */
 export function Panel() {
-  const { found, place, on, at, follow, toggle } = usePanel()
+  const { found, place, on, at, wide, follow, toggle } = usePanel()
   const { files, changed } = useContents()
   const box = useRef<HTMLElement>(null)
   // also when an answer starts, before it holds anything
@@ -111,7 +113,7 @@ export function Panel() {
   const file = at.is === 'file' && files.find((f) => f.id === at.id)
   const one = place || change || file
   return (
-    <aside ref={box} className={one ? 'panel' : 'panel all'} aria-label={t.label}>
+    <aside ref={box} className={one ? (wide ? 'panel wide' : 'panel') : 'panel all'} aria-label={t.label}>
       {place && <PieceView place={place} />}
       {change && at.is === 'change' && <ChangeView file={change} messageId={at.messageId} />}
       {file && <><Head title={file.name} /><FileView key={file.id} file={file} /></>}

@@ -19,7 +19,7 @@
 .tile.large { width: 72px; height: 72px; border-radius: 8px; }
 
 .projects { flex: 1; min-height: 0; overflow-y: auto; container: projects / inline-size; }
-.projects header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; padding: 64px 28px 36px; border-bottom: 1px solid var(--line); }
+.projects > header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; padding: 64px 28px 36px; border-bottom: 1px solid var(--line); }
 .projects h1 { flex: 1; font-size: 3.25rem; line-height: 1.1; letter-spacing: -.03em; }
 .projects .find { width: 16.25rem; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); }
 .projects .button { height: 2.75rem; }
