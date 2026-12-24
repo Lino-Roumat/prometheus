@@ -262,8 +262,10 @@ async fn threads_read_each_other_and_nothing_local_goes_online() {
     g.t.done(&old).await;
     g.t.call("change_chat", json!({ "id": old, "title": "The villain" })).await;
     // without a main chat, chats of a project don't know of each other
-    let m = g.t.done(&g.with(QWEN, false, "Use: read_thread {\"name\":\"The villain\"}").await).await;
-    assert_eq!(m["steps"], json!([]));
+    let other = g.with(QWEN, false, "Use: read_thread {\"name\":\"The villain\"}").await;
+    assert_eq!(g.t.done(&other).await["steps"], json!([]));
+    // its name holds the same word until the model finds a better one, and then "villain" could be either
+    g.t.call("delete_chat", json!({ "id": other })).await;
 
     let main = g.main("Use: read_thread {\"name\":\"villain\"}").await;
     let m = g.t.done(&main).await;
