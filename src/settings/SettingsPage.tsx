@@ -3,6 +3,7 @@ import { ModelList } from '../chat/ModelMenu'
 import { call, shell } from '../host'
 import { attempt, saveSetting, useApp, usualModel } from '../store'
 import { text } from '../text'
+import { takeTour } from '../tour/state'
 import type { Effort } from '../types'
 import { Icon } from '../ui/Icon'
 import { ProgramSettings } from '../agent/Programs'
@@ -18,9 +19,9 @@ import { Sources } from './Sources'
 
 const t = text.settings
 
-export function Row({ name, about, lead, children }: { name: string; about: ReactNode; lead?: ReactNode; children?: ReactNode }) {
+export function Row({ name, about, lead, tour, children }: { name: string; about: ReactNode; lead?: ReactNode; tour?: string; children?: ReactNode }) {
   return (
-    <div className="setting" role="group" aria-label={name}>
+    <div className="setting" role="group" aria-label={name} data-tour={tour}>
       {lead}
       <div><b>{name}</b><span className="muted">{about}</span></div>
       {children}
@@ -104,7 +105,7 @@ export function SettingsPage() {
       <Section name={text.github.connectors} about={text.github.connectorsAbout}><GitHubSettings /></Section>
       {!onPhone && <Section name={text.phone.onPc.title} about={text.phone.onPc.about}><PhoneSettings /></Section>}
       <Section name={t.data} about={onPhone ? text.phone.settings.dataAbout : t.dataAbout}><Data /></Section>
-      <Section name={t.about}>{onPhone ? <PcVersion /> : <Updates />}</Section>
+      <Section name={t.about}>{onPhone ? <PcVersion /> : <Updates />}<News /></Section>
     </div>
   )
 }
@@ -113,3 +114,5 @@ function PcVersion() {
   const version = useApp((s) => s.version)
   return <Row name={t.version(version)} about={text.phone.settings.updates}><OnPc /></Row>
 }
+
+const News = () => <Row name={text.tour.title} about={text.tour.about} tour="tour"><Button onClick={() => takeTour()}>{text.tour.take}</Button></Row>

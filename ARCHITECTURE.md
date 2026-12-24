@@ -105,9 +105,25 @@ The PC's code points to `Prometheus.apk` of the newest release, so keep that nam
 
 1. Set the new version in `Cargo.toml`, `package.json` and `src-tauri/tauri.conf.json`, then run `npm install` and `cargo check` so both lock files follow.
 2. Write what is new for the person using the app in `releases/v<version>.md`.
-3. Merge to `main`, then open Actions, Release on GitHub and choose "Run workflow".
+3. Make the tour of this version, see below. The checks fail without one.
+4. Merge to `main`, then open Actions, Release on GitHub and choose "Run workflow".
 
 This starts `.github/workflows/release.yml`: it runs every check above, tries the installer on Windows as an update over the version published now, tries the phone app on a pretend phone, and publishes those same two files with their tag. Nothing is published when a check fails.
+
+## The tour of a version
+
+Every version comes with a little tour that shows what is new inside the app, also a small one that only repairs things: then one stop says what works better. It begins by itself at the first start after an update, and can be taken again in Settings, About. To add one:
+
+1. Put its words in `src/text/tour.ts`: for each stop a title and a sentence or two, about what the person can do now.
+2. Add the version at the top of `src/tour/tours.ts`, with one to five stops, the most important first. Each stop needs one of these:
+   - `at` points at a part of the app that everybody has. Give that part `data-tour="name"`, and name the page it is on in `go`.
+   - `picture` is for what isn't there for everybody, such as an answer or a card that asks. Make it from the app's own parts with sample words, as in `src/tour/projects.tsx`, so it always looks like the real thing. It can't be clicked.
+3. Take the oldest tour away when there are more than three, with its words and pictures.
+4. Look at every stop in light, in dark, in a small window and on a phone.
+
+`src/tour/tours.test.ts` checks that this version has a tour and that it is short. `screens/tour.spec.ts` walks through all of them, so it fails when a part that a stop points at was removed or renamed.
+
+`toured` in the settings is the newest version whose tour was shown. Whoever skipped versions sees the tour of each one, the newest first. Someone who has only just installed Prometheus sees none. On a phone it never begins by itself.
 
 ## Updates
 
@@ -116,7 +132,7 @@ Prometheus updates the way Discord does. The core (`core/src/update/`) looks for
 1. **What is published** (`github.rs`). It must be a stable release and a file made by GitHub Actions, and the successful Release run on main for that commit must have a job named `Publish v<version> SHA256 <digest>` with the same SHA-256. The Windows job hashes the installer it tested, and the release job checks the file against that. Keep this name and the name of the x64 installer. The trust boundary is GitHub and this repository's release workflow. The installer itself is unsigned.
 2. **What waits on the PC** (`shelf.rs`). The installer and a note of what it must be lie in `updates/ready` in the app's local folder. The file is checked once more right before it starts.
 3. **Going in.** The saved data is copied first, always. Copies made before an update have a time in their name and are counted apart from the daily ones. Then the installer starts with `/P /UPDATE /R`: it shows only how far it is, keeps everything, and opens the app again. A note says which version was tried, so the next one that opens can tell how it went. At a start each version is tried only once, so an update that can't go in never keeps the app from opening.
-4. **Coming back** (`src/updates/restart.ts`). After the button, the chat that was open and words that were not sent yet are there again.
+4. **Coming back** (`src/updates/restart.ts`). After the button, the chat that was open and words that were not sent yet are there again. Then the tour begins.
 
 The installer never suggests to uninstall. `src-tauri/installer.nsh` makes it go straight through over any older version, also when it was downloaded and opened by hand, or started by a Prometheus from before 1.12.0. It hooks into the template of the Tauri bundler, so look there again when Tauri gets a new version.
 

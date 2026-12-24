@@ -8,6 +8,7 @@ import { panel } from './panel'
 import { phone } from './phone'
 import { projects } from './projects'
 import { threads } from './threads'
+import { tour } from './tour'
 import { updates } from './updates'
 import { web } from './web'
 import { steps } from './steps'
@@ -30,6 +31,7 @@ export const en = {
   phone,
   projects,
   threads,
+  tour,
   updates,
   web,
   steps,

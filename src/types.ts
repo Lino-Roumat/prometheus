@@ -277,6 +277,8 @@ export interface Settings {
   web?: boolean
   /** New versions come by themselves. They do unless turned off. */
   updates?: boolean
+  /** The newest version whose tour was shown. */
+  toured?: string
   /** Where the person was when Prometheus closed for an update. */
   back?: { chat: string | null; words: Record<string, string> } | null
 }

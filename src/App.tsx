@@ -17,6 +17,7 @@ import { Sidebar } from './sidebar/Sidebar'
 import { Stuck } from './Stuck'
 import { goTo, lookForModels, openProject, useApp } from './store'
 import { text } from './text'
+import { Tour } from './tour/Tour'
 import { Icon } from './ui/Icon'
 import { IconButton } from './ui/parts'
 import { useLook } from './ui/look'
@@ -116,6 +117,7 @@ function Window() {
       </main>
       {searching && <Search onClose={() => setSearching(false)} />}
       <Notice />
+      <Tour />
     </div>
   )
 }
