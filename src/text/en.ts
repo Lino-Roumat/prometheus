@@ -1,8 +1,10 @@
 // Every word on the screen. Another language is another file with the same names.
 
 import { agent } from './agent'
+import { archive } from './archive'
 import { creations } from './creations'
 import { github } from './github'
+import { inside as insideWords } from './inside'
 import { memory } from './memory'
 import { panel } from './panel'
 import { phone } from './phone'
@@ -25,8 +27,10 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 export const en = {
   agent,
+  archive,
   creations,
   github,
+  did: insideWords,
   memory,
   panel,
   phone,

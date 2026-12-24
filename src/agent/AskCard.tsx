@@ -4,6 +4,7 @@ import { attempt } from '../store'
 import { lookOfSending } from '../github/ask'
 import { lookOfChanging, lookOfCreating, lookOfMerging } from '../github/keep'
 import { field, value } from '../steps/field'
+import { RemoveCard } from '../inside/RemoveCard'
 import { ThreadsCard } from '../threads/ThreadsCard'
 import { text } from '../text'
 import type { Message, Step } from '../types'
@@ -15,10 +16,11 @@ import './agent.css'
 
 const t = text.agent.ask
 const f = t.facts
+const own = text.did.ask
 
 /** What the core sends with a step that asks. */
 export interface Asked {
-  what: 'readOutside' | 'changeOutside' | 'secret' | 'delete' | 'run' | 'pull_request' | 'comment' | 'merge' | 'create_repo' | 'change_repo'
+  what: 'to_cloud' | 'memory_cloud' | 'readOutside' | 'changeOutside' | 'secret' | 'delete' | 'run' | 'pull_request' | 'comment' | 'merge' | 'create_repo' | 'change_repo'
   path?: string
   folder?: boolean
   undo?: boolean
@@ -26,6 +28,9 @@ export interface Asked {
   deletes?: boolean
   /** A file with passwords a command names, or whether the file to delete is one. */
   secret?: string | boolean | null
+  /** For a chat that would go on with a model that runs online. */
+  model?: string
+  service?: string
   /** For what goes to GitHub: see src/github/ask.tsx. */
   private?: boolean
   about?: string
@@ -62,6 +67,13 @@ function lookOf(s: Step, a: Asked, m: Message): Look {
   const path = a.path ?? ''
   const goesTo: [string, string] = [f.goesTo, t.goesTo(m.modelName ?? '', m.place === 'cloud')]
   switch (a.what) {
+    case 'to_cloud': {
+      const first = field(s, 'text')
+      const why = (first ? own.toCloudNew : own.toCloudWhy)(a.model ?? '', a.service ?? '')
+      return { icon: 'globe', title: own.toCloud, why, yes: own.toCloudYes, facts: [[own.model, a.model ?? ''], ...(first ? [[own.first, first] as [string, string]] : [])] }
+    }
+    case 'memory_cloud':
+      return { icon: 'globe', title: own.memoryCloud, why: own.memoryCloudWhy, yes: own.memoryCloudYes, no: own.memoryCloudNo, facts: [] }
     case 'readOutside':
       return { icon: 'file', title: t.outside, why: t.outsideWhy, facts: [[f.where, path], goesTo] }
     case 'secret':
@@ -96,6 +108,7 @@ function lookOf(s: Step, a: Asked, m: Message): Look {
 
 export function AskCard({ step, m }: { step: Step; m: Message }) {
   const what = (value(step, 'ask') as { what?: string } | undefined)?.what
+  if (what === 'remove') return <RemoveCard step={step} />
   return what === 'threads' ? <ThreadsCard step={step} m={m} /> : <StepCard step={step} m={m} />
 }
 
@@ -117,7 +130,7 @@ function StepCard({ step, m }: { step: Step; m: Message }) {
         <h2><Icon name={look.icon} />{look.title}</h2>
         {look.why && <p className="muted">{look.why}</p>}
       </div>
-      <dl>{look.facts.map(([name, what]) => <div key={name}><dt>{name}</dt><dd>{what}</dd></div>)}</dl>
+      {look.facts.length > 0 && <dl>{look.facts.map(([name, what]) => <div key={name}><dt>{name}</dt><dd>{what}</dd></div>)}</dl>}
       {look.below}
       <div className="actions">
         <Button kind="main" disabled={!calm || sent} onClick={() => void reply(true)}>{look.yes ?? t.allow}</Button>

@@ -103,6 +103,9 @@ const said: Record<string, Say> = {
   folder_behind: () => 'Something was added to this pull request on GitHub. Get the latest first.',
   folder_clash: () => 'Files you changed are in the way, so nothing was touched. Send or undo those changes first.',
   git_trouble: () => 'Something went wrong with the project’s copy of the repository.',
+  // what a model did in Prometheus
+  undo_late: () => 'This was changed or used again since, so taking it back would undo that too. Change it yourself where it is.',
+  no_screen: () => 'The creations could not be read just now.',
   // phones
   pc_away: () => 'Your PC did not answer.',
   only_on_pc: () => 'This can only be done on the PC.',

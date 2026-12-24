@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { ArchivePage } from './archive/ArchivePage'
 import { CreationsPage } from './creations/CreationsPage'
+import { useAnswering } from './creations/state'
 import { Home } from './Home'
 import { shell } from './host'
 import { SettingsPage } from './settings/SettingsPage'
@@ -29,14 +31,14 @@ function Title() {
   // beside each other, every conversation has its name above it
   const title = useApp((s) => (s.view === 'chat' && s.open ? (s.split.length ? '' : nameOf(s.open.chat)) : s.view === 'home' && s.projectId ? text.threads.new : ''))
   const split = useApp((s) => s.view === 'chat' && s.split.length > 0)
-  const inMemory = useApp((s) => s.view === 'memory')
+  const inSettings = useApp((s) => (s.view === 'memory' ? text.memory.title : s.view === 'archive' ? text.archive.title : null))
   const project = useApp((s) => projectOf(s, s.view === 'chat' ? s.open?.chat.projectId : s.projectId))
-  if (inMemory) {
+  if (inSettings) {
     return (
       <div className="topbar-title crumb" data-tauri-drag-region>
         <button type="button" onClick={() => goTo('settings')}>{text.settings.title}</button>
         <Icon name="right" size={16} />
-        <span data-tauri-drag-region>{text.memory.title}</span>
+        <span data-tauri-drag-region>{inSettings}</span>
       </div>
     )
   }
@@ -70,6 +72,7 @@ function TopBar() {
 
 export function App() {
   useLook()
+  useAnswering()
   return onPhone ? <PhoneApp /> : <Window />
 }
 
@@ -118,6 +121,7 @@ function Window() {
         {view === 'creations' && <CreationsPage />}
         {view === 'settings' && <SettingsPage />}
         {view === 'memory' && <MemoryPage />}
+        {view === 'archive' && <ArchivePage />}
       </main>
       {searching && <Search onClose={() => setSearching(false)} />}
       <Notice />

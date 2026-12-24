@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ModelList } from '../chat/ModelMenu'
 import { call, shell } from '../host'
 import { usualModel } from '../chosen'
-import { attempt, saveSetting, useApp } from '../store'
+import { attempt, goTo, saveSetting, useApp } from '../store'
 import { text } from '../text'
 import { takeTour } from '../tour/state'
 import type { Effort } from '../types'
@@ -30,9 +30,10 @@ export function Row({ name, about, lead, tour, children }: { name: string; about
   )
 }
 
-function Section({ name, about, children }: { name: string; about?: string; children: ReactNode }) {
+/** `part` is what an answer calls it that leads here. */
+function Section({ part, name, about, children }: { part: string; name: string; about?: string; children: ReactNode }) {
   return (
-    <section aria-label={name}>
+    <section id={`settings-${part}`} aria-label={name}>
       <div className="section-title"><h2>{name}</h2>{about && <p className="muted">{about}</p>}</div>
       <div className="rows">{children}</div>
     </section>
@@ -65,6 +66,7 @@ function Data() {
   const nice = day && new Date(`${day}T12:00`).toLocaleDateString('en', { day: 'numeric', month: 'long' })
   return (
     <>
+      <Row name={text.archive.title} about={text.archive.about}><Button onClick={() => goTo('archive')}>{text.archive.open}</Button></Row>
       <Row name={t.copies} about={t.copiesAbout(nice)}>
         {onPhone ? <OnPc>{text.phone.settings.copies}</OnPc> : <Button onClick={() => void attempt(shell('open_copies'))}>{t.openFolder}</Button>}
       </Row>
@@ -97,16 +99,16 @@ export function SettingsPage() {
     <div className="settings">
       <h1>{t.title}</h1>
       {onPhone
-        ? <Section name={text.phone.settings.title} about={text.phone.settings.about}><ThisPhone /><Look /></Section>
-        : <Section name={t.look} about={t.lookAbout}><Look /></Section>}
-      <Section name={t.models} about={t.modelsAbout}><Sources /><NewChats /></Section>
-      <Section name={text.web.title} about={text.web.about}><WebSettings /></Section>
-      <Section name={text.memory.title} about={text.memory.about}><MemorySettings /></Section>
-      <Section name={text.agent.programs.title} about={text.agent.programs.about}><ProgramSettings /></Section>
-      <Section name={text.github.connectors} about={text.github.connectorsAbout}><GitHubSettings /></Section>
-      {!onPhone && <Section name={text.phone.onPc.title} about={text.phone.onPc.about}><PhoneSettings /></Section>}
-      <Section name={t.data} about={onPhone ? text.phone.settings.dataAbout : t.dataAbout}><Data /></Section>
-      <Section name={t.about}>{onPhone ? <PcVersion /> : <Updates />}<News /></Section>
+        ? <Section part="look" name={text.phone.settings.title} about={text.phone.settings.about}><ThisPhone /><Look /></Section>
+        : <Section part="look" name={t.look} about={t.lookAbout}><Look /></Section>}
+      <Section part="models" name={t.models} about={t.modelsAbout}><Sources /><NewChats /></Section>
+      <Section part="web" name={text.web.title} about={text.web.about}><WebSettings /></Section>
+      <Section part="memory" name={text.memory.title} about={text.memory.about}><MemorySettings /></Section>
+      <Section part="programs" name={text.agent.programs.title} about={text.agent.programs.about}><ProgramSettings /></Section>
+      <Section part="connectors" name={text.github.connectors} about={text.github.connectorsAbout}><GitHubSettings /></Section>
+      {!onPhone && <Section part="phones" name={text.phone.onPc.title} about={text.phone.onPc.about}><PhoneSettings /></Section>}
+      <Section part="data" name={t.data} about={onPhone ? text.phone.settings.dataAbout : t.dataAbout}><Data /></Section>
+      <Section part="about" name={t.about}>{onPhone ? <PcVersion /> : <Updates />}<News /></Section>
     </div>
   )
 }

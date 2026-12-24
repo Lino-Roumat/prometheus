@@ -19,8 +19,5 @@ export const creations = {
   toChat: 'Go to its chat',
   pin: 'Pin',
   unpin: 'Unpin',
-  hide: 'Remove from here',
-  hidden: (name: string) => `“${name}” is no longer listed here. It is still in its chat.`,
-  undo: 'Undo',
   versions: (n: number) => (n > 1 ? `${n} versions` : ''),
 }

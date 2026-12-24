@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { ArchiveLink } from '../archive/ArchivePage'
+import { listed } from '../archive/listed'
 import { openProject, useApp } from '../store'
 import { text } from '../text'
 import { Icon } from '../ui/Icon'
@@ -12,8 +14,8 @@ const t = text.projects
 
 export function ProjectsPage() {
   const menu = useProjectPopup()
-  const projects = useApp((s) => s.projects)
-  const chats = useApp((s) => s.chats)
+  const projects = useApp((s) => listed(s).projects)
+  const chats = useApp((s) => listed(s).chats)
   const [words, setWords] = useState('')
   const [making, setMaking] = useState(false)
   const wanted = words.trim().toLowerCase()
@@ -47,6 +49,7 @@ export function ProjectsPage() {
         )}
       </div>
       {!!wanted && !shown.length && <p className="muted none">{t.none}</p>}
+      <ArchiveLink of="projects" />
       {making && <ProjectDialog onClose={() => setMaking(false)} />}
     </div>
   )

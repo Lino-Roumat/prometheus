@@ -1,3 +1,4 @@
+import { AwayProject } from '../archive/AwayBar'
 import { Made } from '../creations/Made'
 import { ProjectAbout } from '../projects/About'
 import { MainBox, ProjectName } from '../projects/ProjectPage'
@@ -13,6 +14,7 @@ export function PhoneProject() {
   if (!p) return null
   return (
     <>
+      <AwayProject project={p} />
       <div className="phone-page phone-project" key={p.id}>
         <ProjectName project={p} />
         {!begun && <p className="muted main-about">{text.threads.mainAbout}</p>}

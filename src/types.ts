@@ -31,6 +31,8 @@ export interface Chat {
   waits: boolean
   /** How its last answer ended, or that it is being written. */
   last: Message['state'] | null
+  /** The person put it away. */
+  archived: boolean
 }
 
 /** A thread that comes back with a question to the chat that gave it a job. No answer when it did not finish. */
@@ -73,6 +75,8 @@ export interface Project {
   icon: string
   colour: string
   pinned: boolean
+  /** The person put it away, with everything in it. */
+  archived: boolean
   createdAt: number
   updatedAt: number
   files: FileInfo[]
@@ -202,8 +206,9 @@ export interface Message {
   versions: string[]
   /** It came along when this chat was branched off. */
   copied: boolean
-  /** Who wrote a question when it was not the person: the main chat gave a job, or Prometheus brings results. */
-  writtenBy: 'job' | 'results' | null
+  /** Who wrote a question when it was not the person: the main chat gave a job, Prometheus brings results, or a model
+   *  began this chat because the person asked for it in another one. */
+  writtenBy: 'job' | 'results' | 'asked' | null
   /** The threads whose results come with this question. */
   brings: Brought[]
 }
@@ -366,6 +371,7 @@ export type CoreEvent =
   | { type: 'project'; project: Project }
   | { type: 'download'; projectId: string; percent: number }
   | { type: 'elsewhere' }
+  | { type: 'creations'; ask: string }
   | { type: 'phones' }
   | { type: 'update'; update: Update }
   | { type: 'problem'; problem: Problem }

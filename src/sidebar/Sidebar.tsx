@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { ArchiveLink } from '../archive/ArchivePage'
+import { listed } from '../archive/listed'
 import { onPhone } from '../phone/on'
 import { goTo, useApp } from '../store'
 import { text } from '../text'
@@ -15,9 +17,9 @@ const t = text.side
 
 export function Sidebar({ onSearch }: { onSearch: () => void }) {
   const projectMenu = useProjectPopup()
-  const chats = useApp((s) => s.chats)
+  const chats = useApp((s) => listed(s).chats)
   const view = useApp((s) => s.view)
-  const projects = useApp((s) => s.projects)
+  const projects = useApp((s) => listed(s).projects)
   // what the person folded or unfolded stays that way
   const [folds, setFolds] = useState<Record<string, boolean>>({})
   const pinned = projects.filter((p) => p.pinned).sort(byName)
@@ -49,6 +51,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
           </section>
         )}
         {!chats.length && <p className="muted">{t.empty}</p>}
+        <ArchiveLink of="chats" />
       </div>
       <div className="side-links bottom">
         {onPhone && (
@@ -56,7 +59,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
             <Icon name="pc" /><span>{text.phone.pc}<small className="muted">{text.phone.connected}</small></span><i />
           </button>
         )}
-        <button type="button" aria-current={view === 'settings' || view === 'memory' ? 'page' : undefined} onClick={() => goTo('settings')}><Icon name="gear" />{t.settings}</button>
+        <button type="button" aria-current={view === 'settings' || view === 'memory' || view === 'archive' ? 'page' : undefined} onClick={() => goTo('settings')}><Icon name="gear" />{t.settings}</button>
       </div>
     </nav>
   )

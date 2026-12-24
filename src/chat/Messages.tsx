@@ -6,6 +6,7 @@ import { explain, inSettings, text } from '../text'
 import { AskCard } from '../agent/AskCard'
 import { Changed } from '../agent/Changed'
 import { Sent } from '../github/Sent'
+import { Did } from '../inside/Did'
 import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
 import { readParts } from '../panel/pointed'
@@ -104,6 +105,7 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
         <button className="item" disabled={busy} onClick={() => { setWords(said.words); setEditing(true) }}>{t.edit}</button>
       </>)}
       {m.writtenBy === 'job' && <small className="muted written-by">{text.threads.given(giver)}</small>}
+      {m.writtenBy === 'asked' && <small className="muted written-by">{text.did.asked}</small>}
       <Back brings={m.brings} />
       {files}
       {said.words && (
@@ -196,6 +198,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
         </div>
       )}
       <Started m={m} />
+      {!live && <Did m={m} />}
       {!live && <Sent m={m} />}
       {!live && m.changes && <Changed m={m} changes={m.changes} busy={busy} />}
       {!live && (

@@ -1,3 +1,4 @@
+import { AwayProject } from '../archive/AwayBar'
 import { Composer } from '../chat/Composer'
 import { Made } from '../creations/Made'
 import { onPhone } from '../phone/on'
@@ -43,6 +44,7 @@ export function ProjectPage() {
   if (!p) return null
   return (
     <div className="project">
+      <AwayProject project={p} />
       <div className="project-page">
         <ProjectName project={p} />
         <div className="project-ask">

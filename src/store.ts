@@ -8,7 +8,7 @@ import { onPhone } from './phone/on'
 import type { Chat, CoreEvent, Effort, GitHubStatus, Message, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
 import { addWords, putStep } from './words'
 
-export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory' | 'creations'
+export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory' | 'creations' | 'archive'
 
 export interface State {
   ready: boolean
@@ -38,6 +38,8 @@ export interface State {
   version: string
   /** Shown at the bottom until closed. */
   notice: Problem | null
+  /** What was just put away, and the way back. */
+  putAway: { name: string; back: () => void } | null
   /** Chosen for the chat that is about to start. */
   newModel: string | null
   newEffort: Effort | null
@@ -62,7 +64,7 @@ export interface State {
 
 let state: State = {
   ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], waiting: [], asking: [], opening: false, open: null, split: [], sources: null, settings: withOwnLook({}), favourites: [],
-  presets: [], version: '', notice: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, update: null, restarting: false, away: false, welcome: false,
+  presets: [], version: '', notice: null, putAway: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, update: null, restarting: false, away: false, welcome: false,
 }
 const watchers = new Set<() => void>()
 
@@ -197,6 +199,8 @@ export function leave(gone: (o: OpenChat) => boolean) {
 
 /** Parts of the screen that show which phones may come in. */
 export const phoneWatchers = new Set<() => void>()
+/** Finds what models made, when one of them asks for it. */
+export const makers = new Set<(ask: string) => void>()
 
 function onEvent(e: CoreEvent) {
   if (e.type === 'chat') return putChat(e.chat)
@@ -204,6 +208,7 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'models') return void lookForModels()
   if (e.type === 'elsewhere') return void renew()
   if (e.type === 'update') return set({ update: e.update })
+  if (e.type === 'creations') return makers.forEach((w) => w(e.ask))
   if (e.type === 'phones') return phoneWatchers.forEach((w) => w())
   if (e.type === 'away') return set({ away: true })
   if (e.type === 'removed') return set({ ready: false, stuck: { code: 'phone_unknown' } })

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AwayChat } from '../archive/AwayBar'
 import { useApp } from '../store'
 import { text } from '../text'
 import { Branched } from '../threads/Started'
@@ -59,6 +60,7 @@ export function ChatPage() {
   })
   return (
     <>
+      <AwayChat chat={open.chat} />
       <div className="messages" ref={box} tabIndex={-1}>
         <div className="column" ref={inside}>
           {open.messages.map((m, n) => (

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ArchivePage } from '../archive/ArchivePage'
 import { CreationsPage } from '../creations/CreationsPage'
 import { MemoryPage } from '../memory/MemoryPage'
 import { Notice } from '../Notice'
@@ -53,7 +54,7 @@ function Bar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void })
   const view = useApp((s) => s.view)
   const chat = useApp((s) => s.open?.chat)
   const project = useApp((s) => projectOf(s, s.projectId))
-  const up = view === 'project' ? () => goTo('projects') : view === 'memory' ? () => goTo('settings') : view === 'home' && project ? () => openProject(project.id) : null
+  const up = view === 'project' ? () => goTo('projects') : view === 'memory' || view === 'archive' ? () => goTo('settings') : view === 'home' && project ? () => openProject(project.id) : null
   return (
     <header className="topbar">
       {up ? <IconButton icon="back" size={22} label={t.back} onClick={up} /> : <IconButton icon="menu" size={22} label={t.openMenu} onClick={onMenu} />}
@@ -103,6 +104,7 @@ export function PhoneApp() {
         {view === 'creations' && <CreationsPage />}
         {view === 'settings' && <SettingsPage />}
         {view === 'memory' && <MemoryPage />}
+        {view === 'archive' && <ArchivePage />}
       </main>
       {open === 'menu' && <Drawer onSearch={() => setOpen('search')} onClose={() => setOpen((o) => (o === 'menu' ? null : o))} />}
       {open === 'search' && <Search onClose={() => setOpen(null)} />}

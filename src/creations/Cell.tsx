@@ -1,3 +1,4 @@
+import { archiveCreation } from '../archive/state'
 import { ICONS, titleOf, whatIs } from '../panel/Card'
 import { openCreation } from '../panel/state'
 import { openChat, useApp } from '../store'
@@ -12,7 +13,7 @@ import './creations.css'
 const t = text.creations
 
 /** One creation in a list. `project` when that is the list of a project. */
-export function Cell({ c, project, onMark }: { c: Creation; project?: string; onMark: (change: { pinned?: boolean; hidden?: boolean }) => void }) {
+export function Cell({ c, project, onMark }: { c: Creation; project?: string; onMark: (change: { pinned?: boolean; hidden?: boolean }) => Promise<void> }) {
   const menu = usePopup()
   const chat = useApp((s) => s.chats.find((x) => x.id === c.chatId))
   const name = titleOf(c.item)
@@ -33,8 +34,8 @@ export function Cell({ c, project, onMark }: { c: Creation; project?: string; on
       {menu.shown && menu.render(<>
         {item(t.open, 'larger', open)}
         {item(t.toChat, 'speech', () => void openChat(c.chatId))}
-        {item(c.pinned ? t.unpin : t.pin, 'pin', () => onMark({ pinned: !c.pinned }))}
-        {item(t.hide, 'close', () => onMark({ hidden: true }))}
+        {item(c.pinned ? t.unpin : t.pin, 'pin', () => void onMark({ pinned: !c.pinned }))}
+        {item(text.archive.put, 'box', () => archiveCreation(name, (hidden) => onMark({ hidden })))}
       </>, name)}
     </li>
   )

@@ -1,3 +1,4 @@
+import { listed } from './archive/listed'
 import { Composer } from './chat/Composer'
 import { Picture } from './projects/Picture'
 import { projectOf } from './projects/state'
@@ -28,7 +29,7 @@ function NewThread({ project: p }: { project: Project }) {
 }
 
 export function Home() {
-  const all = useApp((s) => s.chats)
+  const all = useApp((s) => listed(s).chats)
   const place = useApp((s) => chosenModel(s)?.place)
   const project = useApp((s) => projectOf(s, s.projectId))
   if (project) return <NewThread project={project} />
