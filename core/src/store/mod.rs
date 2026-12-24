@@ -23,6 +23,7 @@ pub use messages::{FilesLeft, Finish, Message, NewAnswer, NewQuestion, State, Us
 pub use projects::{Project, ProjectChange, Pull, Repo};
 pub use services::Service;
 pub use steps::{NewStep, Step, StepState, Used};
+pub use zipped::ZIP;
 pub use threads::{Brought, ASKED, JOB, RESULTS};
 
 use crate::problem::{Problem, Result};

@@ -28,7 +28,7 @@ export async function deleteProject(id: string) {
 export async function addProjectFiles(id: string, files: File[]) {
   for (const f of files) {
     try {
-      const info = await addFile(f)
+      const info = await addFile(f, !!projectOf(get(), id)?.folder)
       put(await call<Project>('add_project_file', { id, file: info.id }))
     } catch (e) {
       notify(e)

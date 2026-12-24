@@ -221,8 +221,7 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'project') return set({ projects: state.projects.map((p) => (p.id === e.project.id ? e.project : p)) })
   if (e.type === 'download') {
     const known = state.downloads[e.projectId]
-    if (known) set({ downloads: { ...state.downloads, [e.projectId]: { ...known, percent: e.percent } } })
-    return
+    return void (known && set({ downloads: { ...state.downloads, [e.projectId]: { ...known, percent: e.percent } } }))
   }
   const open = seen(e.chatId)
   if (e.type === 'begun') return void (open && reload(e.chatId))

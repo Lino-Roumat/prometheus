@@ -124,6 +124,7 @@ const said: Record<string, Say> = {
   not_text: () => 'Prometheus can read pictures, PDFs, text, code and zips. This file is something else.',
   zip_no_text: () => 'No file in this zip holds words that can be read. Drop pictures by themselves, not in a zip.',
   zip_locked: () => 'This zip has a password, so it can’t be read. Unpack it first, then add the files.',
+  zip_too_big: () => 'This zip is too large to send to the project. Unpack it into the project’s folder yourself.',
   zip_too_full: () => 'There is too much in this zip. Make one with only the folders that matter.',
   creation_full: () => 'There is no more room for what you do in this one, so the last change was not kept.',
   files: () => 'A file could not be saved or opened. Check that the disk is not full.',

@@ -89,6 +89,12 @@ export const agentKinds: Record<string, Kind> = {
   edit_file: files(t.changing, (s) => t.changed(path(s)), t.changedAll),
   write_file: { ...files(t.writing, wrote, t.madeAll), together: (all) => (all.every((s) => field(s, 'kind') === 'new') ? t.madeAll : t.changedAll)(paths(all)) },
   delete: { ...files(t.deleting, (s) => t.deleted(path(s)), t.deletedAll), mood: 'run' },
+  unpack_zip: {
+    mood: 'run',
+    now: (s) => beforeChange(s) ?? t.unpacking(field(s, 'zip') ?? ''),
+    line: (s) => (s.state === 'done' ? t.unpacked : t.notUnpacked)(field(s, 'zip') ?? ''),
+    more: (s) => (value(s, 'count') === undefined ? null : `${t.foundFiles(number(s, 'count'))}${field(s, 'folder') ? `, ${field(s, 'folder')}` : ''}`),
+  },
   run: {
     mood: 'run',
     now: (s) => beforeChange(s) ?? why(s, t.running),

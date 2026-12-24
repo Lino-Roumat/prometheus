@@ -65,6 +65,14 @@ struct ProjectFile {
 }
 
 #[derive(Deserialize)]
+struct ZipPiece {
+    id: String,
+    at: u64,
+    piece: String,
+    last: bool,
+}
+
+#[derive(Deserialize)]
 struct WriteFact {
     /// None adds a new one.
     id: Option<String>,
@@ -183,9 +191,16 @@ impl App {
                 let f: ProjectFile = given(args)?;
                 answer(store.add_project_file(&f.id, &f.file)?)
             }
+            "add_zip_piece" => {
+                let p: ZipPiece = given(args)?;
+                self.agent.zips.add(store, &p.id, p.at, &p.piece, p.last)?;
+                Ok(Value::Null)
+            }
             "remove_project_file" => {
                 let f: ProjectFile = given(args)?;
-                answer(store.remove_project_file(&f.id, &f.file)?)
+                let left = store.remove_project_file(&f.id, &f.file)?;
+                self.agent.zips.tidy(store);
+                answer(left)
             }
             "memories" => answer(store.memories()?),
             "write_fact" => {

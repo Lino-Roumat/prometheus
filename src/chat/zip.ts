@@ -44,8 +44,9 @@ async function unpack(entry: FileEntry): Promise<Uint8Array<ArrayBuffer> | null>
   return new Uint8Array(await new Blob(parts).arrayBuffer())
 }
 
-/** `read` takes the words out of one file. */
-export async function openZip(zip: Blob, read: (name: string, bytes: Uint8Array<ArrayBuffer>) => Promise<string>): Promise<Opened> {
+/** `read` takes the words out of one file. With `large`, what is too much for that is only named: all of the zip can
+ *  still be put into a folder. */
+export async function openZip(zip: Blob, read: (name: string, bytes: Uint8Array<ArrayBuffer>) => Promise<string>, large = false): Promise<Opened> {
   // the browser unpacks beside us anyway, so another worker is not worth its start
   configure({ useWebWorkers: false })
   const reader = new ZipReader(new BlobReader(zip))
@@ -64,15 +65,18 @@ export async function openZip(zip: Blob, read: (name: string, bytes: Uint8Array<
         continue
       }
       if (e.encrypted) throw problem('zip_locked')
-      if (files.length + left.size >= MANY) throw problem('zip_too_full')
-      const bytes = await unpack(e)
+      if (files.length + left.size >= MANY) {
+        if (large) break
+        throw problem('zip_too_full')
+      }
+      const bytes = letters > WORDS ? null : await unpack(e)
       const text = bytes && (await read(name, bytes).catch(() => null))
       if (text === null) {
         left.add(name)
         continue
       }
       letters += text.length
-      if (letters > WORDS) throw problem('zip_too_full')
+      if (letters > WORDS && !large) throw problem('zip_too_full')
       files.push({ name, text })
     }
     return { files, left: [...left] }

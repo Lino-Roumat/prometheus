@@ -103,7 +103,7 @@ impl Add {
             _ => said.into(),
         };
         let name = free_name(word(inputs, "name"), &project.files);
-        let new = NewFile { name: name.clone(), mime: "text/plain".into(), size: words.len() as i64, text: Some(words), data: None, zip: None };
+        let new = NewFile { name: name.clone(), mime: "text/plain".into(), size: words.len() as i64, text: Some(words), data: None, zip: None, follows: false };
         let file = store.add_file(new).map_err(broke)?;
         store.add_project_file(&project.id, &file.id).map_err(broke)?;
         let shown = with(shown, json!({ "names": [name], "place": project.name, "go": { "project": project.id } }));

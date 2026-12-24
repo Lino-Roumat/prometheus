@@ -87,6 +87,7 @@ impl Answers {
         self.store.forget_jobs(id)?;
         self.stop_and_wait(id).await;
         self.store.delete_chat(id)?;
+        self.toolbox.agent.zips.tidy(&self.store);
         // it may have been the last one another chat waited for
         waited.iter().for_each(|m| self.share(m));
         Ok(())
