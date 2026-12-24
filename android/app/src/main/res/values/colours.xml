@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Those of src/ui/tokens.css: the page itself, and Nano. -->
+<resources>
+    <color name="paper">#FCFCFB</color>
+    <!-- the icon looks the same day and night -->
+    <color name="icon_paper">#FCFCFB</color>
+    <color name="nano">#F55529</color>
+    <color name="nano_eyes">#2B0E08</color>
+</resources>

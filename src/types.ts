@@ -286,13 +286,13 @@ export interface Phone {
   since: number
   /** It has Prometheus open right now. */
   here: boolean
+  /** It has the app. Those that were added before there was one don't. */
+  app: boolean
 }
 
 /** How far phones can get, see phone/src/link.rs. */
 export type Reach =
-  | { state: 'off' | 'starting' | 'missing' | 'signedOut' }
-  | { state: 'allow'; url: string }
-  | { state: 'ready'; address: string }
+  | { state: 'off' | 'starting' | 'ready' }
   | { state: 'trouble'; problem: Problem }
 
 export interface Phones {

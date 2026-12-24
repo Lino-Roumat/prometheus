@@ -11,7 +11,10 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 base64 = "0.22"
 futures-util = "0.3"
 getrandom = "0.4"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["service", "tokio"] }
 prometheus-core.workspace = true
+prometheus-line.workspace = true
 qrcodegen = "1.8"
 serde.workspace = true
 serde_json.workspace = true

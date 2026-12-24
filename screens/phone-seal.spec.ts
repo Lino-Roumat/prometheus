@@ -6,7 +6,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { chromium, type Page } from 'playwright/test'
 import { frameWays } from './frame-ways'
-import { expect, newCode, tellPc, test as base } from './phones'
+import { expect, newCode, scan, tellPc, test as base } from './phones'
 import { callWays, inPage, ways } from './ways'
 
 interface Trying { web: string; calls: string; run: (words: string, alone?: boolean) => Promise<string[]>; page: Page }
@@ -21,10 +21,10 @@ const test = base.extend<{ trying: Trying }>({
     const pc = await open('strata,phone')
     await tellPc(pc, 'shell', 'phones', { what: { ask: 'set', on: true } })
     await expect(async () => expect(await newCode(pc)).toHaveProperty('url')).toPass()
-    const { url } = await newCode(pc)
+    const app = await scan((await newCode(pc)).url)
     const browser = await chromium.launch({ channel: 'chromium' })
     const page = await browser.newPage()
-    await page.goto(url)
+    await page.goto(app.page)
     await page.getByRole('button', { name: 'Start' }).click()
     let routed = false
     const run = async (words: string, alone = false) => {
@@ -52,6 +52,7 @@ const test = base.extend<{ trying: Trying }>({
     }
     await use({ web: `127.0.0.1:${(server.address() as AddressInfo).port}`, calls: `127.0.0.1:${calls.address().port}`, page, run })
     await browser.close()
+    app.close()
     server.close()
     calls.close()
   },

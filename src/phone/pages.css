@@ -21,6 +21,7 @@
 .phone-whole { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
 .phone-whole > footer, .phone-whole > .dialog > footer { flex: none; padding: 12px var(--edge) calc(16px + var(--below)); }
 .phone-whole footer .button { width: 100%; min-height: 48px; }
+.phone-whole footer .button + .button { margin-top: 8px; }
 [data-on='phone'] dialog.phone-whole { inset: 0; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
 [data-on='phone'] dialog.phone-whole:not([open]) { display: none; }
 [data-on='phone'] dialog.phone-whole > .dialog { height: 100%; max-height: none; padding: env(safe-area-inset-top, 0px) 0 0; gap: 0; }
@@ -30,7 +31,7 @@
 .how small { color: var(--mu); line-height: 1.5; }
 ol.how li { counter-increment: step; position: relative; padding-left: 44px; min-height: 58px; justify-content: center; }
 ol.how li::before { content: counter(step); position: absolute; left: 0; top: 14px; width: 30px; height: 30px; border-radius: 6px; background: var(--soft); font-weight: 500; line-height: 30px; text-align: center; }
-.trying { display: flex; align-items: center; gap: 10px; }
+.trying { padding: 0 var(--edge) 24px; display: flex; align-items: center; gap: 10px; }
 
 /* the list of chats comes in from the left */
 [data-on='phone'] dialog.drawer { inset: 0 auto 0 0; width: min(332px, calc(100vw - 48px)); height: 100dvh; max-height: none; border-width: 0 1px 0 0; border-radius: 0; background: var(--bg); }
