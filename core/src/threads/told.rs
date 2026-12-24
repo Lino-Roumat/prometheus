@@ -9,7 +9,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 /// For a thread that was given a job.
-pub const JOB: &str = "This chat is a thread: it does one job of a larger piece of work in the project. The job was written by the project's main chat, and your last answer goes back there as the result, so it must hold everything on its own. Nobody is there to answer questions: when something is left open, choose what fits best and say in one line what you chose. Do only this job. Other threads do the other parts.";
+const JOB: &str = "This chat is a thread: it does one job of a larger piece of work in the project. The job was written by the project's main chat, and your last answer goes back there as the result, so it must hold everything on its own, in about one page unless the job needs more. Nobody is there to answer questions: when something is left open, choose what fits best and say in one line what you chose. Do only this job. Other threads do the other parts.";
 
 const TOGETHER: &str = "Now answer what I asked for before, with these results brought together. Don't repeat all of it, because I can open each thread: give me the whole picture, the decisions that matter, and where the parts don't fit each other. End with what you suggest to do next.";
 
@@ -42,6 +42,14 @@ pub fn result(chat: &[Message], letters: usize) -> String {
         n => format!("[{} of {n} lines, to be seen in the thread]", if c[2].trim().is_empty() { "a file" } else { c[2].trim() }),
     });
     cut(&folded, letters)
+}
+
+/// What comes before a job. Small models write a job as a story now and then, and not as something to do, so the
+/// thread also hears it from the person.
+pub fn job(said: &[String]) -> String {
+    let said: String = said.iter().map(|s| format!("<said>\n{s}\n</said>\n")).collect();
+    let said = if said.is_empty() { said } else { format!("[What the person said in the main chat, so that you know what your job is a part of:]\n{said}\n") };
+    format!("[{JOB}]\n\n{said}Your part of it, and only this one:\n")
 }
 
 /// How far each thread is, for the main chat.

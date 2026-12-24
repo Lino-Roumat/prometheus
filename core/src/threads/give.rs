@@ -1,7 +1,7 @@
 //! Sharing work out. The model writes the list, the person starts it.
 
 use super::by_name;
-use crate::chat::Answers;
+use crate::chat::{cut, Answers};
 use crate::events::Event;
 use crate::models::{Model, Place};
 use crate::problem::Result;
@@ -14,6 +14,9 @@ use serde_json::{json, Value};
 /// More than this at once is a model that cuts too fine.
 const MOST: usize = 8;
 const NAME: usize = 60;
+/// How many of the person's last questions go along with a job, and how much of each, in letters.
+const SAID: usize = 3;
+const LONG: usize = 2000;
 
 const HINT: &str = "This is the main chat of the project: here the person says what they want, and larger work is done in threads. When they want something made of several parts, such as acts, chapters, pages, topics or options to compare, don't write those parts here, not even as a first draft. Call start_threads right away with one thread for each part, all in one call: the person sees that list and decides. The same when they ask for threads or agents. Questions, small talk and single pieces of work you answer yourself, right here.";
 
@@ -45,6 +48,13 @@ struct Line {
     chat: Option<String>,
 }
 
+/// What the person said and attached here, which every thread gets along with its job.
+#[derive(Default)]
+struct Said {
+    words: Vec<String>,
+    files: Vec<String>,
+}
+
 /// Small models write the list as text now and then, or a single thread without a list.
 fn jobs(inputs: &Value) -> Vec<Job> {
     let list = &inputs["threads"];
@@ -59,7 +69,9 @@ fn jobs(inputs: &Value) -> Vec<Job> {
     all.into_iter().filter(|j| !j.name.trim().is_empty() && !j.job.trim().is_empty()).collect()
 }
 
+/// Small models write names like those of files now and then: Act_1_The_Storm.
 fn short(name: &str) -> String {
+    let name = if name.trim().contains(' ') { name.into() } else { name.replace('_', " ") };
     name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(NAME).collect()
 }
 
@@ -91,11 +103,26 @@ impl Give {
         Ok(out)
     }
 
+    fn said(&self, answer: &str) -> Result<Said> {
+        let mut out = Said::default();
+        let before = self.all.store.messages_before(answer)?;
+        let own: Vec<_> = before.iter().filter(|m| m.role == "user" && m.written_by.is_none()).collect();
+        for m in &own[own.len().saturating_sub(SAID)..] {
+            out.words.extend(Some(cut(&m.body, LONG)).filter(|w| !w.is_empty()));
+            for f in &m.files {
+                if !out.files.contains(&f.id) {
+                    out.files.push(f.id.clone());
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// Begins one job, in a new thread or in one that is there. Returns the thread.
-    fn begin(&self, line: &Line, web: bool) -> Result<String> {
+    fn begin(&self, line: &Line, said: &Said, web: bool) -> Result<String> {
         let store = &self.all.store;
         let new = NewAnswer { model: &self.model, effort: &self.effort, web };
-        let question = NewQuestion { body: &line.job, written_by: Some(JOB), ..NewQuestion::default() };
+        let question = NewQuestion { body: &line.job, files: &said.files, written_by: Some(JOB), said: &said.words, ..NewQuestion::default() };
         let (chat, answer) = match &line.chat {
             Some(chat) => (chat.clone(), store.ask(chat, &question, &new)?),
             None => store.start_chat(&NewChat { title: &line.name, named: true, project: self.chat.project_id.as_deref(), main: false }, &question, &new)?,
@@ -107,16 +134,17 @@ impl Give {
         Ok(chat)
     }
 
-    fn start(&self, lines: &mut [Line], picked: &[usize]) -> Result<()> {
+    fn start(&self, lines: &mut [Line], picked: &[usize], answer: &str) -> Result<()> {
         let _one = self.all.one.lock().unwrap_or_else(|e| e.into_inner());
         let web = self.all.store.chat(&self.chat.id)?.web;
+        let said = self.said(answer)?;
         self.all.hold_threads(&self.chat.id);
         for n in picked {
             // the person may have asked something in it while the list was waiting
             if lines[*n].chat.as_ref().is_some_and(|c| self.all.busy(c)) {
                 lines[*n].chat = None;
             }
-            lines[*n].chat = Some(self.begin(&lines[*n], web)?);
+            lines[*n].chat = Some(self.begin(&lines[*n], &said, web)?);
         }
         Ok(())
     }
@@ -127,10 +155,10 @@ impl Tool for Give {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "start_threads",
-            about: "Shares work out: starts one thread for each job. Threads work by themselves and their results come back to this chat. A thread knows the project's instructions and files, but nothing that was said here. The person sees the list first and can say no.".into(),
+            about: "Shares work out: starts one thread for each job. Threads work by themselves and their results come back to this chat. A thread knows the project's instructions and files and what the person last said here, but none of your answers. The person sees the list first and can say no.".into(),
             inputs: json!({ "type": "object", "properties": { "threads": { "type": "array", "items": { "type": "object", "properties": {
                 "name": { "type": "string", "description": "Two to five words. The name of a thread that is already there gives that one more to do." },
-                "job": { "type": "string", "description": "Everything it needs: what to do, what was decided here that matters for it, and what its result must hold." }
+                "job": { "type": "string", "description": "Everything it needs: what to do, what was decided here that matters for it, and what its result must hold and how long it should be. Give the job, don't do it here." }
             }, "required": ["name", "job"] } } }, "required": ["threads"] }),
         }
     }
@@ -161,7 +189,7 @@ impl Tool for Give {
         let mut picked: Vec<usize> = reply.picked.unwrap_or_else(|| (0..lines.len()).collect());
         picked.retain(|n| *n < lines.len());
         picked.dedup();
-        if let Err(p) = self.start(&mut lines, &picked) {
+        if let Err(p) = self.start(&mut lines, &picked, at.message_id) {
             return Outcome::failed(format!("Not everything could be started ({}). Tell the person.", p.code), json!({ "threads": lines }));
         }
         let (started, left): (Vec<_>, Vec<_>) = lines.into_iter().enumerate().partition(|(n, _)| picked.contains(n));
@@ -169,7 +197,7 @@ impl Tool for Give {
         let without = if left.is_empty() { String::new() } else { format!(" The person left out {}.", names(&left)) };
         let shown = json!({ "threads": started });
         Outcome::done(
-            format!("Started: {}.{without} They work now, and their results come to this chat by themselves. Tell the person that in one short sentence, then stop. Don't do their jobs here and don't guess what they will find.", names(&started)),
+            format!("Started: {}.{without} They have only just begun: nothing is done yet, and their results come to this chat by themselves. Tell the person that in one short sentence, then stop. Don't do their jobs here and don't guess what they will find.", names(&started)),
             shown,
         )
         .later(format!("Started: {}.{without}", names(&started)))
@@ -186,6 +214,7 @@ mod tests {
         for inputs in [json!({ "threads": two }), json!({ "threads": two.to_string() })] {
             assert_eq!(jobs(&inputs).iter().map(|j| short(&j.name)).collect::<Vec<_>>(), ["Act one", "Act two"]);
         }
+        assert_eq!((short("Act_1_The_Storm"), short(" Fix  my_file.txt ")), ("Act 1 The Storm".into(), "Fix my_file.txt".into()));
         assert_eq!(jobs(&json!({ "threads": { "name": "One", "job": "x" } })).len(), 1);
         assert_eq!(jobs(&json!({ "name": "One", "job": "x" })).len(), 1);
         assert!(jobs(&json!({ "threads": "soon" })).is_empty() && jobs(&json!({})).is_empty());

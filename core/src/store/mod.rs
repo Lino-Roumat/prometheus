@@ -136,7 +136,7 @@ fn validate(db: &Connection) -> Result<()> {
         "SELECT repo FROM projects",
         "SELECT usage FROM messages",
         "SELECT creations.hidden, kept.value FROM creations, kept",
-        "SELECT chats.main, chats.branch_of, messages.copy_of, messages.brings, jobs.brought FROM chats, messages, jobs",
+        "SELECT chats.main, chats.branch_of, messages.copy_of, messages.brings, messages.said, jobs.brought FROM chats, messages, jobs",
     ];
     for sql in required.iter().take(have as usize) {
         if let Err(e) = db.prepare(sql) {

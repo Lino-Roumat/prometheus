@@ -105,14 +105,18 @@ async fn a_project_has_one_main_chat_with_its_name() {
 async fn work_is_shared_out_after_a_yes_and_comes_back() {
     let g = Game::new().await;
     let jobs = [("Act one", "Write this: The hero leaves home."), ("Act two", "Write this: The hero is betrayed."), ("Music", "Write this: Drums.")];
-    let main = g.main(&give(&jobs)).await;
+    let main = g.main("My game is about a lighthouse").await;
+    g.t.done(&main).await;
+    let notes = g.t.call("add_file", json!({ "name": "notes.txt", "mime": "text/plain", "size": 23, "text": "The hero is called Ada." })).await;
+    let asked = json!({ "projectId": g.project, "main": true, "text": give(&jobs), "files": [notes["id"]], "model": QWEN, "effort": "off" });
+    g.t.call("ask", asked).await;
     let m = g.t.until(&main, |m, _| asking(m).is_some()).await;
     let shown = &asking(&m).unwrap()["shown"];
     assert_eq!((&shown["ask"]["what"], &shown["threads"][1]["name"]), (&json!("threads"), &json!("Act two")));
     assert_eq!(g.chats().await.len(), 1, "nothing starts before the yes");
 
     g.answer(&main, json!({ "yes": true, "picked": [0, 1] })).await;
-    let all = g.answered(&main, 2).await;
+    let all = g.answered(&main, 3).await[2..].to_vec();
     let started = all[1]["steps"][0]["shown"]["threads"].as_array().unwrap().clone();
     assert_eq!(started.len(), 2);
     assert_eq!(started[0]["chat"], g.id("Act one").await);
@@ -129,15 +133,16 @@ async fn work_is_shared_out_after_a_yes_and_comes_back() {
     let job = &g.t.chat(thread["id"].as_str().unwrap()).await["messages"][0];
     assert_eq!((&job["writtenBy"], &job["body"]), (&json!("job"), &json!("Write this: The hero leaves home.")));
     // the thread is told what it is, and nobody learns about the person from the words of a model
-    let told = g.t.world.state.questions("strata").iter().filter(|q| q["messages"].to_string().contains("This chat is a thread")).count();
-    assert_eq!(told, 2);
+    let told: Vec<String> = g.t.world.state.questions("strata").iter().map(|q| q["messages"].to_string()).filter(|q| q.contains("This chat is a thread")).collect();
+    assert_eq!(told.len(), 2);
+    assert!(told.iter().all(|q| q.contains("My game is about a lighthouse") && q.contains("The hero is called Ada.") && !q.contains("You said:")), "{told:?}");
     let learned = g.t.world.state.learned_from();
     assert!(learned.iter().all(|q| !q.to_string().contains("Write this: The hero") || q.to_string().contains("start_threads")), "{learned:?}");
 
     // it is brought once, and the next question only gets what is short
     g.main("Thanks").await;
-    let all = g.answered(&main, 3).await;
-    assert_eq!(all[4]["brings"], json!([]));
+    let all = g.answered(&main, 4).await;
+    assert_eq!(all[6]["brings"], json!([]));
 }
 
 #[tokio::test(flavor = "multi_thread")]

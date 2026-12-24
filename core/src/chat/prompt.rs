@@ -41,7 +41,7 @@ fn turn(m: &Message, model: &Model, is_question: bool, added: &Attached, apart: 
         }
     }
     if m.written_by.as_deref() == Some(JOB) {
-        text.push_str(&format!("[{}]\n\n", told::JOB));
+        text.push_str(&told::job(&m.said));
     }
     text.push_str(&m.body);
     Ok(Turn { pictures, ..Turn::new(if m.role == "user" { "user" } else { "assistant" }, text) })

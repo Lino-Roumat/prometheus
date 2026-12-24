@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { asProblem, call } from '../host'
 import { put } from '../projects/state'
 import { onPhone } from '../phone/on'
@@ -38,6 +38,8 @@ function Linked({ project: p, repo: r, status, onPick }: { project: Project; rep
   const { state, problem, working } = useRepoState(p)
   const [getting, setGetting] = useState(false)
   const [brought, setBrought] = useState<number | null>(null)
+  // what was brought is old news once a model worked on it
+  useEffect(() => setBrought(null), [working])
   const pull = r.pull && r.pull.branch === state?.branch ? r.pull : null
   const url = `${status.web}/${r.name}`
   const latest = async () => {

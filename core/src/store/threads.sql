@@ -12,6 +12,8 @@ CREATE INDEX messages_by_origin ON messages (copy_of);
 ALTER TABLE messages ADD COLUMN written_by TEXT;
 -- the finished threads that come with a question, as JSON
 ALTER TABLE messages ADD COLUMN brings TEXT;
+-- what the person said in the main chat, for the thread that got a job from it, as JSON
+ALTER TABLE messages ADD COLUMN said TEXT;
 
 -- A job the main chat gave to a thread.
 CREATE TABLE jobs (

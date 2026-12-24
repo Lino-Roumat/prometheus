@@ -105,6 +105,9 @@ pub struct Message {
     pub written_by: Option<String>,
     /// The threads whose results come with this question.
     pub brings: Vec<Brought>,
+    /// What the person said in the main chat, when this is a job from there.
+    #[serde(skip)]
+    pub said: Vec<String>,
 }
 
 /// A question about to be asked.
@@ -114,6 +117,7 @@ pub struct NewQuestion<'a> {
     pub files: &'a [String],
     pub written_by: Option<&'a str>,
     pub brings: &'a [Brought],
+    pub said: &'a [String],
 }
 
 /// An answer about to be written, with the question it belongs to.
@@ -135,7 +139,7 @@ pub struct Finish<'a> {
     pub usage: Option<&'a Usage>,
 }
 
-const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at, files_left, facts_left, usage, copy_of IS NOT NULL, written_by, brings";
+const COLUMNS: &str = "id, chat_id, parent_id, role, body, thinking, state, problem, model, model_name, place, thinking_ms, total_ms, left_out, created_at, files_left, facts_left, usage, copy_of IS NOT NULL, written_by, brings, said";
 
 fn read(r: &Row) -> rusqlite::Result<Message> {
     Ok(Message {
@@ -160,6 +164,7 @@ fn read(r: &Row) -> rusqlite::Result<Message> {
         copied: r.get(18)?,
         written_by: r.get(19)?,
         brings: r.get::<_, Option<String>>(20)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
+        said: r.get::<_, Option<String>>(21)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
         memory: None,
         steps: vec![],
         changes: None,
@@ -191,10 +196,11 @@ fn set_head(db: &Connection, chat_id: &str, head: &str) -> Result<()> {
 fn insert_question(db: &Connection, chat_id: &str, parent: Option<&str>, q: &NewQuestion) -> Result<String> {
     let id = new_id();
     let brings = (!q.brings.is_empty()).then(|| serde_json::to_string(q.brings)).transpose()?;
+    let said = (!q.said.is_empty()).then(|| serde_json::to_string(q.said)).transpose()?;
     db.execute(
-        "INSERT INTO messages (id, chat_id, parent_id, role, body, state, created_at, written_by, brings, learned) VALUES (?1, ?2, ?3, 'user', ?4, 'done', ?5, ?6, ?7, ?8)",
+        "INSERT INTO messages (id, chat_id, parent_id, role, body, state, created_at, written_by, brings, learned, said) VALUES (?1, ?2, ?3, 'user', ?4, 'done', ?5, ?6, ?7, ?8, ?9)",
         // only the person's own words say something about them
-        params![id, chat_id, parent, q.body, now(), q.written_by, brings, q.written_by.is_some()],
+        params![id, chat_id, parent, q.body, now(), q.written_by, brings, q.written_by.is_some(), said],
     )?;
     files::attach(db, &id, q.files)?;
     threads::set_brought(db, chat_id, q.brings)?;
@@ -285,7 +291,7 @@ impl Store {
             return Err(Problem::new("bad_request"));
         }
         let attached: Vec<String> = old.files.into_iter().map(|f| f.id).collect();
-        let question = insert_question(&tx, &old.chat_id, old.parent_id.as_deref(), &NewQuestion { body, files: &attached, brings: &old.brings, written_by: None })?;
+        let question = insert_question(&tx, &old.chat_id, old.parent_id.as_deref(), &NewQuestion { body, files: &attached, brings: &old.brings, ..NewQuestion::default() })?;
         let answer = insert_answer(&tx, &old.chat_id, &question, a)?;
         tx.commit()?;
         Ok(answer)

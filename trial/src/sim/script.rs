@@ -63,10 +63,12 @@ pub fn too_long(b: &Value, memory: usize) -> Option<Response> {
 
 fn last_question(b: &Value) -> String {
     let content = b["messages"].as_array().and_then(|m| m.iter().rfind(|m| m["role"] == "user" && !is_aside(m))).map(|m| m["content"].clone()).unwrap_or_default();
-    match content {
+    let all = match content {
         Value::Array(parts) => format!("[{} picture] {}", parts.len() - 1, parts[0]["text"].as_str().unwrap_or("")),
         v => v.as_str().unwrap_or("").to_string(),
-    }
+    };
+    // a thread does its own job, and not what the person asked the main chat for
+    all.split_once("\nYour part of it, and only this one:\n").map_or(all.clone(), |(_, job)| job.into())
 }
 
 /// The question after an answer, whether there was something to remember.
