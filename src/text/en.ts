@@ -8,6 +8,7 @@ import { inside as insideWords } from './inside'
 import { memory } from './memory'
 import { panel } from './panel'
 import { phone } from './phone'
+import { play } from './play'
 import { projects } from './projects'
 import { split } from './split'
 import { threads } from './threads'
@@ -34,6 +35,7 @@ export const en = {
   memory,
   panel,
   phone,
+  play,
   projects,
   split,
   threads,

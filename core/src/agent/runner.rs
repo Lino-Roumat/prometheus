@@ -4,6 +4,18 @@ use crate::problem::Result;
 use std::path::{Path, PathBuf};
 use tokio::process::Command;
 
+/// Where a program shows itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Seen {
+    /// Nowhere. Only what it writes comes back.
+    #[default]
+    No,
+    /// On the person's desktop, with the windows it makes.
+    Window,
+    /// There too, in a text window in which the person types.
+    Typed,
+}
+
 pub struct Program {
     /// One command line, as typed in PowerShell.
     pub line: String,
@@ -13,6 +25,7 @@ pub struct Program {
     pub project: PathBuf,
     /// The person allowed it for this one program.
     pub internet: bool,
+    pub seen: Seen,
 }
 
 pub trait Runner: Send + Sync {

@@ -2,6 +2,7 @@ import { AwayProject } from '../archive/AwayBar'
 import { Composer } from '../chat/Composer'
 import { Made } from '../creations/Made'
 import { onPhone } from '../phone/on'
+import { Apps } from '../play/Apps'
 import { mainOf, openChat, useApp } from '../store'
 import { text } from '../text'
 import { StandNote, Threads } from '../threads/Threads'
@@ -52,7 +53,7 @@ export function ProjectPage() {
           {!begun && <p className="muted">{text.threads.mainAbout}</p>}
         </div>
         <div className="project-parts">
-          <div><Threads key={p.id} project={p} /><Made key={`made:${p.id}`} project={p} /></div>
+          <div><Threads key={p.id} project={p} /><Apps key={`apps:${p.id}`} project={p} /><Made key={`made:${p.id}`} project={p} /></div>
           <aside className="about" aria-label={text.projects.side}><ProjectAbout key={p.id} project={p} /></aside>
         </div>
       </div>

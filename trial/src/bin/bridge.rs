@@ -219,6 +219,10 @@ async fn shell(State(b): Shared, Path(name): Path<String>, Json(args): Json<Valu
             reply(Ok(Value::Null))
         }
         "open_file" => reply(b.app.file_of(args["id"].as_str().unwrap(), args["path"].as_str().unwrap()).map(|_| Value::Null)),
+        "play" => reply(b.app.play(args["id"].as_str().unwrap()).await.map(|o| {
+            b.shell.lock().unwrap().push(json!({ "name": "window", "args": { "shows": o.map(|o| format!("{:?}", o.shows)) } }));
+            Value::Null
+        })),
         "phones" => reply(b.phones.ask(args["what"].clone()).await),
         "programs" => {
             if let Some(on) = args["turn"].as_bool() {

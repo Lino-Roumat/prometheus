@@ -1,12 +1,13 @@
 //! The fence, as the core and the screen know it.
 
-use prometheus_core::agent::runner::{Program, Runner};
+use prometheus_core::agent::runner::{Program, Runner, Seen};
 use prometheus_core::problem::{Problem, Result};
 use prometheus_core::secrets::Secrets;
 use prometheus_fence::{Fence, Order, Passwords};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::process::Command;
+use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
 
 /// Where the passwords of its accounts are, in the Windows password store.
 const KEY: &str = "fence";
@@ -54,7 +55,16 @@ impl Runner for Fenced {
     }
     fn command(&self, p: &Program) -> Result<Command> {
         let passwords = self.passwords()?.ok_or_else(|| Problem::new("fence"))?;
-        let order = Order { line: &p.line, folder: &p.folder, project: &p.project, internet: p.internet };
+        let seen = match p.seen {
+            Seen::No => prometheus_fence::Seen::No,
+            Seen::Window => prometheus_fence::Seen::Window,
+            Seen::Typed => prometheus_fence::Seen::Text,
+        };
+        if p.seen != Seen::No {
+            // the person just pressed Play here, and Windows would keep a new window behind this one
+            unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+        }
+        let order = Order { line: &p.line, folder: &p.folder, project: &p.project, internet: p.internet, seen };
         Ok(Command::from(self.fence.command(&order, &passwords).map_err(broken)?))
     }
     fn rest(&self, project: &Path) -> Result<()> {

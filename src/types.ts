@@ -323,6 +323,10 @@ export interface WebStatus {
   againAt: number
 }
 
+/** What became of the apps the person opened with Play, by the step that offered them. The trouble is what one
+ *  wrote last when it ended and was not meant to. */
+export type Apps = Record<string, { now: 'starting' | 'open' | 'closed'; trouble: string | null }>
+
 export interface Start {
   chats: Chat[]
   projects: Project[]
@@ -334,6 +338,7 @@ export interface Start {
   presets: Preset[]
   notice: Problem | null
   version: string
+  apps: Apps
 }
 
 export interface Words {
@@ -370,6 +375,7 @@ export type CoreEvent =
   | { type: 'memory'; chatId: string; messageId: string }
   | { type: 'project'; project: Project }
   | { type: 'download'; projectId: string; percent: number }
+  | { type: 'app'; step: string; now: Apps[string]['now']; trouble: string | null }
   | { type: 'elsewhere' }
   | { type: 'creations'; ask: string }
   | { type: 'phones' }

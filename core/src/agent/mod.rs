@@ -1,15 +1,18 @@
 //! The coding agent: what a model can do in the folder of a project. The rules were agreed with the person
 //! this app is made for; ARCHITECTURE.md lists them.
 
+pub mod apps;
 mod change;
 mod look;
 mod open;
+pub mod page;
 mod place;
 mod programs;
 mod run;
 pub mod runner;
 mod secrets;
 mod session;
+mod show;
 mod text;
 pub mod undo;
 
@@ -22,6 +25,7 @@ use crate::events::{Event, Tell};
 use crate::problem::{Problem, Result};
 use crate::store::{Project, Store};
 use crate::tools::Tools;
+use apps::Apps;
 use place::Folder;
 use runner::Runner;
 use serde_json::{json, Value};
@@ -33,6 +37,8 @@ pub struct Agent {
     store: Arc<Store>,
     undo: Arc<Undo>,
     runner: Option<Arc<dyn Runner>>,
+    /// What the person opened with Play.
+    pub apps: Arc<Apps>,
     /// Prometheus's own data, and what belongs to Windows.
     never: Vec<PathBuf>,
     tell: Tell,
@@ -45,7 +51,8 @@ impl Agent {
             never.extend(std::env::var_os(name).map(PathBuf::from));
         }
         let never = never.into_iter().filter_map(|p| p.canonicalize().ok()).collect();
-        Agent { store, undo: Arc::new(Undo::new(data.join("undo"))), runner, never, tell }
+        let apps = Arc::new(Apps::new(store.clone(), runner.clone(), tell.clone()));
+        Agent { store, undo: Arc::new(Undo::new(data.join("undo"))), runner, apps, never, tell }
     }
 
     /// The work of one answer in a project with a folder.
@@ -71,6 +78,7 @@ impl Agent {
             Arc::new(change::EditFile(session.clone())),
             Arc::new(change::WriteFile(session.clone())),
             Arc::new(change::Delete(session.clone())),
+            Arc::new(show::ShowApp(session.clone())),
         ];
         if session.runner.is_some() {
             let run = Arc::new(run::Run { session: session.clone(), secrets: Default::default() });
@@ -105,12 +113,15 @@ impl Agent {
     /// The project got another folder, or none.
     fn leave(&self, folder: &str) {
         let Some(runner) = self.runner.clone() else { return };
-        let (folder, tell) = (PathBuf::from(folder), self.tell.clone());
+        let (folder, tell, apps) = (PathBuf::from(folder), self.tell.clone(), self.apps.clone());
         // a big folder takes a while, and nothing waits for it
-        tokio::task::spawn_blocking(move || {
-            if let Err(problem) = runner.forget(&folder) {
-                tell(Event::Problem { problem });
-            }
+        tokio::spawn(async move {
+            apps.close_all(folder.canonicalize().ok().as_deref()).await;
+            let _ = tokio::task::spawn_blocking(move || {
+                if let Err(problem) = runner.forget(&folder) {
+                    tell(Event::Problem { problem });
+                }
+            }).await;
         });
     }
 

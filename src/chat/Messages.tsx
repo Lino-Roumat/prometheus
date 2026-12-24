@@ -7,6 +7,7 @@ import { AskCard } from '../agent/AskCard'
 import { Changed } from '../agent/Changed'
 import { Sent } from '../github/Sent'
 import { Did } from '../inside/Did'
+import { Played } from '../play/Apps'
 import { MemoryNote, useJustSaved } from '../memory/Step'
 import { AnswerBody } from '../panel/Card'
 import { readParts } from '../panel/pointed'
@@ -198,6 +199,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
         </div>
       )}
       <Started m={m} />
+      {!live && <Played m={m} />}
       {!live && <Did m={m} />}
       {!live && <Sent m={m} />}
       {!live && m.changes && <Changed m={m} changes={m.changes} busy={busy} />}

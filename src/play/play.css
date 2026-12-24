@@ -1,0 +1,9 @@
+/* What the agent made, with a button to open it. */
+.sent.apps > div { flex-wrap: nowrap; align-items: flex-start; padding: 13px 0; }
+.sent.apps > div > svg { margin-top: 10px; }
+.sent.apps > div > .button { margin-top: 1px; }
+.sent.apps .on-pc { min-height: 38px; flex: none; }
+.apps .trouble { padding-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.apps .output { align-self: stretch; max-height: 10rem; margin: 0; }
+.project-apps { margin-top: 32px; }
+.project-apps .sent { margin-top: 12px; }

@@ -1,5 +1,6 @@
 import { AwayProject } from '../archive/AwayBar'
 import { Made } from '../creations/Made'
+import { Apps } from '../play/Apps'
 import { ProjectAbout } from '../projects/About'
 import { MainBox, ProjectName } from '../projects/ProjectPage'
 import { projectOf } from '../projects/state'
@@ -19,6 +20,7 @@ export function PhoneProject() {
         <ProjectName project={p} />
         {!begun && <p className="muted main-about">{text.threads.mainAbout}</p>}
         <Threads project={p} />
+        <Apps project={p} />
         <Made project={p} />
         <aside className="about" aria-label={text.projects.side}><ProjectAbout project={p} /></aside>
       </div>

@@ -135,7 +135,7 @@ impl App {
         match name {
             "start" => answer(json!({
                 "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "waiting": self.answers.waiting_chats(), "asking": self.answers.open_questions(), "settings": store.settings()?,
-                "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"),
+                "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"), "apps": self.agent.apps.all_now(),
             })),
             "chats" => answer(store.chats()?),
             "chat" => self.show(&given::<Id>(args)?.id),
@@ -169,6 +169,11 @@ impl App {
                 let u: UndoChanges = given(args)?;
                 self.answers.check_free(&store.message(&u.id)?.chat_id)?;
                 answer(self.agent.undo(&u.id, u.back, u.edited).await?)
+            }
+            "apps" => answer(self.agent.apps.of(&given::<Id>(args)?.id)?),
+            "close_app" => {
+                self.agent.apps.close(&given::<Id>(args)?.id).await;
+                Ok(Value::Null)
             }
             "see_change" => {
                 let c: SeeChange = given(args)?;
@@ -298,6 +303,11 @@ impl App {
 
     pub fn folder_of(&self, project: &str) -> Result<Option<String>> {
         Ok(self.store.project(project)?.folder)
+    }
+
+    /// Opens what the agent made. Only the PC can: a phone has no window for it there.
+    pub async fn play(&self, step: &str) -> Result<Option<crate::agent::apps::Opened>> {
+        self.agent.apps.play(step).await
     }
 
     /// A file an answer made or changed, for the person to open.

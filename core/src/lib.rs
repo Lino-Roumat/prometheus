@@ -94,8 +94,9 @@ impl App {
         idle()
     }
 
-    /// Stops every answer and saves its text. Called when the app closes.
+    /// Stops every answer and saves its text, and closes what was opened with Play. Called when the app closes.
     pub async fn close(&self) {
+        self.agent.apps.close_all(None).await;
         self.answers.stop_all().await;
     }
 }
