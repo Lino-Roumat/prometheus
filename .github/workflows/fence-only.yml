@@ -1,0 +1,24 @@
+# Only while this branch is worked on. Gone before the pull request.
+name: Fence only
+on:
+  push:
+    branches: [claude/project-thread-ou1s5n]
+    paths: ['fence/**', '.github/workflows/fence-only.yml']
+permissions:
+  contents: read
+concurrency:
+  group: fence-only
+  cancel-in-progress: true
+jobs:
+  fence:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+        shell: bash
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo build --locked -p prometheus-fence --examples
+      - shell: powershell
+        run: ./fence/trial/trial.ps1

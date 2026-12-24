@@ -1,13 +1,13 @@
 //! Uses the fence the way Prometheus does, for the checks in ../../trial. Never shipped.
-//! drive on | off | run <offline|online> <project> (the command is in DRIVE_COMMAND) | forget <project>
-//! canary <file> <seconds> | type
+//! drive on | off | run <offline|online> <project> [window|text] (the command is in DRIVE_COMMAND) | forget <project>
+//! canary <file> <seconds> | type | see | spy <file> <seconds>
 
 #[cfg(windows)]
 mod window;
 
 #[cfg(windows)]
 fn main() {
-    use prometheus_fence::{Fence, Order, Passwords};
+    use prometheus_fence::{Fence, Order, Passwords, Seen};
     use std::path::Path;
 
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -27,10 +27,15 @@ fn main() {
             println!("off: {}, on: {}", fence.turn_off().expect("turn it off"), fence.is_on());
             0
         }
-        ["run", internet, project] => {
+        ["run", internet, project, ref shown @ ..] => {
             let project = Path::new(project);
+            let seen = match shown {
+                ["window"] => Seen::Window,
+                ["text"] => Seen::Text,
+                _ => Seen::No,
+            };
             let line = std::env::var("DRIVE_COMMAND").unwrap();
-            let order = Order { line: &line, folder: project, project, internet: internet == "online" };
+            let order = Order { line: &line, folder: project, project, internet: internet == "online", seen };
             let mut child = fence.command(&order, &passwords()).expect("make it ready").spawn().unwrap();
             let begun = std::time::Instant::now();
             loop {
@@ -51,6 +56,8 @@ fn main() {
         }
         ["canary", file, seconds] => window::canary(file, seconds.parse().unwrap()),
         ["type"] => window::type_into_canary(),
+        ["see"] => window::see_canary(),
+        ["spy", file, seconds] => window::spy(file, seconds.parse().unwrap()),
         // started by the fence itself
         _ => prometheus_fence::main(),
     };

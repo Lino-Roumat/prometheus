@@ -134,13 +134,28 @@ pub fn take(path: &str, who: &[&str]) -> io::Result<()> {
 /// # Safety
 /// `what` must be open with the right to read and change its rights.
 pub unsafe fn give_open(what: HANDLE, kind: SE_OBJECT_TYPE, rules: &[Rule]) -> io::Result<()> {
-    let sids = sids(rules)?;
-    let mut old = Acl { acl: ptr::null_mut(), descriptor: ptr::null_mut() };
-    zero(GetSecurityInfo(what, kind, DACL_SECURITY_INFORMATION, ptr::null_mut(), ptr::null_mut(), &mut old.acl, ptr::null_mut(), &mut old.descriptor), "read rights")?;
+    let (sids, old) = (sids(rules)?, of_open(what, kind)?);
     if rules.iter().zip(&sids).all(|(r, s)| has(old.acl, r, s)) {
         return Ok(());
     }
-    let entries = entries(rules, &sids, None);
+    change_open(what, kind, rules, &sids, None, &old)
+}
+
+/// # Safety
+/// As for `give_open`.
+pub unsafe fn take_open(what: HANDLE, kind: SE_OBJECT_TYPE, who: &[&str]) -> io::Result<()> {
+    let rules: Vec<Rule> = who.iter().map(|w| allow(w, 0, false)).collect();
+    change_open(what, kind, &rules, &sids(&rules)?, Some(REVOKE_ACCESS), &of_open(what, kind)?)
+}
+
+unsafe fn of_open(what: HANDLE, kind: SE_OBJECT_TYPE) -> io::Result<Acl> {
+    let mut a = Acl { acl: ptr::null_mut(), descriptor: ptr::null_mut() };
+    zero(GetSecurityInfo(what, kind, DACL_SECURITY_INFORMATION, ptr::null_mut(), ptr::null_mut(), &mut a.acl, ptr::null_mut(), &mut a.descriptor), "read rights")?;
+    Ok(a)
+}
+
+unsafe fn change_open(what: HANDLE, kind: SE_OBJECT_TYPE, rules: &[Rule], sids: &[Sid], mode: Option<ACCESS_MODE>, old: &Acl) -> io::Result<()> {
+    let entries = entries(rules, sids, mode);
     let mut new: *mut ACL = ptr::null_mut();
     zero(SetEntriesInAclW(entries.len() as u32, entries.as_ptr(), old.acl, &mut new), "add rights")?;
     let set = SetSecurityInfo(what, kind, DACL_SECURITY_INFORMATION, ptr::null_mut(), ptr::null_mut(), new, ptr::null());

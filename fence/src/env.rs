@@ -11,11 +11,11 @@ const KEPT: &[&str] = &[
     "NVM_SYMLINK", "VOLTA_HOME", "PNPM_HOME", "VULKAN_SDK", "QTDIR", "CMAKE_PREFIX_PATH", "VCPKG_ROOT", "LANG",
 ];
 
-/// Settings that keep tools from asking questions nobody can answer, or from drawing in colour.
+/// For what only a model reads.
+const UNSEEN: &[(&str, &str)] = &[("NO_COLOR", "1"), ("TERM", "dumb"), ("CI", "true")];
+
+/// Settings that keep tools from asking questions nobody can answer.
 const SET: &[(&str, &str)] = &[
-    ("NO_COLOR", "1"),
-    ("TERM", "dumb"),
-    ("CI", "true"),
     ("PYTHONUTF8", "1"),
     ("PYTHONUNBUFFERED", "1"),
     ("PIP_DISABLE_PIP_VERSION_CHECK", "1"),
@@ -50,11 +50,13 @@ const PLACES: &[(&str, &str)] = &[
 /// Folders that must be there before a program starts.
 pub const FOLDERS: &[&str] = &[r"AppData\Roaming", r"AppData\Local", "Temp"];
 
-/// `person` is the environment Prometheus runs in, `home` the project's private folder.
-pub fn build(person: &BTreeMap<String, String>, account: &str, home: &str) -> BTreeMap<String, String> {
+/// `person` is the environment Prometheus runs in, `home` the project's private folder, and `seen` whether the
+/// person will see what the program shows.
+pub fn build(person: &BTreeMap<String, String>, account: &str, home: &str, seen: bool) -> BTreeMap<String, String> {
     let find = |name: &str| person.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.clone());
     let mut out: BTreeMap<String, String> = KEPT.iter().filter_map(|k| Some((k.to_string(), find(k)?))).collect();
-    out.extend(SET.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+    let unseen = if seen { &[] } else { UNSEEN };
+    out.extend(SET.iter().chain(unseen).map(|(k, v)| (k.to_string(), v.to_string())));
     out.extend(PLACES.iter().map(|(k, v)| (k.to_string(), format!("{home}{v}"))));
     // rustup's own folder is only read, so the person's is used
     if let Some(rustup) = find("RUSTUP_HOME").or_else(|| Some(format!(r"{}\.rustup", find("USERPROFILE")?))) {
@@ -135,7 +137,7 @@ mod tests {
 
     #[test]
     fn keys_stay_out_and_places_are_its_own() {
-        let e = build(&person(), "PrometheusAgent", r"C:\ProgramData\Prometheus\fence\homes\ab");
+        let e = build(&person(), "PrometheusAgent", r"C:\ProgramData\Prometheus\fence\homes\ab", false);
         assert!(!e.contains_key("GITHUB_TOKEN") && e["PATH"].contains(".cargo") && e["SystemRoot"] == r"C:\Windows");
         assert_eq!(e["TEMP"], r"C:\ProgramData\Prometheus\fence\homes\ab\Temp");
         assert_eq!((e["HOMEDRIVE"].as_str(), e["RUSTUP_HOME"].as_str()), ("C:", r"C:\Users\Ann\.rustup"));

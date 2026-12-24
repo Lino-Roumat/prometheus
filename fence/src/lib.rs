@@ -9,6 +9,8 @@
 //!   only this project is, as long as the program runs (`marks`). Windows gives no secure connections to a
 //!   narrowed token, so curl, cargo and .NET could download nothing with one.
 //! - An invisible desktop of its own, and a job, so that everything ends together (`outer`).
+//! - What the person opens to see it is on their own desktop, always at the lowest level of trust. There it can
+//!   make windows, but not type into others, listen to the keys or look at the screen (`shown`).
 //!
 //! What it does not stop: looking up names, pings, and talking to programs on this PC other than the model
 //! apps. ARCHITECTURE.md says why.
@@ -19,7 +21,7 @@ mod key;
 mod windows;
 
 #[cfg(windows)]
-pub use windows::{main, Fence, Order, Passwords};
+pub use windows::{main, Fence, Order, Passwords, Seen};
 
 /// Changes when an older setup is no longer enough, so that it is made again.
 pub const VERSION: u32 = 1;
