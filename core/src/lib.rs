@@ -7,6 +7,7 @@ mod chat;
 mod creations;
 pub mod events;
 mod export;
+mod inside;
 pub mod github;
 pub mod models;
 pub mod preview;

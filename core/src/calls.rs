@@ -145,13 +145,7 @@ impl App {
                 answer(store.change_chat(&c.id, &c.change)?)
             }
             "delete_chat" => {
-                let id = given::<Id>(args)?.id;
-                let waited = store.givers(&id)?;
-                store.forget_jobs(&id)?;
-                self.answers.stop_and_wait(&id).await;
-                store.delete_chat(&id)?;
-                // it may have been the last one another chat waited for
-                waited.iter().for_each(|m| self.answers.share(m));
+                self.answers.delete_chat(&given::<Id>(args)?.id).await?;
                 Ok(Value::Null)
             }
             "projects" => answer(store.projects()?),
@@ -163,10 +157,7 @@ impl App {
                 })
             }
             "delete_project" => {
-                let id = given::<Id>(args)?.id;
-                let folder = self.folder_of(&id)?;
-                store.delete_project(&id)?;
-                self.left(folder)?;
+                self.agent.delete_project(&given::<Id>(args)?.id)?;
                 Ok(Value::Null)
             }
             "end_main" => {
@@ -219,6 +210,10 @@ impl App {
             "reply" => {
                 let r: Replied = given(args)?;
                 answer(self.answers.reply(&r.id, r.reply)?)
+            }
+            "undo_step" => {
+                crate::inside::undo(&self.answers, &given::<Id>(args)?.id).await?;
+                Ok(Value::Null)
             }
             "show_version" => {
                 let id = given::<Id>(args)?.id;
@@ -297,18 +292,8 @@ impl App {
     pub(crate) fn move_to(&self, project: &str, folder: Option<&str>) -> Result<Value> {
         let before = self.folder_of(project)?;
         let now = self.store.set_project_folder(project, folder)?;
-        self.left(before)?;
+        self.agent.left(before)?;
         answer(now)
-    }
-
-    /// Two projects can share a folder, so it is only left when none has it.
-    fn left(&self, folder: Option<String>) -> Result<()> {
-        if let Some(f) = folder {
-            if !self.store.projects()?.iter().any(|p| p.folder.as_ref() == Some(&f)) {
-                self.agent.leave(&f);
-            }
-        }
-        Ok(())
     }
 
     pub fn folder_of(&self, project: &str) -> Result<Option<String>> {

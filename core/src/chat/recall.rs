@@ -5,12 +5,16 @@ use super::fit::tokens;
 use crate::models::{Model, Place};
 use crate::problem::Result;
 use crate::store::{Kind, Memory, Store};
+use crate::tools::Tools;
 
 const SAVES: &str = "\n\nLasting facts about the person are saved to memory by themselves after your answer. If the person asks you to remember or forget something, just confirm it in a few words.";
 const CANNOT_SAVE: &str = "\n\nYou cannot save anything to memory in this chat. If the person asks you to remember something for other chats, say that Prometheus only saves it in chats with local models, or by hand on its Memory page.";
 
+/// The same for a model that can do it with a tool, see `inside/add.rs`.
+const ASK_TO_SAVE: &str = "\n\nNothing is saved to memory by itself in this chat. Only when the person asks you to remember something for other chats, save it with add_to_prometheus.";
+
 /// Adds the facts to the instructions. Returns how many did not fit.
-pub fn add(system: &mut String, store: &Store, project_id: Option<&str>, model: &Model, memory: Option<u64>) -> Result<i64> {
+pub fn add(system: &mut String, store: &Store, project_id: Option<&str>, model: &Model, memory: Option<u64>, tools: &Tools) -> Result<i64> {
     if !store.memory_on()? {
         return Ok(0);
     }
@@ -25,7 +29,8 @@ pub fn add(system: &mut String, store: &Store, project_id: Option<&str>, model: 
         left = (all - kept.len()) as i64;
         system.push_str(&list(&kept));
     }
-    system.push_str(if cloud { CANNOT_SAVE } else { SAVES });
+    let can = tools.iter().any(|t| t.spec().name == crate::inside::ADD);
+    system.push_str(if !cloud { SAVES } else if can { ASK_TO_SAVE } else { CANNOT_SAVE });
     Ok(left)
 }
 

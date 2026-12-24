@@ -42,6 +42,8 @@ pub enum Event {
     Download { project_id: String, percent: usize },
     /// The person changed something on another screen, a phone or the PC, so this one should ask again.
     Elsewhere,
+    /// A model looks for something models made, which only a screen can find. It answers with `creations_found`.
+    Creations { ask: String },
     /// Something about the phones that may come in changed. Only the PC hears this.
     Phones,
     /// A new version of Prometheus is on its way, or ready. Only the PC hears this.

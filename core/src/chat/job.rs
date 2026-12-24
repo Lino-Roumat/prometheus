@@ -6,8 +6,8 @@ use crate::events::{Event, Phase};
 use crate::models::{Model, Place, Route};
 use crate::problem::{Problem, Result};
 use crate::store::{Finish, State};
-use crate::threads;
 use crate::tools::Tools;
+use crate::{inside, threads};
 use std::sync::Mutex;
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -118,6 +118,7 @@ impl Job {
         let chat = self.all.store.chat(&self.chat)?;
         let mut tools = self.all.toolbox.offered(&chat, &self.model)?;
         tools.extend(threads::offered(&self.all, &chat, &self.model, &self.effort)?);
+        tools.extend(inside::offered(&self.all, &chat, &self.model, &self.effort, &self.answer)?);
         Ok(tools)
     }
 

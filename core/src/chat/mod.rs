@@ -47,7 +47,9 @@ pub struct Answers {
     /// Held from looking whether a chat is free until its answer has begun, so that two never begin at once.
     pub(crate) one: Arc<Mutex<()>>,
     gate: Gate,
-    toolbox: Arc<Toolbox>,
+    pub(crate) toolbox: Arc<Toolbox>,
+    /// Where screens put the creations a model asked for.
+    pub(crate) creations: Arc<crate::inside::creations::Creations>,
     /// Steps that wait for the person.
     asking: Arc<asking::Asking>,
     /// Models that turned out not to accept tools, by key.
@@ -80,7 +82,7 @@ pub struct Progress {
 
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell, toolbox: Toolbox) -> Answers {
-        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
+        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), creations: Arc::default(), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
     }
 
     /// Models that turned out not to accept tools say so from then on.

@@ -216,7 +216,8 @@ fn insert_answer(db: &Connection, chat_id: &str, question: &str, a: &NewAnswer) 
          VALUES (?1, ?2, ?3, 'assistant', 'waiting', ?4, ?5, ?6, ?7)",
         params![id, chat_id, question, a.model.key, a.model.name, place, now()],
     )?;
-    db.execute("UPDATE chats SET model = ?2, effort = ?3, web = ?4 WHERE id = ?1", params![chat_id, a.model.key, a.effort, a.web])?;
+    // what is used again is not put away any more
+    db.execute("UPDATE chats SET model = ?2, effort = ?3, web = ?4, archived = 0 WHERE id = ?1", params![chat_id, a.model.key, a.effort, a.web])?;
     set_head(db, chat_id, &id)?;
     Ok(id)
 }

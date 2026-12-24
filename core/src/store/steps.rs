@@ -129,6 +129,16 @@ impl Store {
         Ok(())
     }
 
+    /// One step, and the answer it is in.
+    pub fn step(&self, id: &str) -> Result<(String, Step)> {
+        let sql = "SELECT id, round, tool, state, shown, body_at, thinking_at, total_ms, message_id FROM steps WHERE id = ?1";
+        Ok(self.db().query_row(sql, [id], |r| Ok((r.get(8)?, read(r)?)))?)
+    }
+
+    pub fn step_result(&self, id: &str) -> Result<String> {
+        Ok(self.db().query_row("SELECT result FROM steps WHERE id = ?1", [id], |r| r.get(0))?)
+    }
+
     pub fn used(&self, message_id: &str) -> Result<Vec<Used>> {
         Ok(self
             .db()

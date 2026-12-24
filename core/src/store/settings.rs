@@ -27,6 +27,12 @@ impl Store {
         })
     }
 
+    /// As if it had never been chosen.
+    pub fn drop_setting(&self, key: &str) -> Result<()> {
+        self.db().execute("DELETE FROM settings WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
     pub fn set_setting(&self, key: &str, value: &Value) -> Result<()> {
         self.db().execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",

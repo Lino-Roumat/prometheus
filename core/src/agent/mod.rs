@@ -86,8 +86,24 @@ impl Agent {
         self.undo.check(folder).map(|p| place::plain(&p))
     }
 
+    pub fn delete_project(&self, id: &str) -> Result<()> {
+        let folder = self.store.project(id)?.folder;
+        self.store.delete_project(id)?;
+        self.left(folder)
+    }
+
+    /// Two projects can share a folder, so it is only left when none has it.
+    pub fn left(&self, folder: Option<String>) -> Result<()> {
+        if let Some(f) = folder {
+            if !self.store.projects()?.iter().any(|p| p.folder.as_ref() == Some(&f)) {
+                self.leave(&f);
+            }
+        }
+        Ok(())
+    }
+
     /// The project got another folder, or none.
-    pub fn leave(&self, folder: &str) {
+    fn leave(&self, folder: &str) {
         let Some(runner) = self.runner.clone() else { return };
         let (folder, tell) = (PathBuf::from(folder), self.tell.clone());
         // a big folder takes a while, and nothing waits for it

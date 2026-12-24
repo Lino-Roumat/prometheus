@@ -2,6 +2,7 @@ use super::{files, now, search, NewAnswer, State, Store};
 use crate::problem::{Problem, Result};
 use rusqlite::{params, Row};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -27,6 +28,8 @@ pub struct Chat {
     pub waits: bool,
     /// How its last answer ended, or that it is being written.
     pub last: Option<State>,
+    /// The person put it away.
+    pub archived: bool,
 }
 
 /// A chat about to begin.
@@ -40,7 +43,8 @@ pub struct NewChat<'a> {
 }
 
 /// Only what is given is changed.
-#[derive(Deserialize, Default, Debug)]
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq)]
+#[serde(default)]
 pub struct ChatChange {
     pub title: Option<String>,
     pub pinned: Option<bool>,
@@ -50,13 +54,14 @@ pub struct ChatChange {
     /// Empty takes the chat out of its project.
     #[serde(rename = "projectId")]
     pub project_id: Option<String>,
+    pub archived: Option<bool>,
 }
 
 pub(super) const COLUMNS: &str = concat!(
     "id, title, named, pinned, model, effort, created_at, updated_at, project_id, web, main, branch_of,
      (SELECT main_id FROM jobs WHERE thread_id = chats.id ORDER BY rowid LIMIT 1), ",
     include_str!("waits.sql"),
-    ", (SELECT state FROM messages WHERE id = chats.head)"
+    ", (SELECT state FROM messages WHERE id = chats.head), archived"
 );
 
 pub(super) fn read(r: &Row) -> rusqlite::Result<Chat> {
@@ -76,6 +81,7 @@ pub(super) fn read(r: &Row) -> rusqlite::Result<Chat> {
         parent: r.get(12)?,
         waits: r.get(13)?,
         last: r.get::<_, Option<String>>(14)?.map(|s| State::parse(&s)),
+        archived: r.get(15)?,
     })
 }
 
@@ -87,6 +93,14 @@ impl Store {
         Ok(rows)
     }
 
+    /// The chats in which a model on this PC wrote something.
+    pub fn written_locally(&self) -> Result<HashSet<String>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT DISTINCT chat_id FROM messages WHERE place = 'local'")?;
+        let all = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(all)
+    }
+
     pub fn chat(&self, id: &str) -> Result<Chat> {
         Ok(self.db().query_row(&format!("SELECT {COLUMNS} FROM chats WHERE id = ?1"), [id], read)?)
     }
@@ -95,7 +109,8 @@ impl Store {
         let mut db = self.db();
         let tx = db.transaction()?;
         let main: bool = tx.query_row("SELECT main FROM chats WHERE id = ?1", [id], |r| r.get(0))?;
-        if main && change.project_id.is_some() {
+        // a main chat goes where its project goes
+        if main && (change.project_id.is_some() || change.archived == Some(true)) {
             return Err(Problem::new("bad_request"));
         }
         if let Some(title) = change.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
@@ -104,8 +119,8 @@ impl Store {
         }
         tx.execute(
             "UPDATE chats SET pinned = coalesce(?2, pinned), model = coalesce(?3, model), effort = coalesce(?4, effort),
-             project_id = nullif(coalesce(?5, project_id), ''), web = coalesce(?6, web) WHERE id = ?1",
-            params![id, change.pinned, change.model, change.effort, change.project_id, change.web],
+             project_id = nullif(coalesce(?5, project_id), ''), web = coalesce(?6, web), archived = coalesce(?7, archived) WHERE id = ?1",
+            params![id, change.pinned, change.model, change.effort, change.project_id, change.web, change.archived],
         )?;
         let chat = tx.query_row(&format!("SELECT {COLUMNS} FROM chats WHERE id = ?1"), [id], read)?;
         tx.commit()?;
