@@ -20,6 +20,7 @@ test('a project is made, and its instructions and files reach the model', async 
   await about(page).getByRole('button', { name: 'Edit instructions' }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: 'Instructions' }).fill('Speak slowly.')
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
   await expect(about(page).getByText('Speak slowly.')).toBeVisible()
   await page.locator('aside input[type=file]').setInputFiles([file('verbs.txt', 'ser, estar'), file('nouns.txt', 'casa')])
   await expect(about(page).getByRole('listitem')).toHaveText(['verbs.txt', 'nouns.txt'])
