@@ -20,8 +20,15 @@ use std::convert::Infallible;
 use std::sync::Arc;
 use tokio::sync::broadcast::error::RecvError;
 
-/// "__Host-" makes the browser itself refuse to send it anywhere else or without encryption.
-const COOKIE: &str = "__Host-prometheus";
+/// The name of the cookie with the key, and what keeps it where it belongs.
+fn cookie_of(way: &Way) -> (&'static str, &'static str) {
+    match way {
+        // It only goes from the app to the app, on the phone itself. What Android shows pages with keeps no secure ones there.
+        Way::Line(_) => ("prometheus", ""),
+        // "__Host-" makes the browser itself refuse to send it anywhere else or without encryption
+        Way::Old(_) => ("__Host-prometheus", "Secure; "),
+    }
+}
 /// The longest a browser keeps one. It starts again each time the app is opened.
 const COOKIE_LASTS: u32 = 400 * 24 * 60 * 60;
 /// A file of 20 MB, as the text that carries it.
@@ -88,20 +95,22 @@ async fn guard(Extension(way): Extension<Way>, request: Request, next: Next) -> 
 
 /// Only a phone that was added goes on.
 async fn known(State(door): D, Extension(way): Extension<Way>, mut request: Request, next: Next) -> Response {
-    let Some(phone) = key(request.headers()).and_then(|k| door.phones.owner(k, way.line())) else {
+    let Some(phone) = key(&way, request.headers()).and_then(|k| door.phones.owner(k, way.line())) else {
         return refused(StatusCode::UNAUTHORIZED, "phone_unknown");
     };
     request.extensions_mut().insert(phone);
     next.run(request).await
 }
 
-fn key(headers: &HeaderMap) -> Option<&str> {
+fn key<'a>(way: &Way, headers: &'a HeaderMap) -> Option<&'a str> {
+    let (name, _) = cookie_of(way);
     let all = headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok());
-    all.flat_map(|v| v.split(';')).find_map(|c| c.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+    all.flat_map(|v| v.split(';')).find_map(|c| c.trim().strip_prefix(name)?.strip_prefix('='))
 }
 
-fn cookie(key: &str, lasts: u32) -> [(HeaderName, String); 1] {
-    [(header::SET_COOKIE, format!("{COOKIE}={key}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={lasts}"))]
+fn cookie(way: &Way, key: &str, lasts: u32) -> [(HeaderName, String); 1] {
+    let (name, secure) = cookie_of(way);
+    [(header::SET_COOKIE, format!("{name}={key}; Path=/; {secure}HttpOnly; SameSite=Strict; Max-Age={lasts}"))]
 }
 
 fn reply(r: Result<Value>) -> Response {
@@ -119,25 +128,25 @@ struct Pair {
 
 async fn pair(State(door): D, Extension(way): Extension<Way>, headers: HeaderMap, Json(p): Json<Pair>) -> Response {
     // scanning again with a phone that is already in must not add it twice
-    if let Some(phone) = key(&headers).and_then(|k| door.phones.owner(k, way.line())) {
+    if let Some(phone) = key(&way, &headers).and_then(|k| door.phones.owner(k, way.line())) {
         return reply(Ok(json!({ "name": phone.name })));
     }
     // new phones have the app
     let Some(line) = way.line() else { return reply(Err(Problem::new("phone_code"))) };
     match door.phones.pair(&p.code, line, &p.name) {
-        Ok((phone, key)) => (cookie(&key, COOKIE_LASTS), reply(Ok(json!({ "name": phone.name })))).into_response(),
+        Ok((phone, key)) => (cookie(&way, &key, COOKIE_LASTS), reply(Ok(json!({ "name": phone.name })))).into_response(),
         Err(p) => reply(Err(p)),
     }
 }
 
 /// The phone opened the app. Its key starts its long life again.
-async fn hello(headers: HeaderMap, Extension(phone): Extension<Phone>) -> Response {
-    (cookie(key(&headers).unwrap_or_default(), COOKIE_LASTS), reply(Ok(json!({ "name": phone.name })))).into_response()
+async fn hello(headers: HeaderMap, Extension(way): Extension<Way>, Extension(phone): Extension<Phone>) -> Response {
+    (cookie(&way, key(&way, &headers).unwrap_or_default(), COOKIE_LASTS), reply(Ok(json!({ "name": phone.name })))).into_response()
 }
 
-async fn leave(State(door): D, Extension(phone): Extension<Phone>) -> Response {
+async fn leave(State(door): D, Extension(way): Extension<Way>, Extension(phone): Extension<Phone>) -> Response {
     match door.phones.leave(&phone.id) {
-        Ok(()) => (cookie("", 0), reply(Ok(Value::Null))).into_response(),
+        Ok(()) => (cookie(&way, "", 0), reply(Ok(Value::Null))).into_response(),
         Err(p) => reply(Err(p)),
     }
 }

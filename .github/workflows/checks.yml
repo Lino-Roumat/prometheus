@@ -93,6 +93,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build && cargo build --locked -p prometheus-trial
       - name: Try it on a pretend phone
+        timeout-minutes: 20
         run: |
           sudo chmod 666 /dev/kvm
           mv android/app/build/outputs/apk/release/app-release.apk Prometheus.apk

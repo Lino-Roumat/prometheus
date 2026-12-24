@@ -14,7 +14,7 @@ const PICTURES = 'test-results/app'
 /** A pretend phone on a computer without its own processor for it takes its time. */
 const SLOW = { timeout: Number(process.env.SLOW ?? 30_000) }
 
-const adb = (...args: string[]) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1 << 28 })
+const adb = (...args: string[]) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60_000 })
 const press = (key: 'BACK' | 'HOME') => adb('shell', 'input', 'keyevent', `KEYCODE_${key}`)
 /** What the person has in front of them, which may be another app. */
 const inFront = () => /mCurrentFocus=.*?([\w.]+\/[\w.]+)/.exec(adb('shell', 'dumpsys', 'window'))?.[1] ?? ''
@@ -35,10 +35,15 @@ async function until(what: string, is: () => unknown) {
 
 /** What went wrong, in the report of the test itself: the words and a small picture of the phone, and what it noted. */
 async function report() {
-  const log = adb('logcat', '-d', '-t', '4000')
+  let own = ''
+  try {
+    own = adb('logcat', '-d', `--pid=${adb('shell', 'pidof', APP).trim()}`)
+  } catch {
+    own = 'the app is not running'
+  }
   console.log(`In front: ${inFront()}\nOn the screen: ${[...written().matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join(' | ')}`)
-  console.log(log.split('\n').filter((line) => /AndroidRuntime|chromium|Camera|app\.prometheus/i.test(line)).slice(-80).join('\n'))
-  const seen = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }).toString('base64')
+  console.log([...adb('logcat', '-d', '-b', 'crash').split('\n').slice(-40), ...own.split('\n').filter((line) => !line.includes('avc:')).slice(-50)].join('\n'))
+  const seen = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28, timeout: 60_000 }).toString('base64')
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } })
   await page.setContent(`<body style="margin:0"><img width="360" src="data:image/png;base64,${seen}">`)
@@ -51,14 +56,14 @@ async function step(name: string, how: () => Promise<unknown>) {
   const began = Date.now()
   const took = () => `(${((Date.now() - began) / 1000).toFixed(1)} s)`
   try {
-    await how()
+    await Promise.race([how(), new Promise((_, no) => setTimeout(() => no(new Error('It hangs')), 5 * SLOW.timeout))])
     console.log(`ok    ${name} ${took()}`)
   } catch (e) {
     process.exitCode = 1
     console.log(`WRONG ${name} ${took()}\n${e instanceof Error ? e.message : e}`)
     await report()
   } finally {
-    writeFileSync(`${PICTURES}/${name.replace(/\W+/g, '-')}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }))
+    writeFileSync(`${PICTURES}/${name.replace(/\W+/g, '-')}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28, timeout: 60_000 }))
   }
 }
 

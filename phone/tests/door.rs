@@ -132,7 +132,9 @@ impl Phone {
         let answer = self.try_code(code).await;
         assert_eq!(answer.status(), 200);
         let set = answer.headers()["set-cookie"].to_str().unwrap().to_string();
-        for rule in ["__Host-prometheus=", "; Secure", "; HttpOnly", "; SameSite=Strict", "; Path=/", "; Max-Age=34560000"] {
+        // what Android shows pages with would throw a secure one away, because the address is on the phone itself
+        assert!(set.starts_with("prometheus=") && !set.contains("Secure"), "{set}");
+        for rule in ["; HttpOnly", "; SameSite=Strict", "; Path=/", "; Max-Age=34560000"] {
             assert!(set.contains(rule), "{set}");
         }
         self.cookie = set.split(';').next().unwrap().to_string();
@@ -187,7 +189,7 @@ async fn nobody_else_gets_past_the_screens() {
     assert_eq!(status(other.get("/assets/../index.html")).await, 200, "the address is tidied before it is sent");
     assert_eq!(status(other.get("/assets/%2e%2e%2findex.html")).await, 404);
     let key = &phone.cookie;
-    let wrong = ["", "__Host-prometheus=", "__Host-prometheus=abc", "prometheus=1", &key[..key.len() - 1], &key.replace("__Host-", "")].map(|k| phone.holding(k));
+    let wrong = ["", "prometheus=", "prometheus=abc", "other=1", &key[..key.len() - 1], &format!("__Host-{key}")].map(|k| phone.holding(k));
     // the key of one phone is worth nothing on another
     for bad in wrong.iter().chain([&other.holding(key)]) {
         for path in ["/api/call/chats", "/api/hello", "/api/leave", "/api/programs", "/api/preview"] {
@@ -323,7 +325,7 @@ async fn a_phone_without_the_app_still_comes_in_on_its_old_road() {
     // no phone can be added this way any more, and its key opens nothing on the new one
     let ticket = t.ticket().await;
     assert_eq!(code(phone.holding("").post("/api/pair", json!({ "code": ticket.code, "name": "x" }))).await, "phone_code");
-    assert_eq!(status(t.phone(new_secret()).await.holding(&phone.cookie).post("/api/hello", json!({}))).await, 401);
+    assert_eq!(status(t.phone(new_secret()).await.holding("prometheus=key").post("/api/hello", json!({}))).await, 401);
     // and the road goes away with the last phone that needs it
     t.phones.ask(json!({ "ask": "remove", "id": "abcdefgh" })).await.unwrap();
     while t.phones.old_address().is_some() {
