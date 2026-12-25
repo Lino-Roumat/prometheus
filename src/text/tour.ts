@@ -12,6 +12,15 @@ export const tour = {
   done: 'Done',
   notes: 'Read more',
 
+  thinking: {
+    open: ['Thoughts in one press', 'Press Thinking and you read what the model thinks, between the steps it takes. Once it is done, the same is under “Worked for”. On your phone too.'],
+    /** What the picture shows. */
+    asked: 'When is the next full moon?',
+    thoughts: ['The date changes every month, so I should look it up instead of guessing.', 'Two pages agree on the date. The time depends on where the person lives, so I will name the time zone.'],
+    search: 'next full moon',
+    found: ['Moon phases', 'Moon calendar'],
+  },
+
   doing: {
     ask: ['Ask, and Prometheus does it', 'Start a project, rename a chat, switch the model or change a setting: say it in any chat. It is done right away, and Undo takes it back.'],
     sure: ['You decide what goes', 'Ask Prometheus to tidy up, and it shows you the list first. What you archive leaves your lists but is never lost: you find it in Settings.'],
@@ -36,18 +45,5 @@ export const tour = {
     story: 'The lamp went out at midnight. Somebody has to climb the stairs.',
     button: 'Climb',
     ask: 'Make it bigger and orange',
-  },
-
-  overview: {
-    page: ['A whole project on one page', 'Open a project and you see all its conversations as a tree, what was made in them, and its files and instructions.'],
-    deeper: ['Threads can start threads', 'A thread can share out its own work too. It shows you the list and asks you, each time. The tree shows what came from where.'],
-    beside: ['Conversations side by side', 'On your PC, this button at the top puts two or three conversations next to each other, such as a thread and the main chat.'],
-    aside: ['One sidebar on the right', 'It shows what belongs to the project, or to the chat you are in. Close it, and it stays closed until you want it back.'],
-    /** What the pictures show. */
-    threads: ['Act one', 'Act two', 'Act three'],
-    deep: ['The storm', 'The letter'],
-    said: ['Plan the three acts', 'Three threads are on it.', 'Make the storm longer', 'It now lasts the whole night.'],
-    file: 'map.png',
-    instructions: 'The hero is called Ada, and she never gives up.',
   },
 } as const

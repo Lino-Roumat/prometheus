@@ -127,7 +127,9 @@ fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
         return (vec![Line::Text(found.replace('|', "\n")), Line::End("stop")], if q.contains("ponder") { 1500 } else { 1 });
     }
     let mut out = vec![];
-    if thinks {
+    if thinks && q.contains("think hard") {
+        out.extend((1..=60).map(|n| Line::Think(format!("Thought {n}.\n"))));
+    } else if thinks {
         out.extend("The person wants a clear answer. I will keep it short.".split_inclusive(' ').map(|w| Line::Think(w.into())));
     }
     let slow = q.contains("slowly");

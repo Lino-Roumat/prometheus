@@ -9,5 +9,6 @@ button.step:hover { color: var(--tx); }
 /* the steps inside one line need no room for Nano */
 .step-more .step > :first-child { margin-right: 6px; }
 .step-more .step-more { margin-left: 24px; }
-.thoughts { max-height: 22rem; overflow-y: auto; white-space: pre-wrap; }
+/* whole lines, so none is cut in half at the top */
+.thoughts { max-height: 16lh; margin: 4px 0 8px 54px; overflow-y: auto; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .said { margin: 8px 0 4px 54px; color: var(--tx); line-height: 1.6; user-select: text; }

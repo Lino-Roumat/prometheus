@@ -84,7 +84,7 @@
 [data-on='phone'] .step > :first-child, [data-on='phone'] .memory-step > div > span > :first-child { margin-right: 8px; }
 [data-on='phone'] :is(.step-more, .memory-step ul) { margin-left: 32px; }
 [data-on='phone'] .step-more .step-more { margin-left: 16px; }
-[data-on='phone'] .said { margin-left: 0; }
+[data-on='phone'] :is(.said, .thoughts) { margin-left: 0; }
 [data-on='phone'] .ask-card { padding: 16px; }
 [data-on='phone'] .ask-card :is(p, li > p) { padding-left: 0; }
 [data-on='phone'] .ask-card dt { width: 6.25rem; }

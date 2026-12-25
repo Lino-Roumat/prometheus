@@ -18,8 +18,37 @@ test('a first question becomes a named chat with a drawn answer', async ({ page,
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^vec3 wave[\s\S]*\}$/)
 
   await answer(page).getByRole('button', { name: /Worked for/ }).click()
-  await answer(page).getByRole('button', { name: /Thought for/ }).click()
   await expect(answer(page).getByText('The person wants a clear answer.')).toBeVisible()
+})
+
+test('what it thinks is right under Thinking, and the newest words stay in view', async ({ page, open }) => {
+  await open('strata')
+  await ask(page, 'think hard')
+  const thoughts = answer(page).getByRole('group', { name: 'Its thoughts' })
+  const status = answer(page).getByRole('status').getByRole('button')
+  await expect(status).toHaveText('Thinking')
+  const hidden = () => thoughts.evaluate((el) => ({ above: el.scrollTop, below: el.scrollHeight - el.scrollTop - el.clientHeight }))
+  await expect.poll(async () => (await hidden()).above).toBeGreaterThan(100)
+  expect((await hidden()).below).toBeLessThan(20)
+  // whoever scrolls up to read is left alone
+  await thoughts.hover()
+  await page.mouse.wheel(0, -60)
+  await expect.poll(async () => (await hidden()).below).toBeGreaterThan(100)
+
+  // one press puts them away and brings them back
+  await status.click()
+  await expect(thoughts).toHaveCount(0)
+  await status.click()
+  await expect(thoughts).toContainText('Thought 1.')
+  await expect(answer(page).getByText('Worked for')).toBeVisible()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Softer water waves', exact: true }).click()
+  await expect(thoughts).toHaveCount(0)
+  await status.click()
+  await expect(thoughts).toContainText('Thought 60.')
+  expect((await hidden()).above).toBe(0)
+  await answer(page).getByRole('button', { name: /Token usage|tokens\/s/ }).hover()
+  await expect(page.getByRole('tooltip')).toContainText(/Thought for[\d.]+ s/)
 })
 
 test('an answer can be stopped, tried again and its versions compared', async ({ page, open }) => {
