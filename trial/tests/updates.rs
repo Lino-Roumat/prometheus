@@ -48,14 +48,16 @@ async fn a_new_version_goes_in_only_when_nothing_is_written_and_after_a_copy() {
         assert_eq!(copies(), 1);
         assert_eq!(install().await, "update_busy", "only once");
         t.call("set", json!({ "key": "back", "value": { "chat": id, "words": {} } })).await;
+        Instant::now()
     };
-    let began = Instant::now();
+    let calm_at = std::cell::Cell::new(None);
     let calm = async {
+        calm_at.set(Some(Instant::now()));
         assert_eq!(copies(), 1, "nothing is copied while something may still be saved");
         Ok(())
     };
-    let (went, ()) = tokio::join!(t.app.install_update(calm), noted);
-    assert!(began.elapsed() < Duration::from_secs(2));
+    let (went, noted_at) = tokio::join!(t.app.install_update(calm), noted);
+    assert!(calm_at.get().unwrap().saturating_duration_since(noted_at) < Duration::from_secs(1), "it goes on as soon as it is noted");
     // the installer is only words, so it can't start, and everything is as before
     assert_eq!(went.unwrap_err().code, "update_launch");
     assert_eq!(update_of(&t).await["state"], "ready");

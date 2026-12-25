@@ -8,13 +8,7 @@ use std::io::Read;
 use std::sync::Arc;
 
 async fn wait_for_copy(t: &Trial) {
-    for _ in 0..300 {
-        if !t.call("copies", json!({})).await.as_array().unwrap().is_empty() {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    panic!("no copy was made");
+    wait_for("a copy", async || t.call("copies", json!({})).await != json!([])).await;
 }
 
 #[tokio::test]

@@ -37,6 +37,15 @@ pub fn open_with(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>, 
 /// 12 seconds to open its first program.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
+/// Waits until it is so. A pause of a fixed length would be too short on a slow computer.
+pub async fn wait_for(what: &str, ok: impl AsyncFn() -> bool) {
+    let since = Instant::now();
+    while !ok().await {
+        assert!(since.elapsed() < PATIENCE, "waited too long for {what}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 impl Trial {
     /// Starts with these apps open, already looked at.
     pub async fn new(apps: &[&str]) -> Trial {
