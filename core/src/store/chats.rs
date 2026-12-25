@@ -32,6 +32,17 @@ pub struct Chat {
     pub archived: bool,
 }
 
+impl Chat {
+    // Omit automatic titles and streaming timestamps. User choices must survive Undo.
+    pub fn choices(&self) -> ChatChange {
+        ChatChange {
+            title: self.named.then(|| self.title.clone()), pinned: Some(self.pinned), model: self.model.clone(),
+            effort: Some(self.effort.clone()), web: Some(self.web), project_id: self.project_id.clone(),
+            archived: Some(self.archived),
+        }
+    }
+}
+
 /// A chat about to begin.
 #[derive(Default)]
 pub struct NewChat<'a> {
@@ -139,10 +150,31 @@ impl Store {
         Ok(chat)
     }
 
-    pub fn delete_chat(&self, id: &str) -> Result<()> {
+    fn unchanged(db: &rusqlite::Connection, id: &str, expected: &ChatChange) -> Result<()> {
+        let c = db.query_row(&format!("SELECT {COLUMNS} FROM chats WHERE id = ?1"), [id], read)?;
+        let count: i64 = db.query_row("SELECT count(*) FROM messages WHERE chat_id = ?1", [id], |r| r.get(0))?;
+        let used: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM chats WHERE branch_of = ?1)
+            OR EXISTS(SELECT 1 FROM jobs WHERE main_id = ?1 OR thread_id = ?1)", [id], |r| r.get(0))?;
+        if count != 2 || used || c.main || &c.choices() != expected {
+            return Err(Problem::new("undo_late"));
+        }
+        Ok(())
+    }
+
+    pub fn check_undo(&self, id: &str, expected: &ChatChange) -> Result<()> {
+        Self::unchanged(&self.db(), id, expected)
+    }
+
+    pub fn delete_chat(&self, id: &str, original: Option<&ChatChange>) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
+        if let Some(expected) = original {
+            Self::unchanged(&tx, id, expected)?;
+        }
+        Self::forget_jobs(&tx, id)?;
         let had = files::of_chat(&tx, id)?;
+        // Avoid recursive cascades beyond SQLite's trigger depth on long threads.
+        tx.execute("UPDATE messages SET parent_id = NULL WHERE chat_id = ?1", [id])?;
         tx.execute("DELETE FROM words WHERE chat_id = ?1", [id])?;
         tx.execute("DELETE FROM chats WHERE id = ?1", [id])?;
         files::drop_unused(&tx, &had)?;
@@ -160,5 +192,40 @@ impl Store {
             params![id, c.title, a.model.key, a.effort, t, c.project, a.web, c.named, c.main],
         )?;
         search::index_title(tx, id, c.title)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_deep_history_keeps_other_results_and_deletion_is_atomic() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("chats.db")).unwrap();
+        {
+            let mut db = store.db();
+            let tx = db.transaction().unwrap();
+            tx.execute_batch("INSERT INTO chats(id,title,effort,created_at,updated_at)
+                VALUES ('old','Old','off',1,1),('new','New','off',2,2);
+                INSERT INTO jobs(id,main_id,thread_id,brought,created_at) VALUES('job','old','new',1,1);
+                INSERT INTO words(body,chat_id,message_id) VALUES('match','old','first');
+                CREATE TRIGGER stop_delete BEFORE DELETE ON chats BEGIN SELECT RAISE(ABORT,'stop'); END;").unwrap();
+            for i in 0..1500 {
+                let parent = (i > 0).then(|| (i - 1).to_string());
+                tx.execute("INSERT INTO messages(id,chat_id,parent_id,role,body,state,created_at)
+                    VALUES(?1,'new',?2,'user','match','done',0)", params![i.to_string(), parent]).unwrap();
+                tx.execute("INSERT INTO words(body,chat_id,message_id) VALUES('match','new',?1)", [i.to_string()]).unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        assert_eq!(store.search("match").unwrap().len(), 2);
+        assert!(store.delete_chat("new", None).is_err());
+        assert_eq!(store.chat("new").unwrap().parent.as_deref(), Some("old"));
+        assert_eq!(store.search("match").unwrap().len(), 2);
+        store.db().execute_batch("DROP TRIGGER stop_delete").unwrap();
+        store.delete_chat("new", None).unwrap();
+        assert_eq!(store.chats().unwrap().len(), 1);
+        assert_eq!(store.search("match").unwrap()[0].chat_id, "old");
     }
 }

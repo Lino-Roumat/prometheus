@@ -128,6 +128,7 @@ async function load() {
     newer = all.newer
     // what was typed before an update must be there when the message boxes are drawn
     const settings = withOwn(all.read.settings)
+    if (!onPhone) settings.back = await call<Settings['back']>('recover_drafts')
     putBack(settings.back?.words ?? {})
     set({ ...all.read, settings, ready: true, stuck: null, away: false })
   } catch (e) {

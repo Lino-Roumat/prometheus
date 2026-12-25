@@ -277,6 +277,7 @@ impl App {
                 let s: Switch = given(args)?;
                 answer(store.set_favourite(&s.id, s.on)?)
             }
+            "recover_drafts" => answer(store.setting("back")?),
             "set" => {
                 let s: Setting = given(args)?;
                 if s.key.starts_with(PRIVATE) {

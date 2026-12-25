@@ -60,7 +60,7 @@ impl Add {
         Ok(begin().map_err(broke).map(|chat| {
             let shown = with(shown, json!({ "names": [chat.title], "go": { "chat": chat.id } }));
             let said = format!("The conversation \"{}\" has begun. It is answered there, by itself, and its answer doesn't come back here. Tell the person that it is in their list.", chat.title);
-            (said, Back::NewChat { id: chat.id }.into(shown))
+            (said, Back::NewChat { original: Some(chat.choices()), id: chat.id }.into(shown))
         }))
     }
 

@@ -287,7 +287,7 @@ export interface Settings {
   /** The newest version whose tour was shown. */
   toured?: string
   /** Where the person was when Prometheus closed for an update, and the version before it. */
-  back?: { from?: string; chat: string | null; beside?: string[]; words: Record<string, string> } | null
+  back?: { request?: string; attachments?: boolean; from?: string; chat: string | null; beside?: string[]; words: Record<string, string> } | null
   /** The sidebar on the right is open. */
   aside?: boolean
 }
@@ -296,7 +296,7 @@ export interface Settings {
 export type Update = { went: { version: string; well: boolean } | null } & (
   | { state: 'idle' | 'looking' | 'current' }
   | { state: 'fetching'; version: string; percent: number }
-  | { state: 'ready' | 'leaving'; version: string }
+  | { state: 'ready' | 'leaving'; version: string; request?: string }
   | { state: 'trouble'; problem: Problem }
 )
 

@@ -20,7 +20,7 @@ const own = text.did.ask
 
 /** What the core sends with a step that asks. */
 export interface Asked {
-  what: 'to_cloud' | 'memory_cloud' | 'readOutside' | 'changeOutside' | 'secret' | 'delete' | 'run' | 'pull_request' | 'comment' | 'merge' | 'create_repo' | 'change_repo'
+  what: 'to_cloud' | 'automatic_updates' | 'memory_cloud' | 'readOutside' | 'changeOutside' | 'secret' | 'delete' | 'run' | 'pull_request' | 'comment' | 'merge' | 'create_repo' | 'change_repo'
   path?: string
   folder?: boolean
   undo?: boolean
@@ -41,7 +41,7 @@ export interface Asked {
   into?: string
   by?: string
   blocked?: boolean
-  tests?: { all: number; waiting: number; failed: string[] }
+  tests?: { all: number; waiting: number; failed: string[]; incomplete?: string[] }
   more?: number
   left?: number
   there?: boolean
@@ -72,6 +72,8 @@ function lookOf(s: Step, a: Asked, m: Message): Look {
       const why = (first ? own.toCloudNew : own.toCloudWhy)(a.model ?? '', a.service ?? '')
       return { icon: 'globe', title: own.toCloud, why, yes: own.toCloudYes, facts: [[own.model, a.model ?? ''], ...(first ? [[own.first, first] as [string, string]] : [])] }
     }
+    case 'automatic_updates':
+      return { icon: 'globe', title: own.autoTitle, why: own.autoWhy, yes: own.autoYes, no: own.autoNo, facts: [] }
     case 'memory_cloud':
       return { icon: 'globe', title: own.memoryCloud, why: own.memoryCloudWhy, yes: own.memoryCloudYes, no: own.memoryCloudNo, facts: [] }
     case 'readOutside':

@@ -2,7 +2,6 @@
 
 mod common;
 use common::*;
-use prometheus_core::events::Event;
 use prometheus_core::problem::Problem;
 use prometheus_core::update::Stage;
 use serde_json::{json, Value};
@@ -41,13 +40,13 @@ async fn a_new_version_goes_in_only_when_nothing_is_written_and_after_a_copy() {
 
     // every screen hears that the app closes, and has the time to note what is open
     t.events.lock().unwrap().clear();
-    let noted = async {
-        while !t.events.lock().unwrap().iter().any(|e| matches!(e, Event::Update { update } if update.stage == Stage::Leaving { version: "99.0.0".into() })) {
+    let acknowledge = async || {
+        let request = loop {
+            if let Stage::Leaving { request, .. } = t.app.updates().now().stage { break request; }
             tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        assert_eq!(copies(), 1);
+        };
         assert_eq!(install().await, "update_busy", "only once");
-        t.call("set", json!({ "key": "back", "value": { "chat": id, "words": {} } })).await;
+        t.call("set", json!({ "key": "back", "value": { "request": request, "chat": id, "words": {} } })).await;
         Instant::now()
     };
     let calm_at = std::cell::Cell::new(None);
@@ -56,13 +55,16 @@ async fn a_new_version_goes_in_only_when_nothing_is_written_and_after_a_copy() {
         assert_eq!(copies(), 1, "nothing is copied while something may still be saved");
         Ok(())
     };
-    let (went, noted_at) = tokio::join!(t.app.install_update(calm), noted);
+    let (went, noted_at) = tokio::join!(t.app.install_update(calm), acknowledge());
     assert!(calm_at.get().unwrap().saturating_duration_since(noted_at) < Duration::from_secs(1), "it goes on as soon as it is noted");
     // the installer is only words, so it can't start, and everything is as before
     assert_eq!(went.unwrap_err().code, "update_launch");
     assert_eq!(update_of(&t).await["state"], "ready");
     assert_eq!(copies(), 2);
-    assert_eq!(t.app.install_update(async { Err::<(), _>(Problem::new("update_busy")) }).await.unwrap_err().code, "update_busy");
+    // The last record is stale, so it must never allow another installer launch.
+    assert_eq!(install().await, "update_drafts");
+    let (busy, _) = tokio::join!(t.app.install_update(async { Err::<(), _>(Problem::new("update_busy")) }), acknowledge());
+    assert_eq!(busy.unwrap_err().code, "update_busy");
     assert_eq!((copies(), update_of(&t).await["state"].clone()), (2, json!("ready")));
 
     let folder = tempfile::tempdir().unwrap();
@@ -78,7 +80,7 @@ async fn a_new_version_goes_in_only_when_nothing_is_written_and_after_a_copy() {
     assert_eq!(start["chats"][0]["id"], id);
     fs::rename(t.app.copies_dir(), t.folder.path().join("saved")).unwrap();
     fs::write(t.app.copies_dir(), "not a directory").unwrap();
-    assert_eq!(install().await, "update_backup");
+    assert_eq!(tokio::join!(install(), acknowledge()).0, "update_backup");
 }
 
 #[tokio::test(flavor = "multi_thread")]
