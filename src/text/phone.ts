@@ -39,7 +39,7 @@ export const phone = {
     disconnectAbout: 'It can no longer open your chats. They stay on your PC, where you can add this phone again.',
     themeAbout: 'Light, dark, or whatever your phone uses.',
     themes: { light: 'Light', dark: 'Dark', windows: 'Same as phone' },
-    showWorkAbout: 'Expand the steps as the model works. Tap its status to show or hide them anytime.',
+    showWorkAbout: 'Show its thoughts and steps as the model works. Tap its status to show or hide them anytime.',
     dataAbout: 'Saved in one folder on your PC, not on this phone.',
     copies: 'You open the folder on the PC',
     updates: 'The phone always shows the version of your PC. You install updates there.',

@@ -22,7 +22,9 @@ test('steps are shown while the model works and fold away afterwards', async ({ 
   await answer(page).getByRole('button', { name: /Worked for/ }).click()
   await steps.getByRole('button', { name: 'missing' }).click()
   await expect(steps.getByText('Not found')).toBeVisible()
-  await expect(steps.getByText(/Thought for/)).toBeVisible()
+  // in the order it happened: what it thought, what it said, what it did
+  const thought = 'The person wants a clear answer. I will keep it short.'
+  await expect(steps).toHaveText([thought, 'Let me look.', 'tides', 'missing', 'Not found', thought, 'Let me look.', 'slow', thought].join(''))
 })
 
 test('stopping stops the step', async ({ page, open }) => {

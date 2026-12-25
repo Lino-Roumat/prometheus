@@ -108,6 +108,23 @@ test('an answer that ends while everything is read again does not leave the chat
   await expect(button(phone, 'Send')).toBeEnabled()
 })
 
+test('what it thinks is one tap away', async ({ add }) => {
+  const { phone } = await add('strata')
+  await say(phone, 'think hard')
+  const thoughts = answer(phone).getByRole('group', { name: 'Its thoughts' })
+  const status = answer(phone).getByRole('status').getByRole('button')
+  await expect(status).toHaveText('Thinking')
+  await expect(thoughts).toContainText('Thought 20.')
+  // whole lines, the newest at the end
+  expect(await thoughts.evaluate((el) => [el.scrollHeight - el.scrollTop - el.clientHeight, el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)].map(Math.round))).toEqual([0, 16])
+  await expect(status).toHaveText(/Worked for/)
+  await expect(thoughts).toHaveCount(0)
+  await status.tap()
+  await expect(thoughts).toContainText('Thought 1.')
+  await status.tap()
+  await expect(thoughts).toHaveCount(0)
+})
+
 test('the enter key makes a new line, and nothing opens the keyboard by itself', async ({ add }) => {
   const { phone } = await add('strata')
   await expect(box(phone)).not.toBeFocused()

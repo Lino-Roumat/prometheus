@@ -23,16 +23,8 @@ dialog.tour.lit::backdrop { background: none; }
 .tour-picture > .question { font-size: 1.125rem; line-height: 1.6; }
 .tour-picture button { opacity: 1; }
 .tour-here { height: 2.5rem; padding: 0 .75rem 0 .5rem; display: flex; align-items: center; gap: .5rem; border-radius: 8px; background: var(--pri); color: var(--prit); font-weight: 500; }
-/* thin lines would vanish in a smaller picture */
-.tour-picture .tree { --hair: 1.3px; }
 .tour-window { border: 1px solid var(--line2); border-radius: 10px; background: var(--card); overflow: hidden; }
 .tour-window > header { min-height: 48px; padding: 4px 6px 4px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
-.tour-window .aside-title { padding: 14px 16px 0; }
-.tour-window .about section { padding: 12px 16px; }
-.tour-panes { display: grid; grid-template-columns: 1fr 1fr; }
-.tour-panes > div { min-width: 0; padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 14px; line-height: 1.5; }
-.tour-panes > div + div { border-left: 1px solid var(--line); }
-.tour-panes b { font-weight: 500; }
 /* something a model made, with its one button pointed at or changed */
 .tour-made { padding: 20px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 .tour-made > span { padding: 8px 16px; border-radius: 8px; background: var(--soft); font-weight: 500; outline: 3px solid #f55529; outline-offset: 3px; }

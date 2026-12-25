@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Message } from '../types'
-import { told } from './say'
+import { thoughtsIn, told } from './say'
 
 const m = (body: string, ...steps: [round: number, bodyAt: number][]) =>
   ({ body, steps: steps.map(([round, bodyAt]) => ({ round, bodyAt })) }) as unknown as Message
@@ -17,3 +17,11 @@ test('long words and code always stay in the answer', () => {
   expect(told(m(`${long}\n\nDone.`, [1, long.length])).answer).toBe(`${long}\n\nDone.`)
 })
 test('without steps nothing changes', () => expect(told(m(' a ')).answer).toBe(' a '))
+test('thoughts stand in front of the step they led to', () => {
+  const thoughts = (thinking: string, ...steps: [round: number, thinkingAt: number][]) =>
+    [...thoughtsIn({ thinking, steps: steps.map(([round, thinkingAt]) => ({ round, thinkingAt })) } as unknown as Message)]
+  expect(thoughts('Look.\n\nAgain.\n\nBlue.', [1, 5], [1, 5], [2, 13])).toEqual([[0, 'Look.'], [2, 'Again.'], [3, 'Blue.']])
+  expect(thoughts('Look.', [1, 5], [2, 5])).toEqual([[0, 'Look.']])
+  expect(thoughts(' Hm. ')).toEqual([[0, 'Hm.']])
+  expect(thoughts('', [1, 0])).toEqual([])
+})

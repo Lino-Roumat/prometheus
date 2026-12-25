@@ -66,6 +66,7 @@ export function UsageCard({ m }: { m: Message }) {
         </div>}
         {either && <small>{t.estimated}</small>}
         {m.totalMs != null && <div className="usage-time"><span>{t.worked}</span><b>{t.seconds(m.totalMs)}</b></div>}
+        {m.thinkingMs != null && <div className="usage-time"><span>{t.thought}</span><b>{t.seconds(m.thinkingMs)}</b></div>}
       </div>}
     </div>
   )
