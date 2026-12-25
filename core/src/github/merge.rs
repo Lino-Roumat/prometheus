@@ -24,7 +24,9 @@ const TRIES: usize = 4;
 const PAUSE: Duration = Duration::from_millis(1500);
 
 /// A pull request that only needs the person's yes.
+#[derive(PartialEq)]
 struct Ready {
+    base_sha: String,
     number: u64,
     title: String,
     url: String,
@@ -42,8 +44,10 @@ struct Ready {
     more: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, PartialEq)]
 struct Tests {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    incomplete: Vec<String>,
     all: usize,
     waiting: usize,
     failed: Vec<String>,
@@ -115,6 +119,7 @@ impl GitHub {
         let about = self.api.get(&base).await?;
         let ways = [("allow_merge_commit", "merge"), ("allow_squash_merge", "squash"), ("allow_rebase_merge", "rebase")];
         Ok(Ready {
+            base_sha: text(&p["base"], "sha").to_string(),
             number,
             title: text(&p, "title").into(),
             url: text(&p, "html_url").into(),
@@ -123,6 +128,8 @@ impl GitHub {
             way: ways.iter().find(|(key, _)| about[*key] != false).map_or("merge", |(_, way)| way),
             blocked: p["mergeable_state"] == "blocked",
             tests: Tests {
+                incomplete: runs.iter().filter(|r| super::look::incomplete(r))
+                    .map(|r| format!("{} ({})", text(r, "name"), text(r, "conclusion"))).collect(),
                 all: runs.len(),
                 waiting: runs.iter().filter(|r| r["conclusion"].is_null()).count(),
                 failed: runs.iter().filter(|r| went_wrong(r)).map(|r| text(r, "name").into()).collect(),
@@ -134,6 +141,10 @@ impl GitHub {
     }
 
     async fn merge(&self, repo: &Repo, r: &Ready) -> Result<()> {
+        // The target or the checks can change while the confirmation is open.
+        if &self.look_at_merge(repo, r.number).await? != r {
+            return Err(Problem::new("github_moved"));
+        }
         let path = format!("/repos/{}/pulls/{}", repo.name, r.number);
         let Err(p) = self.api.put(&format!("{path}/merge"), &json!({ "sha": r.version, "merge_method": r.way })).await else { return Ok(()) };
         // an answer can get lost on its way, so what GitHub has now decides

@@ -113,6 +113,9 @@ impl Look {
         if let Some(n) = names.iter().position(|n| !words.is_empty() && plain(n) == plain(words)) {
             let p = &all[n];
             let own = me.project.as_deref() == Some(&p.id);
+            if me.cloud() && !own {
+                return Ok((format!("Project \"{}\". Open it for its details.", names[n]), json!({ "names": [p.name], "go": { "project": p.id } })));
+            }
             let or_none = |t: String| if t.is_empty() { "none".into() } else { t };
             // its instructions go to the models used in it, and to no other service online
             let instructions = if own || !me.cloud() { or_none(p.instructions.clone()) } else { "(not shown to a model that runs online in another conversation)".into() };
@@ -127,8 +130,9 @@ impl Look {
         let lines: Vec<String> = all
             .iter()
             .zip(&names)
-            .filter(|(p, _)| holds(&format!("{} {}", p.name, p.about), words))
+            .filter(|(p, _)| holds(&p.name, words) || (!me.cloud() && holds(&p.about, words)))
             .map(|(p, name)| {
+                if me.cloud() && me.project.as_deref() != Some(&p.id) { return line(name, vec![]); }
                 let notes = vec![count(inside(&p.id).len(), "conversation"), count(p.files.len(), "file"), when(me.project.as_deref() == Some(&p.id), "this conversation is in it"), when(p.pinned, "pinned"), when(p.archived, "archived")];
                 line(name, notes) + &when(!p.about.is_empty(), &format!(": {}", p.about))
             })
@@ -160,11 +164,8 @@ impl Look {
     fn memory(&self, words: &str) -> Did {
         let (me, store) = (&self.0, self.0.store());
         let go = json!({ "view": "memory" });
-        if me.cloud() && !store.memory_in_cloud().map_err(broke)? {
-            return Err("You run online, and the person keeps what Prometheus remembers on their PC. They can see it on the Memory page, or ask a local model.".into());
-        }
+        let all = me.facts()?;
         let projects = store.projects().map_err(broke)?;
-        let all = store.memories().map_err(broke)?;
         let lines: Vec<String> = all
             .iter()
             .filter(|m| holds(&m.text, words))
@@ -178,8 +179,7 @@ impl Look {
             })
             .collect();
         let shown = json!({ "count": lines.len(), "go": go });
-        let off = if store.memory_on().map_err(broke)? { "" } else { "\nMemory is off, so no model uses this now." };
-        Ok((if lines.is_empty() { format!("Nothing is remembered.{off}") } else { lines.join("\n") + off }, shown))
+        Ok((if lines.is_empty() { "Nothing is remembered.".into() } else { lines.join("\n") }, shown))
     }
 
     fn settings(&self) -> Did {

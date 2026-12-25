@@ -15,7 +15,7 @@ export function lookOfMerging(s: Step, a: Asked): Look {
     [f.repo, t.repo(field(s, 'repo') ?? '', a.private !== false)],
     [f.title, field(s, 'title') ?? ''],
     [f.by, a.by ?? ''],
-    [f.tests, t.tests(tests.all, tests.failed, tests.waiting)],
+    [f.tests, t.tests(tests.all, tests.failed, tests.waiting, tests.incomplete)],
   ]
   if (a.blocked) facts.push([f.rules, t.blocked])
   facts.push(...passwords(files))

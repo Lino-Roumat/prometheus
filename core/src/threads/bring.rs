@@ -83,10 +83,16 @@ impl Answers {
 
     /// Deletes a chat, once its answer has ended.
     pub(crate) async fn delete_chat(&self, id: &str) -> Result<()> {
+        self.remove_chat(id, None).await
+    }
+
+    pub(crate) async fn remove_chat(&self, id: &str, original: Option<&crate::store::ChatChange>) -> Result<()> {
+        if let Some(expected) = original {
+            self.store.check_undo(id, expected)?;
+        }
         let waited = self.store.givers(id)?;
-        self.store.forget_jobs(id)?;
         self.stop_and_wait(id).await;
-        self.store.delete_chat(id)?;
+        self.store.delete_chat(id, original)?;
         self.toolbox.agent.zips.tidy(&self.store);
         // it may have been the last one another chat waited for
         waited.iter().for_each(|m| self.share(m));

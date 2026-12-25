@@ -152,6 +152,10 @@ async fn leave(State(door): D, Extension(way): Extension<Way>, Extension(phone):
 }
 
 async fn call(State(door): D, Extension(phone): Extension<Phone>, Path(name): Path<String>, Json(args): Json<Value>) -> Response {
+    // A phone keeps its own drafts. It cannot acknowledge a save on the PC.
+    if name == "recover_drafts" || (name == "set" && args["key"] == "back") {
+        return reply(Err(Problem::new("bad_request")));
+    }
     let answer = door.home.call(&name, args).await;
     if answer.is_ok() {
         door.phones.elsewhere(Some(&phone.id), &name);

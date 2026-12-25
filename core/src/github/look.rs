@@ -211,6 +211,7 @@ impl GitHub {
         let (runs, repeated) = self.runs(repo, &sha).await?;
         let failed: Vec<&Value> = runs.iter().filter(|r| went_wrong(r)).collect();
         let waiting = runs.iter().filter(|r| r["conclusion"].is_null()).count();
+        shown["incomplete"] = json!(runs.iter().filter(|r| incomplete(r)).count());
         (shown["failed"], shown["waiting"], shown["count"]) = (json!(failed.len()), json!(waiting), json!(runs.len()));
         if runs.is_empty() {
             return Ok(("No tests ran on GitHub for this version. They may not have started yet, or the project has none there.".into(), shown));
@@ -267,6 +268,11 @@ impl GitHub {
     }
 }
 
+/// A finished check only passed with an explicit success conclusion.
+pub fn incomplete(run: &Value) -> bool {
+    !run["conclusion"].is_null() && run["conclusion"] != "success" && !went_wrong(run)
+}
+
 pub fn went_wrong(run: &Value) -> bool {
     matches!(text(run, "conclusion"), "failure" | "timed_out" | "startup_failure" | "action_required")
 }
@@ -298,6 +304,17 @@ fn without_colours(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_success_is_green() {
+        for end in ["cancelled", "skipped", "stale", "neutral", "unknown"] {
+            assert!(super::incomplete(&serde_json::json!({"conclusion": end})));
+        }
+        for end in ["success", "failure", "timed_out"] {
+            assert!(!super::incomplete(&serde_json::json!({"conclusion": end})));
+        }
+        assert!(!super::incomplete(&serde_json::json!({"conclusion": null})));
+    }
 
     #[test]
     fn a_log_ends_at_its_last_error() {
