@@ -229,7 +229,7 @@ test('the files of a project open, and what a model did with one is a tap away',
   await finished(phone)
   // it would cover the answer, so it waits to be opened
   await expect(phone.locator('iframe')).toHaveCount(0)
-  const file = answer(phone).getByRole('button', { name: 'roadmap.html' })
+  const file = answer(phone).getByRole('button', { name: /^roadmap\.html/ })
   await expect(file).toContainText('Changed and saved')
   await phone.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/phone-changed.png` : undefined })
   await file.tap()

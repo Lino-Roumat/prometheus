@@ -6,7 +6,8 @@ import { answer, ask, expect, test } from './run'
 const side = (page: Page) => page.getByRole('navigation', { name: 'Main' })
 const about = (page: Page) => page.getByRole('complementary', { name: 'About this project' })
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Side panel' })
-const card = (page: Page, name: string) => answer(page).getByRole('button', { name })
+/** Its card. The steps of an answer that is still being written name the file too, further on in the line. */
+const card = (page: Page, name: string) => answer(page).getByRole('button', { name: new RegExp(`^${name.replace('.', '\\.')}`) })
 const finished = (page: Page) => expect(answer(page).getByRole('button', { name: 'Copy answer' })).toBeAttached({ timeout: 15_000 })
 
 const ROADMAP = `<!doctype html><html><head><title>Plan</title><link rel="stylesheet" href="look.css"></head><body>
