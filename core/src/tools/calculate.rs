@@ -17,6 +17,11 @@ const STACK: usize = 512 << 10;
 /// What a model gets to read of it, in letters.
 const LONGEST: usize = 4000;
 
+const MONTHS: &str = "(Months begin with 0 here: getMonth() is 0 in January and 11 in December.)";
+/// Small models write Python however often they are told not to, and repeat it after an error. An example helps.
+const PYTHON: &str = "This is Python, but only JavaScript runs here. Write the same in JavaScript. An example, 10 days after 1 March 2024:
+const d = new Date(2024, 2, 1); d.setDate(d.getDate() + 10); console.log(d.getFullYear(), d.getMonth() + 1, d.getDate(), 'weekday', d.getDay())";
+
 pub struct Calculate;
 
 /// Runs a script to its end. `Err` holds what was printed, and why it stopped.
@@ -60,6 +65,18 @@ fn first_lines(why: &str) -> String {
     why.lines().map(str::trim).filter(|l| !l.is_empty()).take(2).collect::<Vec<_>>().join(" ").replace("eval_script:", "line ")
 }
 
+/// Months begin with 0 in JavaScript, and small models forget it.
+fn forgets_the_months(code: &str) -> bool {
+    let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+    code.contains("getMonth()") && !code.contains("getMonth()+1") && !code.contains("[")
+}
+
+fn is_python(code: &str) -> bool {
+    code.lines().map(str::trim).any(|l| {
+        ["import ", "from ", "def ", "print(f\"", "print(f'"].iter().any(|w| l.starts_with(w)) || (["for ", "if ", "while ", "else", "elif "].iter().any(|w| l.starts_with(w)) && l.ends_with(':'))
+    })
+}
+
 fn code_in(inputs: &Value) -> &str {
     inputs["javascript"].as_str().unwrap_or("")
 }
@@ -71,7 +88,7 @@ impl Tool for Calculate {
             name: CALCULATE,
             about: "Runs JavaScript and returns what it prints. Use it for every calculation, date, count and order of letters or words, and to try out code or go through all cases, because that goes wrong in your head.".into(),
             inputs: json!({ "type": "object", "required": ["javascript"], "properties": {
-                "javascript": { "type": "string", "description": "The code, in JavaScript and not in Python. It prints with console.log and has no imports, files or web page." } } }),
+                "javascript": { "type": "string", "description": "The code, in JavaScript and not in Python. It prints with console.log and has no imports, files or web page. Months begin with 0." } } }),
         }
     }
 
@@ -93,13 +110,16 @@ impl Tool for Calculate {
         if code.trim().is_empty() {
             return Outcome::failed("Nothing was calculated: \"javascript\" was empty.", shown);
         }
+        let (python, months) = (is_python(&code), forgets_the_months(&code));
         let done = tokio::task::spawn_blocking(move || run(&code)).await.unwrap_or_else(|e| Err(e.to_string()));
         let (Ok(said) | Err(said)) = &done;
         let said = crate::chat::cut(said, LONGEST.min(at.room));
         shown["result"] = json!(said);
         match done {
             Ok(_) if said.is_empty() => Outcome::done("It ran, but printed nothing. Use console.log to see a result.", shown),
+            Ok(_) if months => Outcome::done(format!("{said}\n{MONTHS}"), shown),
             Ok(_) => Outcome::done(said, shown),
+            Err(_) if python => Outcome::failed(PYTHON, shown),
             Err(_) => Outcome::failed(format!("It stopped with an error. Only plain JavaScript runs here.\n{said}"), shown),
         }
     }
@@ -118,8 +138,27 @@ mod tests {
         assert_eq!(run("").as_deref(), Ok(""));
         let said = run("print('before'); nothing.here").unwrap_err();
         assert!(said.starts_with("before\n") && said.contains("nothing is not defined"), "{said}");
-        assert!(run("new Date().toLocaleDateString('en', { weekday: 'long' })").unwrap_err().contains("getDay"));
         assert!(run("require('fs')").is_err() && run("fetch('http://a.org')").is_err());
+    }
+
+    #[test]
+    fn a_day_stays_the_same_day_in_every_time_zone() {
+        let is = |code: &str, day: &str| assert_eq!(run(code).as_deref(), Ok(day), "{code}");
+        is("const d = new Date(2025, 10, 5); d.setDate(d.getDate() + 200); d.toISOString().slice(0, 10)", "2026-05-24");
+        is("const d = new Date('2025-11-05'); d.setDate(d.getDate() + 200); d", "Sunday, May 24, 2026, 00:00:00");
+        is("new Date('March 14, 2019').toLocaleDateString('en-US', { weekday: 'long' })", "Thursday");
+        is("new Date('2019-03-14T23:30').toISOString()", "2019-03-14T23:30:00.000Z");
+        is("new Date(2019, 2, 14).toLocaleDateString()", "2019-03-14");
+        is("(new Date(2025, 2, 31) - new Date(2025, 2, 29)) / 864e5", "2");
+        is("[new Date() instanceof Date, typeof Date(), new Date('no') + '', Date.UTC(1970, 0, 2)]", r#"[true,"string","Invalid Date",86400000]"#);
+        is("JSON.stringify({ d: new Date(2024, 0, 1) })", r#"{"d":"2024-01-01T00:00:00.000Z"}"#);
+        assert!(forgets_the_months("d.getMonth() + '-'") && !forgets_the_months("d.getMonth() + 1"));
+    }
+
+    #[test]
+    fn python_is_told_apart() {
+        assert!(is_python("from datetime import datetime\nprint(1)") && is_python("x = 1\nfor i in range(3):\n    x += i"));
+        assert!(!is_python("for (const n of [1, 2]) {\n  if (n) print(n)\n}\nconst from = 1") && !is_python("387 * 846"));
     }
 
     #[test]
