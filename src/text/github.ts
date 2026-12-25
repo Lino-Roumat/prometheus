@@ -131,7 +131,7 @@ export const github = {
 
     merge: (n: number) => `Merge pull request #${n}?`,
     mergeWhy: (into: string) => `Its changes become part of “${into}” on GitHub.`,
-    tests: (all: number, failed: string[], waiting: number) => (!all ? 'None ran for this version' : [failed.length ? `${failed.length} of ${all} failed: ${failed.join(', ')}` : '', waiting ? `${waiting} of ${all} still running` : '', !failed.length && !waiting ? (all === 1 ? 'It went well' : `All ${all} went well`) : ''].filter(Boolean).join('. ')),
+    tests: (all: number, failed: string[], waiting: number, incomplete: string[] = []) => (!all ? 'None ran for this version' : [failed.length ? `${failed.length} of ${all} failed: ${failed.join(', ')}` : '', waiting ? `${waiting} of ${all} still running` : '', incomplete.length ? `No pass recorded for ${incomplete.join(', ')}` : '', !failed.length && !waiting && !incomplete.length ? (all === 1 ? 'It went well' : `All ${all} went well`) : ''].filter(Boolean).join('. ')),
     blocked: 'This repository asks for something more first, such as a review. GitHub may refuse',
     left: (n: number) => `${count(n, 'changed file')} in the project’s folder ${n === 1 ? 'was' : 'were'} not sent yet`,
     undoMerge: 'With the Revert button on its page on GitHub, which takes the changes out again',
@@ -199,7 +199,7 @@ export const github = {
     reading: { talk: (n: number) => `Reading #${n} on GitHub`, changes: (n: number) => `Reading what pull request #${n} changes`, checks: (n: number) => `Looking at the tests of pull request #${n}`, main: 'Looking at the tests of the main version' },
     read: { talk: (n: number, pull: boolean) => `Read ${it(pull, n)}`, changes: (n: number) => `Read what pull request #${n} changes`, checks: (n: number) => `Looked at the tests of pull request #${n}`, main: 'Looked at the tests of the main version' },
     readAll: (n: number) => `Read ${n} times on GitHub`,
-    tests: (all: number, failed: number, waiting: number) => (all ? [`${count(all, 'test run')}`, failed ? `${failed} failed` : '', waiting ? `${waiting} still running` : '', !failed && !waiting ? 'all well' : ''].filter(Boolean).join(', ') : 'No tests ran there'),
+    tests: (all: number, failed: number, waiting: number, incomplete = 0) => (all ? [`${count(all, 'test run')}`, failed ? `${failed} failed` : '', waiting ? `${waiting} still running` : '', incomplete ? `${incomplete} without a pass` : '', !failed && !waiting && !incomplete ? 'all well' : ''].filter(Boolean).join(', ') : 'No tests ran there'),
     getting: 'Getting the latest from GitHub',
     got: { main: 'Got the latest main version', pull: (n: number) => `Got the latest of pull request #${n}` },
     files: (n: number) => (n ? `${count(n, 'file')} brought up to date` : 'Nothing was different'),

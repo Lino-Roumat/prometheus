@@ -6,7 +6,7 @@ use crate::store::{Kind, Memory, Message, Project, Store, JOB};
 use crate::web;
 use serde_json::json;
 use std::collections::HashSet;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 use zip::{write::SimpleFileOptions, ZipWriter};
@@ -77,19 +77,15 @@ fn zip_error(e: impl std::fmt::Display) -> Problem {
 
 /// Returns how many chats were written.
 pub fn write(store: &Store, to: &Path) -> Result<usize> {
-    let part = to.with_extension("part");
-    let result = write_all(store, &part).and_then(|n| {
-        fs::rename(&part, to)?;
-        Ok(n)
-    });
-    if result.is_err() {
-        let _ = fs::remove_file(&part);
-    }
-    result
+    let mut part = tempfile::NamedTempFile::new_in(to.parent().unwrap_or(Path::new(".")))?;
+    let count = write_all(store, part.as_file_mut())?;
+    part.as_file().sync_all()?;
+    part.persist(to).map_err(|e| e.error)?;
+    Ok(count)
 }
 
-fn write_all(store: &Store, to: &Path) -> Result<usize> {
-    let mut zip = ZipWriter::new(File::create(to)?);
+fn write_all(store: &Store, to: &mut File) -> Result<usize> {
+    let mut zip = ZipWriter::new(to);
     let mut add = |name: String, data: &[u8]| -> Result<()> {
         zip.start_file(name, SimpleFileOptions::default().large_file(data.len() > u32::MAX as usize)).map_err(zip_error)?;
         zip.write_all(data).map_err(Problem::from)

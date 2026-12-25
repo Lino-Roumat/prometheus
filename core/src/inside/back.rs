@@ -17,7 +17,7 @@ pub enum Back {
     Setting { key: String, before: Value, now: Value },
     Chat { id: String, before: ChatChange, now: ChatChange },
     Project { id: String, before: ProjectChange, now: ProjectChange },
-    NewChat { id: String },
+    NewChat { id: String, original: Option<ChatChange> },
     NewProject { id: String, now: ProjectChange },
     NewFile { project: String, file: String },
     /// A fact that was added, changed or forgotten.
@@ -114,11 +114,9 @@ async fn take(all: &Answers, back: Back) -> Result<()> {
             same(project_as(&store.project(&id)?, &now), &now)?;
             store.change_project(&id, &before)?;
         }
-        Back::NewChat { id } => {
-            if store.messages(&id)?.len() > 2 {
-                return Err(late());
-            }
-            all.delete_chat(&id).await?;
+        Back::NewChat { id, original } => {
+            // Old steps have no proof of the original state. Keep the conversation.
+            all.remove_chat(&id, Some(original.as_ref().ok_or_else(late)?)).await?;
         }
         Back::NewProject { id, now } => {
             let p = store.project(&id)?;

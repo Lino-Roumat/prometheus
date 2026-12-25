@@ -108,6 +108,12 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
     let question = history.len().saturating_sub(1);
     let mut aside = String::new();
     for (n, m) in history.iter().enumerate() {
+        // Recompute permitted facts for this question. Never replay a past lookup or
+        // its answer, which can quote deleted or project-specific facts verbatim.
+        if m.steps.iter().any(|s| s.shown["what"] == "memory")
+            || (model.place == Place::Cloud && m.place == Some(Place::Local) && !m.steps.is_empty()) {
+            continue;
+        }
         let used = if m.steps.is_empty() { vec![] } else { store.used(&m.id)? };
         if !used.is_empty() && !tools.is_empty() {
             out.extend(with_calls(m, &used));

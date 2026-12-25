@@ -11,7 +11,7 @@ impl Store {
         let mut out = Map::new();
         for row in q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
             let (k, v) = row?;
-            if k.starts_with(super::PRIVATE) {
+            if k == "back" || k.starts_with(super::PRIVATE) {
                 continue;
             }
             out.insert(k, serde_json::from_str(&v)?);

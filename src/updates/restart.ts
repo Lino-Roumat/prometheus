@@ -1,13 +1,17 @@
-import { unsentWords } from '../chat/drafts'
+import { onPhone } from '../phone/on'
+import { drafts, unsentWords } from '../chat/drafts'
 import { asProblem, call } from '../host'
 import { now } from '../phone/door'
 import { openBeside } from '../split/state'
 import { attempt, get, notify, openChat, saveSetting, set, useApp, watch } from '../store'
 
+const attached = () => [...drafts.values()].some((d) => d.files.length > 0)
+
 /** Closes Prometheus for the version that is ready, from the PC or from a phone. It opens again by itself. */
 export async function restart() {
   const { update } = get()
   if (update.state !== 'ready') return
+  if (attached()) return notify({ code: 'update_files' })
   set({ update: { ...update, state: 'leaving' } })
   try {
     await call('install_update')
@@ -21,13 +25,19 @@ export async function restart() {
 
 export const useLeaving = () => useApp((s) => s.update.state === 'leaving')
 
-let leaving = false
-// every screen hears that Prometheus closes, whoever asked for it, and notes where the person is
+let saving: string | null = null
+let written = Promise.resolve()
+// The PC must acknowledge this specific restart, even if a phone requested it.
 watch(() => {
   const { update, open, split, version } = get()
-  if (leaving === (update.state === 'leaving')) return
-  leaving = !leaving
-  void saveSetting({ back: leaving ? { from: version, chat: open?.chat.id ?? null, beside: split.map((o) => o.chat.id), words: unsentWords() } : null })
+  const next = update.state === 'leaving' ? (onPhone ? 'phone' : update.request ?? 'pending') : null
+  if (saving === next) return
+  saving = next
+  const back = { from: version, chat: open?.chat.id ?? null, beside: split.map((o) => o.chat.id), words: unsentWords() }
+  if (onPhone) return void saveSetting({ back: next ? back : null })
+  // Keep the first snapshot and cleanup ordered with the acknowledged write.
+  const snapshot = update.state === 'leaving' ? { ...back, request: update.request, attachments: attached() } : null
+  written = written.then(() => saveSetting({ back: snapshot })).catch(notify)
 })
 
 /** The person knows how the last update went. */

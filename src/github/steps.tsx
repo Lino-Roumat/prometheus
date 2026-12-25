@@ -50,7 +50,7 @@ export const githubKinds: Record<string, Kind> = {
       return part(s) === 'talk' ? t.read.talk(n, pull(s)) : t.read[part(s) as 'changes' | 'checks'](n)
     }),
     together: (all) => t.readAll(all.length),
-    more: more((s) => [field(s, 'title'), part(s) === 'checks' && t.tests(number(s, 'count'), number(s, 'failed'), number(s, 'waiting'))].filter(Boolean).join(': ') || null),
+    more: more((s) => [field(s, 'title'), part(s) === 'checks' && t.tests(number(s, 'count'), number(s, 'failed'), number(s, 'waiting'), number(s, 'incomplete'))].filter(Boolean).join(': ') || null),
   },
   get_latest: {
     mood: 'run',

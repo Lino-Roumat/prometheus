@@ -24,19 +24,11 @@ export const tour = {
   },
 
   updating: {
+    drafts: ['Your drafts come back after an update', 'Even when you update from your phone, Prometheus waits for your PC to save your drafts. Send or remove unsent attachments before restarting.'],
     phone: ['Update your PC from your phone', 'When a new version is ready, your phone shows this button. Prometheus restarts on your PC, and your phone comes back by itself.'],
     ask: ['Or just ask for it', 'Write “update yourself” in any chat. Prometheus looks for a new version, gets it, and puts the button under its answer.'],
     /** What the pictures show. */
     asked: 'Update yourself',
     version: '1.19.0',
-  },
-
-  thinking: {
-    open: ['Thoughts in one press', 'Press Thinking and you read what the model thinks, between the steps it takes. Once it is done, the same is under “Worked for”. On your phone too.'],
-    /** What the picture shows. */
-    asked: 'When is the next full moon?',
-    thoughts: ['The date changes every month, so I should look it up instead of guessing.', 'Two pages agree on the date. The time depends on where the person lives, so I will name the time zone.'],
-    search: 'next full moon',
-    found: ['Moon phases', 'Moon calendar'],
   },
 } as const

@@ -39,15 +39,16 @@ impl Store {
             "SELECT w.chat_id, c.title, CASE w.message_id WHEN '' THEN '' ELSE snippet(words, 0, '', '', '…', 16) END, c.updated_at
              FROM words w JOIN chats c ON c.id = w.chat_id
              WHERE words MATCH ?1
-             ORDER BY w.message_id = '' DESC, c.updated_at DESC, rank LIMIT 300",
+             ORDER BY w.message_id = '' DESC, c.updated_at DESC, rank",
         )?;
         let rows = stmt.query_map([q], |r| Ok(Found { chat_id: r.get(0)?, title: r.get(1)?, excerpt: r.get(2)?, updated_at: r.get(3)? }))?;
         // one line per chat: its best match
         let mut out: Vec<Found> = vec![];
         for row in rows {
             let row = row?;
-            if out.len() < 40 && !out.iter().any(|f| f.chat_id == row.chat_id) {
+            if !out.iter().any(|f| f.chat_id == row.chat_id) {
                 out.push(row);
+                if out.len() == 40 { break; }
             }
         }
         Ok(out)

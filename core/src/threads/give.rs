@@ -6,7 +6,7 @@ use crate::chat::{cut, Answers};
 use crate::events::Event;
 use crate::models::{Model, Place};
 use crate::problem::Result;
-use crate::store::{Chat, NewAnswer, NewChat, NewQuestion, ANSWERS, JOB, RESULTS};
+use crate::store::{Chat, Message, NewAnswer, NewChat, NewQuestion, ANSWERS, JOB, RESULTS};
 use crate::tools::{At, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -140,8 +140,10 @@ impl Give {
             }
         }
         out.words.drain(..out.words.len().saturating_sub(SAID));
-        // what they answered to questions, also in the answer that is being written
-        let asked: Vec<String> = before.iter().flat_map(|m| cards::said(&m.steps)).chain(cards::said(&self.all.store.message(answer)?.steps)).collect();
+        // what they answered to questions, also in the answer that is being written. A model online gets none that a
+        // model on this PC asked.
+        let stays = |m: &Message| self.model.place == Place::Cloud && m.place == Some(Place::Local);
+        let asked: Vec<String> = before.iter().filter(|m| !stays(m)).flat_map(|m| cards::said(&m.steps)).chain(cards::said(&self.all.store.message(answer)?.steps)).collect();
         out.words.extend(asked[asked.len().saturating_sub(SAID)..].iter().cloned());
         Ok(out)
     }

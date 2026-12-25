@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// How long the screen of this PC gets to note where the person is. Without one, the app closes all the same.
+/// How long the screen of this PC gets to note where the person is. Without a fresh save the app stays open.
 const NOTING: Duration = Duration::from_secs(3);
 
 impl App {
@@ -26,9 +26,9 @@ impl App {
     /// itself. `calm` waits until nothing is being saved, and what it gives back keeps it that way.
     pub async fn install_update<T>(&self, calm: impl Future<Output = Result<T>>) -> Result<T> {
         self.idle()?;
-        self.updates().leave()?;
+        let request = self.updates().leave()?;
         let work = async {
-            self.noted().await;
+            self.noted(&request).await?;
             let calm = calm.await?;
             self.copy_for_update().await?;
             self.updates().start()?;
@@ -42,11 +42,17 @@ impl App {
     }
 
     /// The screen of this PC hears that the app closes, and saves what is open and typed there.
-    async fn noted(&self) {
+    async fn noted(&self, request: &str) -> Result<()> {
         let until = Instant::now() + NOTING;
-        while Instant::now() < until && !matches!(self.store.setting("back"), Ok(Some(back)) if !back.is_null()) {
+        while Instant::now() < until {
+            if let Some(back) = self.store.setting("back")? {
+                if back["request"] == request && back["words"].is_object() {
+                    return if back["attachments"] == true { Err(Problem::new("update_files")) } else { Ok(()) };
+                }
+            }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+        Err(Problem::new("update_drafts"))
     }
 
     fn idle(&self) -> Result<()> {

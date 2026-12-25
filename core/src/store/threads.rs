@@ -105,15 +105,13 @@ impl Store {
     }
 
     /// Nobody waits for this thread any more, and what it gave out goes to the chat it had its own job from.
-    pub fn forget_jobs(&self, thread: &str) -> Result<()> {
-        let mut db = self.db();
-        let tx = db.transaction()?;
+    pub(super) fn forget_jobs(tx: &Connection, thread: &str) -> Result<()> {
         let parent: Option<String> = tx.query_row("SELECT main_id FROM jobs WHERE thread_id = ?1 ORDER BY rowid LIMIT 1", [thread], |r| r.get(0)).optional()?;
         if let Some(parent) = parent {
             tx.execute("UPDATE jobs SET main_id = ?2 WHERE main_id = ?1", [thread, &parent])?;
         }
         tx.execute("DELETE FROM jobs WHERE thread_id = ?1", [thread])?;
-        Ok(tx.commit()?)
+        Ok(())
     }
 
     /// The last message of the version of a chat on screen.

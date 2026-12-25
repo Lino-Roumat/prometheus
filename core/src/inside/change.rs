@@ -205,9 +205,9 @@ impl Change {
             if s.now(store).map_err(broke)? == readable {
                 return Ok((format!("{} is {readable} already.", s.name), with(&shown, json!({ "same": true }))));
             }
-            if s.name == settings::CLOUD && value == json!(true) {
+            if (s.name == settings::CLOUD || s.key == "updates") && value == json!(true) {
                 let mut question = shown.clone();
-                question["ask"] = json!({ "what": "memory_cloud" });
+                question["ask"] = json!({ "what": if s.key == "updates" { "automatic_updates" } else { "memory_cloud" } });
                 let reply = at.ask(question).await;
                 if !reply.yes {
                     refused = Some(Outcome::refused(&reply, shown));
@@ -288,10 +288,13 @@ impl Change {
 impl Inside {
     /// What is remembered, for a model that may read it.
     pub fn facts(&self) -> Result<Vec<crate::store::Memory>, String> {
+        if !self.store().memory_on().map_err(broke)? {
+            return Err("Memory is off. No facts were read.".into());
+        }
         if self.cloud() && !self.store().memory_in_cloud().map_err(broke)? {
             return Err("You run online, and the person keeps what Prometheus remembers on their PC. They can change it on the Memory page, or ask a local model.".into());
         }
-        self.store().memories().map_err(broke)
+        self.store().facts_for(self.project.as_deref()).map_err(broke)
     }
 }
 

@@ -98,7 +98,7 @@ pub enum Stage {
     /// It is on this PC, and only a restart is missing.
     Ready { version: String },
     /// The app closes for it in a moment.
-    Leaving { version: String },
+    Leaving { version: String, request: String },
     Trouble { problem: Problem },
 }
 
@@ -162,10 +162,14 @@ impl Updates {
     }
 
     /// The app closes for the version that is ready. Every screen hears it.
-    fn leave(&self) -> Result<()> {
+    fn leave(&self) -> Result<String> {
         let now = self.state();
         match now.stage.clone() {
-            Stage::Ready { version } => Ok(self.change(now, Stage::Leaving { version })),
+            Stage::Ready { version } => {
+                let request = crate::store::new_id();
+                self.change(now, Stage::Leaving { version, request: request.clone() });
+                Ok(request)
+            }
             Stage::Leaving { .. } => Err(Problem::new("update_busy")),
             _ => Err(Problem::new("update_none")),
         }
