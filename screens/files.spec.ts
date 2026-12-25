@@ -12,7 +12,8 @@ const finished = (page: Page) => expect(answer(page).getByRole('button', { name:
 const ROADMAP = `<!doctype html><html><head><title>Plan</title><link rel="stylesheet" href="look.css"></head><body>
 <h1>Roadmap</h1>
 <ul><li>Act 1: the harbour</li><li>Act 2: the storm</li></ul>
-<button onclick="this.textContent = 'Done'">Mark as done</button>
+<button id="mark"></button>
+<script>mark.textContent = localStorage.done || 'Mark as done'; mark.onclick = () => { mark.textContent = localStorage.done = 'Done' }</script>
 </body></html>`
 const FILES = [
   ['roadmap.html', ROADMAP], ['look.css', 'h1 { color: rgb(1, 2, 3); }'], ['Act 1.md', '# The harbour\n\nA **small** boat leaves.\n'], ['notes.txt', 'Ask Ada.'],
@@ -33,8 +34,10 @@ test('a file opens from the page of its project, and a page in it really runs', 
   await about(page).getByRole('button', { name: 'Open roadmap.html' }).click()
   const file = page.getByRole('region', { name: 'roadmap.html' })
   const inside = file.frameLocator('iframe')
+  const saved = page.waitForResponse((r) => r.request().postData()?.includes('"done"') ?? false)
   await inside.getByRole('button', { name: 'Mark as done' }).click()
-  await expect(inside.getByRole('button', { name: 'Done' })).toBeVisible()
+  await expect(inside.getByRole('button', { name: 'Done', exact: true })).toBeVisible()
+  await saved
   // it looks the way the file beside it says
   await expect(inside.getByRole('heading', { name: 'Roadmap' })).toHaveCSS('color', 'rgb(1, 2, 3)')
   // there is no chat to ask here
@@ -43,6 +46,10 @@ test('a file opens from the page of its project, and a page in it really runs', 
   await about(page).getByRole('button', { name: 'Open Act 1.md' }).click()
   await expect(page.getByRole('heading', { name: 'The harbour' })).toBeVisible()
   await expect(page.locator('strong')).toHaveText('small')
+  await page.getByRole('button', { name: 'Back to Ship' }).click()
+  // what was done in the page is still there
+  await about(page).getByRole('button', { name: 'Open roadmap.html' }).click()
+  await expect(inside.getByRole('button', { name: 'Done', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Back to Ship' }).click()
   await expect(page.getByRole('heading', { name: 'Ship', level: 1 })).toBeVisible()
 })

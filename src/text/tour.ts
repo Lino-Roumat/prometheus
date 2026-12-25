@@ -19,9 +19,10 @@ export const tour = {
     /** What the pictures show. */
     files: ['roadmap.html', 'Act 1.md', 'Act 2.md'],
     asked: 'Add an act 3 to the roadmap',
+    before: 'One thing before I write act 3:',
     question: 'Where does act 3 take place?',
     choices: ['In the village', 'In the castle'],
-    goesOn: 'Then act 3 begins at the gate of the castle, where the hermit is waiting.',
+    goesOn: 'Act 3 begins at the gate of the castle, where the hermit is waiting.',
   },
 
   asking: {

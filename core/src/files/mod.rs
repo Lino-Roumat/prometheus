@@ -1,23 +1,29 @@
 //! What a model can do with the files of a project, which are kept in Prometheus and not in the project's folder:
 //! - `show.rs`: puts one in front of the person, and reads it.
-//! - `change.rs`: changes one. It is saved at once, and the person can take it back.
+//! - `add.rs` and `change.rs`: add to one, or change it. It is saved at once, and the person can take it back.
 //!
 //! What a file said before is in `store/versions.rs`. New ones are made with `inside/add.rs`.
 
+mod add;
 mod change;
 mod show;
 
+use crate::agent::text::difference;
 use crate::chat::Answers;
 use crate::events::Event;
 use crate::inside::names::{fitting, listed};
+use crate::inside::Back;
 use crate::problem::Result;
 use crate::store::{Chat, FileInfo, StoredFile, ZIP};
-use crate::tools::Tools;
+use crate::tools::{At, Outcome, Tools};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-/// Said once for both. Try any change on a real small model, on plain questions too.
-const HINT: &str = "The person can't see the project's files in this conversation until you show one. When they want to see one, call show_project_file instead of writing out what is in it. When they want one changed, call change_project_file: that saves it, and they see it. Don't write the changed file, or the changes, into your answer. Say in one short sentence what you did.";
+/// Said once for all of them. Try any change on a real small model, on plain questions too.
+const HINT: &str = "The person can't see the project's files in this conversation until you show one. When they want to see one, call show_project_file instead of writing out what is in it. When they want one changed, call add_to_project_file for something new in it, or change_project_file: that saves it, and they see it. Change only the file they mean, and leave the rest of it as it is. Don't write the changed file, or the changes, into your answer. Say in one short sentence what you did.";
+
+/// Said when another answer changed the same file at the same moment.
+const AGAIN: &str = "The file was changed by somebody else just now, so nothing was done. Look at it with show_project_file, and try again.";
 
 struct Shelf {
     all: Answers,
@@ -28,7 +34,7 @@ struct Shelf {
 pub(crate) fn offered(all: &Answers, chat: &Chat) -> Result<Tools> {
     let Some(project) = chat.project_id.as_ref().map(|id| all.store.project(id)).transpose()?.filter(|p| !p.files.is_empty()) else { return Ok(vec![]) };
     let me = Arc::new(Shelf { all: all.clone(), project: project.id });
-    Ok(vec![Arc::new(show::Show(me.clone())), Arc::new(change::Change(me))])
+    Ok(vec![Arc::new(show::Show(me.clone())), Arc::new(add::Add(me.clone())), Arc::new(change::Change(me))])
 }
 
 impl Shelf {
@@ -64,6 +70,31 @@ impl Shelf {
             _ => return Err(format!("Several files fit \"{said}\". Give one of these names exactly: {}.", names())),
         };
         self.all.store.file(&found.id).map_err(|_| format!("{said} is not there any more."))
+    }
+
+    /// Saves a file as `how` makes it from its words, with a way back. `how` says in how many places it changed something.
+    fn rewrite(&self, inputs: &Value, at: &At<'_>, how: impl FnOnce(&str) -> std::result::Result<(String, usize), String>) -> std::result::Result<Outcome, String> {
+        let file = self.find(inputs)?;
+        let before = words(&file)?;
+        let name = &file.info.name;
+        let (now, times) = how(&before)?;
+        let mut shown = shown(&file.info, "change");
+        if now == before {
+            shown["same"] = json!(true);
+            return Ok(Outcome::done(format!("{name} already says exactly this."), shown));
+        }
+        // or the last line counts as changed when another one comes after it
+        let ended = |t: &str| format!("{}\n", t.trim_end_matches('\n'));
+        let (diff, added, removed) = difference(&ended(&before), &ended(&now));
+        // what came with Windows line ends keeps them
+        let was = file.text.as_deref().unwrap_or_default();
+        let new = if was.contains("\r\n") { now.replace('\n', "\r\n") } else { now };
+        let version = self.all.store.rewrite_file(&file.info.id, was, &new, at.message_id).map_err(|p| format!("This did not work ({}). Tell the person.", p.code))?.ok_or(AGAIN)?;
+        self.tell();
+        (shown["added"], shown["removed"], shown["diff"]) = (json!(added), json!(removed), json!(diff));
+        let there = if times > 1 { format!(" It was there {times} times.") } else { String::new() };
+        let said = format!("{name} is changed and saved: {added} lines added, {removed} removed.{there} The person sees it now.");
+        Ok(Outcome::done(said, Back::File { file: file.info.id.clone(), version }.into(shown)))
     }
 
     /// The screens hear that a file says something else now.

@@ -4,6 +4,7 @@ import { Answered } from '../cards/QuestionCard'
 import { FileCard, FileRow } from '../files/Files'
 import { text } from '../text'
 import type { FileInfo } from '../types'
+import { Nano } from '../ui/Nano'
 import { Asks } from './sample'
 
 const t = text.tour.filing
@@ -25,7 +26,8 @@ export const Changed = () => (
 
 export const Continued = () => (
   <>
+    <p className="tour-says">{t.before}</p>
     <Answered questions={[{ question: t.question, choices: t.choices.map((name) => ({ name })) }]} answers={[{ picked: [1] }]} />
-    <p>{t.goesOn}</p>
+    <div className="tour-says"><Nano mood="speak" size={52} /><p>{t.goesOn}</p></div>
   </>
 )

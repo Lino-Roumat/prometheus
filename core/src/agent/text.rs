@@ -142,11 +142,35 @@ pub fn replace(words: &str, old: &str, new: &str, every: bool) -> Result<(String
     loosely(words, &old, &new)
 }
 
+/// Puts new lines under the line where `after` ends. A small model that has to say what they replace takes away what
+/// should stay.
+pub(crate) fn add(words: &str, after: &str, new: &str) -> Result<String, String> {
+    let (after, new) = (after.trim_matches('\n'), new.trim_matches('\n'));
+    let mut lines: Vec<&str> = words.split('\n').collect();
+    let wanted: Vec<&str> = after.split('\n').collect();
+    let (last, new) = match (words.matches(after).count(), &places(&lines, &wanted)[..]) {
+        (1, _) => (words[..words.find(after).unwrap() + after.len()].matches('\n').count(), new.to_string()),
+        (0, [at]) => {
+            let last = at + wanted.len() - 1;
+            let (given, real) = (indent(wanted[wanted.len() - 1]), indent(lines[last]));
+            (last, new.split('\n').map(|l| shift(l, given, real)).collect::<Vec<_>>().join("\n"))
+        }
+        (0, []) => return Err(format!("These lines are not in the file.{}", closest(&lines, &wanted))),
+        (n, all) => return Err(format!("These lines are there {} times. Give more of the lines before the new ones, so that only one place fits.", n.max(all.len()))),
+    };
+    lines.insert(last + 1, &new);
+    Ok(lines.join("\n"))
+}
+
+/// Where these lines are, whatever space they begin and end with.
+fn places(lines: &[&str], wanted: &[&str]) -> Vec<usize> {
+    (0..(lines.len() + 1).saturating_sub(wanted.len())).filter(|at| wanted.iter().zip(&lines[*at..]).all(|(w, l)| w.trim() == l.trim())).collect()
+}
+
 fn loosely(words: &str, old: &str, new: &str) -> Result<(String, usize), String> {
     let lines: Vec<&str> = words.split('\n').collect();
     let wanted: Vec<&str> = old.trim_matches('\n').split('\n').collect();
-    let fits = |at: usize| wanted.iter().zip(&lines[at..]).all(|(w, l)| w.trim() == l.trim());
-    let places: Vec<usize> = (0..(lines.len() + 1).saturating_sub(wanted.len())).filter(|at| fits(*at)).collect();
+    let places = places(&lines, &wanted);
     match places[..] {
         [at] => {
             let first = wanted.iter().position(|w| !w.trim().is_empty()).unwrap_or(0);

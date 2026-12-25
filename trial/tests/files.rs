@@ -107,6 +107,35 @@ async fn a_change_is_saved_at_once_and_can_be_taken_back() {
 }
 
 #[tokio::test]
+async fn what_is_added_takes_nothing_away() {
+    let page = "<ul>\n  <li>Act 1</li>\n  <li>Act 2</li>\n</ul>\n<p>End</p>";
+    let s = Shelf::new(&[("plan.html", page)]).await;
+    // half a line is enough to say where, and nearly the same line too
+    for (after, new, now) in [
+        ("<li>Act 2", "  <li>Act 3</li>\n", "<ul>\n  <li>Act 1</li>\n  <li>Act 2</li>\n  <li>Act 3</li>\n</ul>\n<p>End</p>"),
+        ("<ul>\n<li>Act 1</li>", "<li>Act 1b</li>", "<ul>\n  <li>Act 1</li>\n  <li>Act 1b</li>\n  <li>Act 2</li>\n  <li>Act 3</li>\n</ul>\n<p>End</p>"),
+        // without a place, at the end
+        ("", "<p>Credits</p>", "<ul>\n  <li>Act 1</li>\n  <li>Act 1b</li>\n  <li>Act 2</li>\n  <li>Act 3</li>\n</ul>\n<p>End</p>\n<p>Credits</p>\n"),
+    ] {
+        let (step, said) = s.does("add_to_project_file", json!({ "name": "plan.html", "after": after, "new_text": new })).await;
+        assert_eq!((s.says("plan.html").await.as_str(), &step["shown"]["removed"]), (now, &json!(0)), "{said}");
+    }
+    for (after, why) in [("<li>", "These lines are there 4 times"), ("<li>Act 9</li>\n<p>Nothing</p>", "These lines are not in the file")] {
+        let (step, said) = s.does("add_to_project_file", json!({ "name": "plan.html", "after": after, "new_text": "x" })).await;
+        assert!(step["state"] == "failed" && said.contains(why), "{said}");
+    }
+}
+
+#[tokio::test]
+async fn what_is_there_already_is_not_added_once_more() {
+    let scenes = "1. The hut: the hermit asks for a favour.\n2. The bridge: it falls behind the hero.";
+    let s = Shelf::new(&[("act.md", scenes)]).await;
+    let (step, said) = s.does("add_to_project_file", json!({ "name": "act.md", "new_text": format!("{scenes}\n3. The cave.") })).await;
+    assert!(step["state"] == "failed" && said.contains("Give only the new lines"), "{said}");
+    assert_eq!(s.says("act.md").await, scenes);
+}
+
+#[tokio::test]
 async fn all_changes_of_an_answer_go_back_together() {
     let s = Shelf::new(&[("plan.md", &PLAN.replace('\n', "\r\n"))]).await;
     let one = json!({ "name": "plan.md", "old_text": "Act 1: the harbour", "new_text": "Act 1: the port" });
