@@ -5,7 +5,13 @@ use common::*;
 use serde_json::json;
 use std::fs;
 use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// The copies themselves. The folder one was made in can still be beside them for a moment.
+fn all_copies(folder: &Path) -> Vec<PathBuf> {
+    fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "db")).collect()
+}
 
 async fn wait_for_copy(t: &Trial) {
     wait_for("a copy", async || t.call("copies", json!({})).await != json!([])).await;
@@ -46,7 +52,7 @@ async fn damaged_data_comes_back_from_the_daily_copy() {
     let mut t = Trial::new(&["ollama"]).await;
     wait_for_copy(&t).await;
     let copies = t.folder.path().join("copies");
-    let old = fs::read_dir(&copies).unwrap().next().unwrap().unwrap().path();
+    let old = all_copies(&copies).remove(0);
     // make today's copy again with a chat in it
     let id = t.ask(None, GEMMA, "keep me").await;
     t.done(&id).await;
@@ -56,9 +62,8 @@ async fn damaged_data_comes_back_from_the_daily_copy() {
 
     let folder = tempfile::tempdir().unwrap();
     fs::create_dir(folder.path().join("copies")).unwrap();
-    for f in fs::read_dir(&copies).unwrap() {
-        let f = f.unwrap();
-        fs::copy(f.path(), folder.path().join("copies").join(f.file_name())).unwrap();
+    for f in all_copies(&copies) {
+        fs::copy(&f, folder.path().join("copies").join(f.file_name().unwrap())).unwrap();
     }
     fs::write(folder.path().join("prometheus.db"), b"this is not a database at all, it was damaged somehow").unwrap();
     let app = open(folder.path(), &t.world, &Arc::default());
