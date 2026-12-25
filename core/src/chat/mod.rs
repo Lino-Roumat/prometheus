@@ -12,6 +12,7 @@ mod job;
 mod journal;
 mod learn;
 mod lessons;
+mod max;
 mod parts;
 mod project;
 mod prompt;
@@ -22,12 +23,15 @@ mod using;
 
 pub(crate) use fit::cut;
 pub use fit::tokens;
+pub use max::MAX;
 pub use parts::closest;
 pub use title::from_question as first_title;
 
 use crate::events::{Phase, Tell};
+use crate::inside::creations::Creation;
 use crate::models::{Hub, Model, Source};
 use crate::problem::{Problem, Result};
+use crate::screens::Screens;
 use crate::store::{Message, Store};
 use crate::tools::{Reply, Toolbox};
 use draft::{held, Draft};
@@ -50,7 +54,9 @@ pub struct Answers {
     gate: Gate,
     pub(crate) toolbox: Arc<Toolbox>,
     /// Where screens put the creations a model asked for.
-    pub(crate) creations: Arc<crate::inside::creations::Creations>,
+    pub(crate) creations: Arc<Screens<Vec<Creation>>>,
+    /// The same for opening the pages of an answer with Max. What went wrong in each, or None without a page.
+    pub(crate) opened: Arc<Screens<Option<Vec<String>>>>,
     /// Steps that wait for the person.
     asking: Arc<asking::Asking>,
     /// Models that turned out not to accept tools, by key.
@@ -85,7 +91,7 @@ pub struct Progress {
 
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell, toolbox: Toolbox) -> Answers {
-        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), creations: Arc::default(), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default(), closing: Arc::default() }
+        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), creations: Arc::default(), opened: Arc::default(), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default(), closing: Arc::default() }
     }
 
     /// Models that turned out not to accept tools say so from then on.

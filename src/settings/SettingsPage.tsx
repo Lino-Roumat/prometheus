@@ -44,7 +44,7 @@ function NewChats() {
   const settings = useApp((s) => s.settings)
   const model = useApp(usualModel)
   const name = model && (settings.aliases?.[model.key] || model.name)
-  const efforts: Effort[] = ['off', 'low', 'medium', 'high']
+  const efforts: Effort[] = ['off', 'low', 'medium', 'high', 'max']
   return (
     <>
       <Row name={t.model} about={t.modelAbout}>

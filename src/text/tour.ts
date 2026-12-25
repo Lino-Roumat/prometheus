@@ -12,6 +12,12 @@ export const tour = {
   done: 'Done',
   notes: 'Read more',
 
+  max: {
+    more: ['Max: all that your model has in it', 'Choose Max under “Reasoning effort”. Your model answers the question 8 times, compares, improves the best answer, and looks for mistakes until it finds none.'],
+    tries: ['It tries out what it makes', 'With Max, pages and games are opened and their buttons and keys pressed before you get them. The ones that break are repaired or left out.'],
+    time: ['Give it time', 'Max can take minutes or hours. Go on with something else: your PC stays awake. Press Stop whenever you want the best answer so far.'],
+  },
+
   asking: {
     ask: ['Prometheus asks, you click', 'When something matters for a bigger piece of work, Prometheus asks first. Click what fits, say it in your own words, or let it decide.'],
     quiz: ['Ask for a quiz', 'Write “Give me a quiz on China” in any chat. Each click shows at once what is right and why, and at the end you see how you did.'],
@@ -24,10 +30,7 @@ export const tour = {
 
   updating: {
     drafts: ['Your drafts come back after an update', 'Even when you update from your phone, Prometheus waits for your PC to save your drafts. Send or remove unsent attachments before restarting.'],
-    phone: ['Update your PC from your phone', 'When a new version is ready, your phone shows this button. Prometheus restarts on your PC, and your phone comes back by itself.'],
-    ask: ['Or just ask for it', 'Write “update yourself” in any chat. Prometheus looks for a new version, gets it, and puts the button under its answer.'],
-    /** What the pictures show. */
-    asked: 'Update yourself',
+    /** What the picture shows. */
     version: '1.19.0',
   },
 } as const

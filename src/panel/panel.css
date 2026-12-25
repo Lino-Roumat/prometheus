@@ -84,3 +84,6 @@ button.panel-row:hover { background: var(--act); }
 /* a little wider than that, the effort is shown by its bars alone, so the model keeps its name */
 @container beside (max-width: 1060px) { .talk:has(+ .panel:not(.all)) .bars-word { display: none; } }
 @container beside (max-width: 860px) { .talk:has(+ .panel) .bars-word { display: none; } }
+
+/* in view, because a browser stops what is outside of it, but not to be seen or clicked */
+.try-out { position: fixed; left: 0; top: 0; width: 1000px; height: 700px; border: 0; opacity: 0; pointer-events: none; z-index: -1; }

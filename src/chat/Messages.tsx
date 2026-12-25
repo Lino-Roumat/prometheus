@@ -17,6 +17,7 @@ import { onPhone } from '../phone/on'
 import { Back, Started } from '../threads/Started'
 import { branch } from '../threads/state'
 import { kindOf } from '../steps/kinds'
+import { canTake, isPass, runs } from '../steps/max'
 import { told } from '../steps/say'
 import { Steps } from '../steps/Steps'
 import type { Message, OpenChat, Progress } from '../types'
@@ -136,7 +137,7 @@ function useStatus(m: Message, running: Progress | null, asks: boolean): { mood:
   if (asks) return { mood: 'ask', words: text.cards.ask.label }
   if (running) {
     if (m.steps.some((s) => s.state === 'asking')) return { mood: 'ask', words: text.agent.ask.label }
-    const step = m.steps.find((s) => s.state === 'running')
+    const step = runs(m)
     const phase = running.phase ?? 'reading'
     // after a slow tool it may have to wait for its turn again
     if (step && phase !== 'waiting') return { mood: kindOf(step).mood, words: kindOf(step).now(step) }
@@ -185,7 +186,8 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
           ? <button type="button" className="step-line" data-live={live} aria-expanded={open} onClick={() => setOpen(!open)}>{status.words}<Icon name={open ? 'down' : 'right'} size={16} /></button>
           : <span data-live={live}>{status.words}</span>}
       </div>
-      {steps && open && <Steps m={m} live={live} thinking={live && status.words === t.thinking} />}
+      {steps && open && <Steps m={m} live={live} thinking={live && (status.words === t.thinking || isPass(runs(m)))} />}
+      {live && canTake(m) && <p className="note">{text.max.hint}</p>}
       {live && m.steps.filter((s) => s.state === 'asking' && s.tool !== ASK).map((s) => <AskCard key={s.id} step={s} m={m} />)}
       {m.memory && <MemoryNote m={m} step={m.memory} />}
       {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}

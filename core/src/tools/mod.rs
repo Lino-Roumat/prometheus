@@ -1,12 +1,16 @@
 //! What a model can do besides writing. A tool is one file that implements `Tool`, one line in
 //! `Toolbox::offered`, and the words for its steps in `src/steps/kinds.tsx`.
 
+mod calculate;
+
 pub use crate::store::StepState;
+pub use calculate::{Calculate, CALCULATE};
 pub use crate::wire::ToolSpec;
 
 use crate::agent::Agent;
 use crate::github::GitHub;
-use crate::models::Model;
+use crate::chat::MAX;
+use crate::models::{Model, Place};
 use crate::problem::Result;
 use crate::store::{Chat, Store};
 use crate::update::Updates;
@@ -16,6 +20,19 @@ use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
+
+/// What it means when a model used a tool, for Max, which goes over the work again. See chat/max/mod.rs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Deed {
+    /// It found something out, or showed something. Nothing is different.
+    Looked,
+    /// It ran something in the project's folder, such as its tests.
+    Ran,
+    /// It changed files of the project, which can be looked over and repaired.
+    Made,
+    /// Anything else. It is done once, and not again.
+    Acted,
+}
 
 #[async_trait]
 pub trait Tool: Send + Sync {
@@ -35,6 +52,10 @@ pub trait Tool: Send + Sync {
     /// It can run at the same time as others that say so too.
     fn alongside(&self) -> bool {
         false
+    }
+
+    fn deed(&self) -> Deed {
+        if self.alongside() { Deed::Looked } else { Deed::Acted }
     }
 
     /// Asking for exactly the same again makes sense, such as looking whether something has ended.
@@ -162,7 +183,7 @@ impl Toolbox {
         }
         let mut tools = self.always.clone();
         if chat.web {
-            tools.extend(web::offered(&self.web, &self.store, model));
+            tools.extend(web::offered(&self.web, &self.store, model, chat.effort == MAX && model.place == Place::Local));
         }
         let project = chat.project_id.as_ref().map(|id| self.store.project(id)).transpose()?;
         let session = project.as_ref().map(|p| self.agent.session(p)).transpose()?.flatten();

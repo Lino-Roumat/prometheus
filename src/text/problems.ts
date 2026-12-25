@@ -48,6 +48,7 @@ const said: Record<string, Say> = {
   // answers
   too_long: () => 'This question is too long for the model. Shorten it, or choose a model with more memory.',
   cut_short: () => 'The answer reached the model’s length limit. Ask it to go on.',
+  max_early: () => 'Something went wrong while Max was still working. This is its best answer until then.',
   empty_answer: () => 'The model gave no answer. Try again, or choose another model.',
   still_answering: () => 'This chat is still being answered.',
   // searching the web

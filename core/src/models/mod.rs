@@ -46,6 +46,9 @@ pub struct Model {
     pub tools: bool,
     /// The reasoning efforts it offers, lowest first. Empty when there is nothing to choose.
     pub efforts: Vec<String>,
+    /// A level above those, for Max. None when the highest of them is all it has.
+    #[serde(skip)]
+    pub top: Option<String>,
     /// How much text it can hold at once, in tokens. None when the app does not say.
     pub memory: Option<u64>,
     pub loaded: bool,
@@ -153,6 +156,12 @@ fn known_efforts<'a>(offered: impl IntoIterator<Item = &'a str>) -> Vec<String> 
     if kept.len() > 1 { kept } else { vec![] }
 }
 
+/// The highest level an app offers beyond "high", which only Max uses.
+fn top_effort<'a>(offered: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let offered: Vec<&str> = offered.into_iter().collect();
+    ["max", "xhigh"].into_iter().find(|e| offered.contains(e)).map(String::from)
+}
+
 impl Model {
     fn local(app: &dyn App, id: &str, name: &str) -> Model {
         Model {
@@ -165,6 +174,7 @@ impl Model {
             vision: false,
             tools: true,
             efforts: vec![],
+            top: None,
             memory: None,
             loaded: false,
             free: true,
@@ -179,6 +189,7 @@ impl Model {
         let has = |e: &str| self.efforts.iter().any(|x| x == e);
         let pick = match wanted {
             w if has(w) => w,
+            "max" => self.top.as_ref().or(self.efforts.last()).map_or("on", String::as_str),
             "off" => self.efforts[0].as_str(),
             _ if has("on") => "on",
             _ if has("medium") => "medium",
@@ -223,7 +234,11 @@ mod tests {
         .unwrap();
         assert_eq!(m.effort("high").as_deref(), Some("on"));
         assert_eq!(m.effort("off").as_deref(), Some("off"));
+        assert_eq!(m.effort("max").as_deref(), Some("on"));
         m.efforts = efforts(&["low", "high"]);
+        assert_eq!(m.effort("max").as_deref(), Some("high"));
+        m.top = top_effort(["low", "xhigh"]);
+        assert_eq!(m.effort("max").as_deref(), Some("xhigh"));
         assert_eq!(m.effort("off").as_deref(), Some("low"));
         m.efforts.clear();
         assert_eq!(m.effort("high"), None);

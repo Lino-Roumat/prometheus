@@ -32,7 +32,7 @@ pub const ALL: [Setting; 9] = [
     choice("text_size", "size", &["small", "medium", "large"], "medium", "look"),
     switch("animation", "animate", "on", "look"),
     switch("show_work", "expandWork", "on", "look"),
-    choice("effort_for_new_conversations", "effort", &["off", "low", "medium", "high"], "medium", "models"),
+    choice("effort_for_new_conversations", "effort", &["off", "low", "medium", "high", "max"], "medium", "models"),
     switch("web_search_in_new_conversations", "web", "on", "web"),
     switch("memory", "memory", "on", "memory"),
     switch(CLOUD, "memoryCloud", "off", "memory"),

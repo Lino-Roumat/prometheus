@@ -55,23 +55,25 @@ impl Job {
                 tokio::select! {
                     biased;
                     _ = stop.cancelled() => None,
-                    r = self.write(draft, tools.clone()) => Some(r),
+                    r = async { if self.is_max() { self.write_max(draft, tools.clone()).await } else { self.write(draft, tools.clone()).await } } => Some(r),
                 }
             }
         };
         for t in &tools {
             t.ended(&self.answer).await;
         }
-        let (body, thinking, thinking_ms, usage) = {
+        let (best, body, thinking, thinking_ms, usage) = {
             let mut d = held(draft);
             d.stop_thinking();
-            (d.body.clone(), d.thinking.clone(), d.thinking_ms, d.usage.clone())
+            (!d.best.trim().is_empty(), d.answer().to_string(), d.thinking.clone(), d.thinking_ms, d.usage.clone())
         };
         let (state, problem, written) = match end {
             None => (if self.all.closing.load(Ordering::SeqCst) { State::Interrupted } else { State::Stopped }, None, None),
+            // Max had an answer already when something went wrong
+            Some(Err(_)) if best => (State::Done, Some(Problem::new("max_early")), None),
             Some(Err(p)) => (State::Failed, Some(p), None),
             Some(Ok(w)) if body.trim().is_empty() && !w.on_screen => (State::Failed, Some(Problem::new("empty_answer").app(&self.model.source_name)), None),
-            Some(Ok(w)) => (State::Done, w.cut_short.then(|| Problem::new("cut_short")), Some(w)),
+            Some(Ok(w)) => (State::Done, w.but.map(Problem::new), Some(w)),
         };
         // what a round took is only known at its end, so an answer that broke off has no true count
         let usage = (state == State::Done).then_some(&usage);
@@ -126,7 +128,7 @@ impl Job {
     }
 
     pub fn save(&self, draft: &Mutex<Draft>) -> Result<()> {
-        let (body, thinking) = { let d = held(draft); (d.body.clone(), d.thinking.clone()) };
+        let (body, thinking) = { let d = held(draft); (d.answer().to_string(), d.thinking.clone()) };
         self.all.store.save_progress(&self.answer, &body, &thinking)
     }
 
@@ -137,17 +139,20 @@ impl Job {
         if d.body.len() == b && d.thinking.len() == t {
             return;
         }
-        let event = Event::Words {
+        let (body, thinking): (String, String) = (d.body[b..].into(), d.thinking[t..].into());
+        let (body_at, thinking_at) = d.shown_js;
+        d.shown = (d.body.len(), d.thinking.len());
+        d.shown_js = (body_at + js_len(&body), thinking_at + js_len(&thinking));
+        let thinking_ms = d.thinking_ms;
+        drop(d);
+        (self.all.tell)(Event::Words {
             chat_id: self.chat.clone(),
             message_id: self.answer.clone(),
-            body_at: js_len(&d.body[..b]),
-            body: d.body[b..].into(),
-            thinking_at: js_len(&d.thinking[..t]),
-            thinking: d.thinking[t..].into(),
-            thinking_ms: d.thinking_ms,
-        };
-        d.shown = (d.body.len(), d.thinking.len());
-        drop(d);
-        (self.all.tell)(event);
+            body_at,
+            body,
+            thinking_at,
+            thinking,
+            thinking_ms,
+        });
     }
 }

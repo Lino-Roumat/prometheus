@@ -1,6 +1,6 @@
 //! Ollama. It loads a model by itself when a question arrives.
 
-use super::{efforts, known_efforts, launch, short_name, App, Look, Model, Route, GLANCE, LOCAL_MEMORY};
+use super::{efforts, known_efforts, launch, short_name, top_effort, App, Look, Model, Route, GLANCE, LOCAL_MEMORY};
 use crate::problem::{Problem, Result};
 use crate::wire::{http, Dialect};
 use async_trait::async_trait;
@@ -34,6 +34,7 @@ impl Ollama {
                 Value::Bool(false) => "off",
                 v => v.as_str().unwrap_or(""),
             }).collect();
+            m.top = top_effort(levels.iter().copied());
             m.efforts = match known_efforts(levels) {
                 e if !e.is_empty() => e,
                 _ if id.contains("gpt-oss") => efforts(&["low", "medium", "high"]),

@@ -1,7 +1,7 @@
 // The shapes the core sends. They mirror the Rust ones in core/src.
 
 export type Place = 'local' | 'cloud'
-export type Effort = 'off' | 'on' | 'low' | 'medium' | 'high'
+export type Effort = 'off' | 'on' | 'low' | 'medium' | 'high' | 'max'
 
 export interface Problem {
   code: string
@@ -323,6 +323,14 @@ export interface WebStatus {
   againAt: number
 }
 
+/** An answer whose pages should be opened, to see whether they work. */
+export interface TryOut {
+  ask: string
+  chatId: string
+  messageId: string
+  body: string
+}
+
 /** What became of the apps the person opened with Play, by the step that offered them. The trouble is what one
  *  wrote last when it ended and was not meant to. */
 export type Apps = Record<string, { now: 'starting' | 'open' | 'closed'; trouble: string | null }>
@@ -379,6 +387,7 @@ export type CoreEvent =
   | { type: 'app'; step: string; now: Apps[string]['now']; trouble: string | null }
   | { type: 'elsewhere' }
   | { type: 'creations'; ask: string }
+  | ({ type: 'tryout' } & TryOut)
   | { type: 'phones' }
   | { type: 'update'; update: Update }
   | { type: 'problem'; problem: Problem }

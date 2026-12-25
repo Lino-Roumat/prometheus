@@ -31,11 +31,17 @@ export const chosenEffort = (s: State): Effort => asked(s)?.effort ?? s.newEffor
 /** Whether the model may search the web in the open chat, or in the one about to start. */
 export const webOn = (s: State): boolean => asked(s)?.web ?? s.newWeb ?? s.settings.web ?? true
 
+/** What there is to choose for a model. With Max it goes over a question again and again, which any model on this PC
+ *  can do. Online that would use up the free requests of a day, or cost what forty answers cost. */
+export const offered = (m: Model): Effort[] => (m.place === 'local' ? [...(m.efforts.length ? m.efforts : ['off' as const]), 'max'] : m.efforts)
+
 /** The closest effort a model offers, the same way the core decides it. */
 export function nearestEffort(m: Model, wanted: Effort): Effort | null {
   const e = m.efforts
-  if (!e.length) return null
+  if (wanted === 'max' && m.place === 'local') return 'max'
+  if (!e.length) return m.place === 'local' ? 'off' : null
   if (e.includes(wanted)) return wanted
+  if (wanted === 'max') return e[e.length - 1]!
   if (wanted === 'off') return e[0]!
   return e.includes('on') ? 'on' : e.includes('medium') ? 'medium' : e[e.length - 1]!
 }

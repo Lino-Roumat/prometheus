@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { shell } from '../host'
-import { attempt, phoneWatchers } from '../store'
+import { phoneWatchers } from '../ears'
+import { attempt } from '../store'
 import { explain, text } from '../text'
 import type { Phone, Phones as State } from '../phone/types'
 import type { Problem } from '../types'

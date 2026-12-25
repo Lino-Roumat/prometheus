@@ -5,6 +5,7 @@ import { putBack } from './chat/drafts'
 import { asProblem, call, listen, shell } from './host'
 import { keepOwn, withOwn } from './phone/own'
 import { onPhone } from './phone/on'
+import { makers, openers, phoneWatchers } from './ears'
 import type { Apps, Chat, CoreEvent, Effort, GitHubStatus, Message, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
 import { addWords, putStep } from './words'
 
@@ -197,11 +198,6 @@ export function leave(gone: (o: OpenChat) => boolean) {
   set({ open: state.open && gone(state.open) ? left[Math.min(at, left.length - 1)] ?? null : state.open, split: left.length > 1 ? left : [] })
 }
 
-/** Parts of the screen that show which phones may come in. */
-export const phoneWatchers = new Set<() => void>()
-/** Finds what models made, when one of them asks for it. */
-export const makers = new Set<(ask: string) => void>()
-
 function onEvent(e: CoreEvent) {
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
@@ -211,6 +207,7 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'app') return set({ apps: { ...state.apps, [e.step]: e } })
   if (e.type === 'update') return heard++, set({ update: e.update })
   if (e.type === 'creations') return makers.forEach((w) => w(e.ask))
+  if (e.type === 'tryout') return openers.forEach((w) => w(e))
   if (e.type === 'phones') return phoneWatchers.forEach((w) => w())
   if (e.type === 'away') return set({ away: true })
   if (e.type === 'removed') return set({ ready: false, stuck: { code: 'phone_unknown' } })

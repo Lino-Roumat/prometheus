@@ -213,6 +213,14 @@ impl Hold {
         Hold { memory: beside(memory, tools), times: 1.0 }
     }
 
+    /// Other tools are described from now on. What was learned about this model stays.
+    pub fn beside(&mut self, memory: Option<u64>, tools: &Tools) {
+        // one that never said how much it holds was found out by asking
+        if memory.is_some() {
+            self.memory = beside(memory, tools);
+        }
+    }
+
     pub fn memory(&self) -> Option<u64> {
         self.memory.map(|m| (m as f64 / self.times) as u64)
     }

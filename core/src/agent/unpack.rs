@@ -4,7 +4,7 @@
 use super::look::{spec, word};
 use super::place::{Folder, Place};
 use super::session::{Session, State};
-use crate::tools::{At, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::fs::{self, File};
@@ -140,6 +140,9 @@ impl Unpack {
 
 #[async_trait]
 impl Tool for Unpack {
+    fn deed(&self) -> Deed {
+        Deed::Made
+    }
     fn spec(&self) -> ToolSpec {
         let names: Vec<String> = self.zips.iter().map(|(n, _)| n.clone()).collect();
         let about = format!("Unpacks a zip the person gave you into the project's folder, with everything in it, also pictures. Before that, nothing of it is in the folder. There is: {}.", few(&names));

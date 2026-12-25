@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArchivePage } from './archive/ArchivePage'
 import { CreationsPage } from './creations/CreationsPage'
 import { useAnswering } from './creations/state'
+import { useTryingOut } from './panel/tryOut'
 import { Home } from './Home'
 import { shell } from './host'
 import { SettingsPage } from './settings/SettingsPage'
@@ -73,6 +74,7 @@ function TopBar() {
 export function App() {
   useLook()
   useAnswering()
+  useTryingOut()
   return onPhone ? <PhoneApp /> : <Window />
 }
 

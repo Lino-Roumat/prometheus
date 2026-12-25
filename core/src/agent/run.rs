@@ -8,7 +8,7 @@ use super::runner::{Program, Seen};
 use super::secrets::Secrets;
 use super::session::Session;
 use crate::problem::Problem;
-use crate::tools::{At, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use regex::Regex;
 use serde_json::{json, Value};
@@ -113,6 +113,9 @@ fn shorten(text: &str, letters: usize) -> String {
 
 #[async_trait]
 impl Tool for Run {
+    fn deed(&self) -> Deed {
+        Deed::Ran
+    }
     fn spec(&self) -> ToolSpec {
         let shell = self.session.runner.as_ref().map_or("", |r| r.shell());
         let about = format!("Runs a command in {shell}, in the project's folder: tests, builds, the app itself, git. It can only write inside the project, has no internet and gets no typed answers. Set internet to true for downloads and for publishing; the person is asked first.");
@@ -190,6 +193,9 @@ fn numbered(inputs: &Value) -> Value {
 
 #[async_trait]
 impl Tool for CheckProgram {
+    fn deed(&self) -> Deed {
+        Deed::Looked
+    }
     fn spec(&self) -> ToolSpec {
         let inputs = json!({
             "program": { "type": "integer", "description": "Its number" },
@@ -213,6 +219,9 @@ pub struct StopProgram(pub Arc<Run>);
 
 #[async_trait]
 impl Tool for StopProgram {
+    fn deed(&self) -> Deed {
+        Deed::Looked
+    }
     fn spec(&self) -> ToolSpec {
         spec("stop_program", "Stops a program that still runs.", json!({ "program": { "type": "integer", "description": "Its number" } }), &["program"])
     }

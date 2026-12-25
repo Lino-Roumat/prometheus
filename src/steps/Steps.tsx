@@ -4,6 +4,7 @@ import type { Message, Step } from '../types'
 import { Icon, type IconName } from '../ui/Icon'
 import { value } from './field'
 import { kindOf } from './kinds'
+import { isPass } from './max'
 import { thoughtsIn, told } from './say'
 import './steps.css'
 
@@ -28,13 +29,14 @@ function Row({ icon, words, more }: { icon: IconName | null; words: ReactNode; m
   )
 }
 
-function Group({ steps }: { steps: Step[] }) {
+function Group({ steps, wrote }: { steps: Step[]; wrote?: string }) {
   const s = steps.at(-1)!
   const kind = kindOf(s)
   const icon = !ended(s) ? null : s.state === 'done' ? 'check' : 'close'
   const doing = (kind.doing ?? kind.now)(s)
   const words = s.state === 'running' ? doing : s.state === 'stopped' ? `${doing}, ${t.stopped}` : steps.length > 1 ? kind.together!(steps) : kind.line(s)
-  const more = steps.length > 1 ? steps.map((one) => <Group key={one.id} steps={[one]} />) : kind.more?.(s)
+  const inside = steps.length > 1 ? steps.map((one) => <Group key={one.id} steps={[one]} />) : kind.more?.(s)
+  const more = wrote ? <>{inside}<Thoughts words={wrote} now={false} /></> : inside
   return <Row icon={icon} words={words} more={more} />
 }
 
@@ -44,6 +46,8 @@ interface Part {
   thought?: string
   said?: string
   steps: Step[]
+  /** What was thought and written in a pass of Max that is over. There are many, so each opens under its line. */
+  wrote?: string
 }
 
 /** Everything in the order it happened. Steps of the same kind that follow each other are one, as long as there were no words between them. */
@@ -51,8 +55,14 @@ function partsOf(m: Message): Part[] {
   const said = told(m).before
   const thoughts = thoughtsIn(m)
   const out: Part[] = []
+  /** Puts what was thought before this place where it belongs, and gives back what stands there on its own. */
+  const alone = (at: number) => {
+    const [thought, before] = [thoughts.get(at), m.steps[at - 1]]
+    if (!thought || !isPass(before) || !ended(before!)) return thought
+    out.at(-1)!.wrote = thought
+  }
   m.steps.forEach((s, at) => {
-    const words = { thought: thoughts.get(at), said: said.get(at) }
+    const words = { thought: alone(at), said: said.get(at) }
     const quiet = !words.thought && !words.said
     // one that asks has a card of its own
     const apart = s.state === 'waiting' || s.state === 'asking'
@@ -62,7 +72,7 @@ function partsOf(m: Message): Part[] {
     if (joins) last.push(s)
     else out.push({ at, ...words, steps: apart ? [] : [s] })
   })
-  const thought = thoughts.get(m.steps.length)
+  const thought = alone(m.steps.length)
   if (thought) out.push({ at: m.steps.length, thought, steps: [] })
   return out
 }
@@ -97,7 +107,7 @@ export function Steps({ m, live, thinking }: { m: Message; live: boolean; thinki
           {p.thought && <Thoughts words={p.thought} now={thinking && p.at === m.steps.length} />}
           {p.said && <p className="said">{p.said}</p>}
           {p.steps.some((s) => value(s, 'copied')) && <Row icon="check" words={text.agent.steps.copied} more={null} />}
-          {p.steps.length > 0 && <Group steps={p.steps} />}
+          {p.steps.length > 0 && <Group steps={p.steps} wrote={p.wrote} />}
         </div>
       ))}
     </div>

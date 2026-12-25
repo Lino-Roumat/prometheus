@@ -1,6 +1,6 @@
 //! LM Studio. Its server is off until started, in LM Studio's Developer tab or with its `lms` command.
 
-use super::{known_efforts, launch, short_name, App, Look, Model, Route, GLANCE, LOADING, LOCAL_MEMORY};
+use super::{known_efforts, launch, short_name, top_effort, App, Look, Model, Route, GLANCE, LOADING, LOCAL_MEMORY};
 use crate::problem::{Problem, Result};
 use crate::wire::{http, Dialect};
 use async_trait::async_trait;
@@ -29,7 +29,9 @@ impl LmStudio {
         let most = m["max_context_length"].as_u64().unwrap_or(LOCAL_MEMORY);
         out.vision = m.pointer("/capabilities/vision") == Some(&Value::Bool(true));
         out.tools = m.pointer("/capabilities/trained_for_tool_use") != Some(&Value::Bool(false));
-        out.efforts = known_efforts(m.pointer("/capabilities/reasoning/allowed_options").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str));
+        let levels: Vec<&str> = m.pointer("/capabilities/reasoning/allowed_options").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        out.top = top_effort(levels.iter().copied());
+        out.efforts = known_efforts(levels);
         out.memory = m.pointer("/loaded_instances/0/config/context_length").and_then(Value::as_u64).or(Some(most.min(LOCAL_MEMORY)));
         out.loaded = m.pointer("/loaded_instances/0").is_some();
         Some(out)

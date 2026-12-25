@@ -1,6 +1,6 @@
 import { LEVEL } from '../chat/EffortMenu'
 import { ModelList } from '../chat/ModelMenu'
-import { choose, chosenEffort, chosenModel, nearestEffort } from '../chosen'
+import { choose, chosenEffort, chosenModel, nearestEffort, offered } from '../chosen'
 import { useApp } from '../store'
 import { text } from '../text'
 import { Bars, Icon } from '../ui/Icon'
@@ -31,7 +31,7 @@ export function ModelButton() {
         {model && effort && (
           <section className="effort" aria-label={text.box.effort}>
             <div><b>{text.box.effort}</b><small className="muted">{text.efforts[effort][1]}</small></div>
-            <Pick label={text.box.effort} value={effort} options={model.efforts.map((e) => [e, text.efforts[e][0]!])} onPick={(e) => void choose({ effort: e })} />
+            <Pick label={text.box.effort} value={effort} options={offered(model).map((e) => [e, text.efforts[e][0]!])} onPick={(e) => void choose({ effort: e })} />
           </section>
         )}
       </>}

@@ -23,8 +23,10 @@ const RESULTS: usize = 6;
 const USEFUL: u64 = 150;
 const LONGEST_QUERY: usize = 300;
 const MOST_WORDS: usize = 40;
-/// Searches in one answer. The day only has so many.
+/// Look-ups in one answer. The day only has so many searches.
 const MOST: usize = 6;
+/// The same with Max, which should know more before it answers.
+const MOST_WITH_MAX: usize = 18;
 
 /// Said right after the text of the pages, where small models still heed it.
 const CITE: &str = "These pages are newer than what you know: where they differ, the pages are right, and a product or event that is new to you is real. Write its name as the pages do. In your answer, end every sentence that uses a page with its number, for example: The bridge opened in 1932 [2]. Do not write links.";
@@ -82,6 +84,8 @@ pub struct Around<'a> {
     pub person: &'a [String],
     /// How much text the model can take in now, in tokens.
     pub room: u64,
+    /// Look-ups in one answer. The day only has so many.
+    most: usize,
 }
 
 impl Around<'_> {
@@ -137,7 +141,7 @@ impl Web {
             // small models repeat themselves, and each search counts
             return ("You already searched for exactly this. Use the results you have, or search with other words.".into(), same.clone());
         }
-        if a.before.len() >= MOST {
+        if a.before.len() >= a.most {
             return ("You have looked up enough for one answer. Answer now with what you found, and say what is missing.".into(), Looked { problem: Some(Problem::new("web_enough")), ..looked });
         }
         let recent = args["recent"].as_str().filter(|r| ["day", "week", "month", "year"].contains(r));
@@ -146,7 +150,7 @@ impl Web {
             Ok(mut hits) => {
                 hits.truncate(((a.room / USEFUL) as usize).max(3));
                 let sources = number(&hits, &a.sources());
-                let tried = if a.before.len() >= 2 { " You have searched enough: if the answer is not here, say that you did not find it." } else { "" };
+                let tried = if a.before.len() >= a.most / 3 { " You have searched enough: if the answer is not here, say that you did not find it." } else { "" };
                 (format!("{}\n{CITE}{tried}", results(&words, &hits, &sources, a.room)), Looked { sources, ..looked })
             }
             Err(p) => (explain(&p, "search the web"), Looked { problem: Some(p), ..looked }),
@@ -309,7 +313,7 @@ mod tests {
     }
 
     fn around<'a>(before: &'a [Looked], earlier: &'a [Looked], person: &'a [String]) -> Around<'a> {
-        Around { before, earlier, person, room: 1000 }
+        Around { before, earlier, person, room: 1000, most: MOST }
     }
 
     #[test]

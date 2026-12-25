@@ -160,8 +160,8 @@ impl Inside {
 
     /// What models made in the conversations this model may know of.
     async fn creations(&self, chats: &[Chat]) -> std::result::Result<Vec<creations::Creation>, String> {
-        let all = self.all.creations.all(&self.all.tell).await;
-        let mut all = all.map_err(|_| "The list of creations could not be read just now. Say so.".to_string())?;
+        let all = self.all.creations.ask(&self.all.tell, creations::PATIENCE, |ask| Event::Creations { ask }).await;
+        let mut all = all.ok_or_else(|| "The list of creations could not be read just now. Say so.".to_string())?;
         all.retain(|c| chats.iter().any(|chat| chat.id == c.chat_id));
         Ok(all)
     }

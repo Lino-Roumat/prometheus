@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod awake;
 mod fence;
 mod keys;
 mod phone;
@@ -296,6 +297,7 @@ fn main() {
                     }
                 });
                 updates::keep_looking(app.handle(), updates);
+                awake::keep(app.handle().clone());
                 let home = Arc::new(phone::Pc::new(app.handle().clone()));
                 // when the password store can't be read, no phone comes in, and everything else goes on
                 let _ = tauri::async_runtime::block_on(async { phones.open(home) });
