@@ -9,7 +9,7 @@ use super::job::{Desk, Job};
 use super::prompt;
 use crate::events::{Event, Phase};
 use crate::problem::Result;
-use crate::tools::{Next, Tools};
+use crate::tools::{Next, Tools, CALCULATE};
 use crate::wire::{self, Ended, Request, ToolCall, Turn};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -28,7 +28,7 @@ const CUTS: usize = 3;
 const REFUSALS: usize = 4;
 /// Words between steps that are no longer than this only say what comes next.
 const ASIDE: usize = 300;
-/// The same call this many times in a row, and it won't stop by itself.
+/// The same call, or the same result of a calculation, this many times in a row, and it won't stop by itself.
 const LOST: usize = 5;
 
 /// Prometheus speaks, not the person.
@@ -46,8 +46,11 @@ fn after_cut(during: Option<&str>) -> String {
 fn is_lost(turns: &[Turn], calls: &[ToolCall], tools: &Tools) -> bool {
     let [call] = calls else { return false };
     let may = tools.iter().any(|t| t.repeats() && t.spec().name == call.name);
-    let same = turns.iter().rev().filter_map(|t| t.of.as_ref()).take_while(|c| c.name == call.name && c.inputs == call.inputs).count();
-    !may && same + 1 >= LOST
+    let before = || turns.iter().rev().filter_map(|t| t.of.as_ref().map(|c| (c, &t.text))).take_while(|(c, _)| c.name == call.name);
+    let same = before().take_while(|(c, _)| c.inputs == call.inputs).count();
+    // a small model writes the same mistake again and again in other words
+    let stuck = call.name == CALCULATE && before().zip(before().skip(1)).take_while(|((_, a), (_, b))| a == b).count() + 1 >= LOST;
+    !may && (same + 1 >= LOST || stuck)
 }
 
 /// How an answer came to its end.

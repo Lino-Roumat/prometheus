@@ -54,6 +54,26 @@ pub fn run(code: &str) -> Result<String, String> {
     })
 }
 
+/// The same, but as kind as the console of a browser: a name may be declared twice, and `return` gives the result. Small
+/// models write both, and do it again after an error.
+fn run_kindly(code: &str) -> Result<String, String> {
+    let mut code = code.to_string();
+    for _ in 0..2 {
+        let why = match run(&code) {
+            Err(why) if why.contains("return not in a function") => why,
+            Err(why) if why.contains("redefinition of lexical identifier") => why,
+            done => return done,
+        };
+        // neither can be read as a program at all, so nothing of it was done yet
+        code = if why.contains("return") { format!("(() => {{\n{code}\n}})()") } else { code.lines().map(with_var).collect::<Vec<_>>().join("\n") };
+    }
+    run(&code)
+}
+
+fn with_var(line: &str) -> String {
+    ["const ", "let "].iter().find_map(|w| line.strip_prefix(w)).map_or(line.into(), |rest| format!("var {rest}"))
+}
+
 /// What was printed, or else the value of the last line.
 fn printed<'js>(c: &Ctx<'js>, last: Js<'js>) -> rquickjs::Result<String> {
     c.globals().get::<_, Function>("__said")?.call((last,))
@@ -95,7 +115,7 @@ impl Tool for Calculate {
             name: CALCULATE,
             about: "Runs JavaScript and returns what it prints. Use it for every calculation, date, count and order of letters or words, and to try out code or go through all cases, because that goes wrong in your head.".into(),
             inputs: json!({ "type": "object", "required": ["javascript"], "properties": {
-                "javascript": { "type": "string", "description": "The code, in JavaScript and not in Python. It prints with console.log and has no imports, files or web page. Months begin with 0." } } }),
+                "javascript": { "type": "string", "description": "The code, in JavaScript and not in Python. It prints with console.log and has no imports, files or web page. Months begin with 0. To add days: const d = new Date('2024-03-01'); d.setDate(d.getDate() + 10); console.log(d)" } } }),
         }
     }
 
@@ -119,7 +139,7 @@ impl Tool for Calculate {
         }
         let (python, months) = (is_python(&code), forgets_the_months(&code));
         let (done, day) = tokio::task::spawn_blocking(move || {
-            let done = run(&code);
+            let done = run_kindly(&code);
             let day = done.as_ref().ok().and_then(|said| day_in(&code, said));
             (done, day)
         })
@@ -169,6 +189,15 @@ mod tests {
         assert_eq!(day_in("new Date(2019, 2, 14).getDay()", "4").as_deref(), Some("(getDay() is 4 on a Thursday.)"));
         assert_eq!((day_in("2 + 2", "4"), day_in("d.getDay()", "9")), (None, None));
         assert!(forgets_the_months("d.getMonth() + '-'") && !forgets_the_months("d.getMonth() + 1"));
+    }
+
+    #[test]
+    fn a_name_twice_and_a_return_are_forgiven() {
+        let code = "const year = 2025;\nconst year = year + 1;\nreturn `It is ${year}`;";
+        assert!(run(code).is_err());
+        assert_eq!(run_kindly(code).as_deref(), Ok("It is 2026"));
+        assert_eq!(run_kindly("return 2 + 2").as_deref(), Ok("4"));
+        assert!(run_kindly("let a = 1;\nnothing.here").unwrap_err().contains("not defined"));
     }
 
     #[test]
