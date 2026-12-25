@@ -12,14 +12,14 @@ export function doneIn(s: Step): string {
   switch (field(s, 'did')) {
     case 'add': return what === 'file' && field(s, 'place') ? t.addedTo(field(s, 'place')!) : t.added[what] ?? text.steps.worked
     case 'remove': return t.removed(what, field(s, 'how') ?? '', namesOf(s).length)
-    default: return what === 'setting' ? `${t.setting(namesOf(s)[0] ?? '')}: ${t.value(to)}` : t.changed(what, field(s, 'field') ?? '', to)
+    default: return what === 'update' ? t.version(namesOf(s)[0] ?? '') : what === 'setting' ? `${t.setting(namesOf(s)[0] ?? '')}: ${t.value(to)}` : t.changed(what, field(s, 'field') ?? '', to)
   }
 }
 
 function line(s: Step): string {
   if (s.state === 'refused') return t.refused
   if (s.state === 'failed') return value(s, 'go') ? t.yours : t.notDone
-  return value(s, 'same') ? t.same : value(s, 'undone') ? `${doneIn(s)}. ${t.undone}` : doneIn(s)
+  return value(s, 'same') ? (field(s, 'what') === 'update' ? t.newest : t.same) : value(s, 'undone') ? `${doneIn(s)}. ${t.undone}` : doneIn(s)
 }
 
 const doing = (now: string): Kind => ({
@@ -33,6 +33,6 @@ const doing = (now: string): Kind => ({
 export const insideKinds: Record<string, Kind> = {
   look_in_prometheus: { mood: 'search', now: (s) => t.now.look(field(s, 'what') ?? ''), line: (s) => (s.state === 'failed' ? t.notDone : t.looked(field(s, 'what') ?? '')) },
   add_to_prometheus: doing(t.now.add),
-  change_in_prometheus: doing(t.now.change),
+  change_in_prometheus: { ...doing(t.now.change), now: (s) => (field(s, 'what') === 'update' ? t.now.update : t.now.change) },
   remove_from_prometheus: doing(t.now.remove),
 }

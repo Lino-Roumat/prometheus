@@ -8,6 +8,7 @@ mod ollama;
 mod online;
 mod runner;
 mod script;
+mod shop;
 mod strata;
 mod web;
 mod tool;
@@ -16,6 +17,7 @@ mod yard;
 pub use github::{GitHub, Said};
 pub use harbour::git;
 pub use runner::Unfenced;
+pub use shop::Shop;
 pub use tool::LookUp;
 
 use axum::Router;
@@ -75,6 +77,8 @@ pub struct World {
     pub online: String,
     /// Only there when it was asked for: it needs git.
     pub github: Option<Arc<GitHub>>,
+    /// Has a newer Prometheus when "update" was asked for.
+    pub shop: Arc<Shop>,
     /// Holds the addresses of the closed apps.
     _closed: Vec<TcpSocket>,
 }
@@ -118,6 +122,6 @@ impl World {
             github: GitHub::site(&site),
         };
         let online = serve(online::routes(s())).await;
-        World { state, addresses, online, github, _closed: closed.into_inner().unwrap() }
+        World { shop: Arc::new(Shop(open.contains(&"update"))), state, addresses, online, github, _closed: closed.into_inner().unwrap() }
     }
 }

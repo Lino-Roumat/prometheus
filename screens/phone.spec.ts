@@ -259,7 +259,6 @@ test('the phone keeps its own look, and can leave', async ({ page: pc, add }) =>
   await phone.reload()
   await expect(phone.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(phone.getByRole('region', { name: 'Coding agent' })).toContainText('Only on the PC')
-  await expect(phone.getByRole('button', { name: 'Check for updates' })).toHaveCount(0)
   await button(phone, 'Disconnect').tap()
   await dialog(phone).getByRole('button', { name: 'Disconnect' }).tap()
   // the app then shows its own page

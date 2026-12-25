@@ -62,7 +62,7 @@ async function again() {
   news?.close()
   const late = setTimeout(() => tell({ type: 'away' }), PATIENCE)
   try {
-    for (let wait = 500; ; wait = Math.min(wait * 1.6, 15_000)) {
+    for (let wait = 500; ; wait = Math.min(wait * 1.6, 5000)) {
       try {
         await hello()
         await open()

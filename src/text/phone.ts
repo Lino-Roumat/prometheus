@@ -42,7 +42,6 @@ export const phone = {
     showWorkAbout: 'Show its thoughts and steps as the model works. Tap its status to show or hide them anytime.',
     dataAbout: 'Saved in one folder on your PC, not on this phone.',
     copies: 'You open the folder on the PC',
-    updates: 'The phone always shows the version of your PC. You install updates there.',
     app: 'The Prometheus app',
     appNow: (version: string) => `Version ${version}.`,
     appOld: (version: string) => `Version ${version}. There is a newer one that fits your PC better.`,
@@ -85,6 +84,17 @@ export const phone = {
     tailscale: ['Is Tailscale on, on both?', 'It is the private link between this phone and your PC.'],
     now: 'Try now',
     asking: 'Asking your PC…',
+  },
+
+  /** A new version of Prometheus on the PC, seen from the phone. */
+  updates: {
+    ready: (v: string) => `Version ${v} is ready. Prometheus restarts on your PC, and this phone comes back by itself.`,
+    here: (v: string) => `Version ${v} is ready`,
+    hereAbout: 'For your PC',
+    now: 'Update now',
+    title: 'Updating Prometheus',
+    about: (v: string) => `Your PC is installing version ${v} and then opens Prometheus again. You don’t have to do anything.`,
+    back: 'This page comes back by itself.',
   },
 
   /** In Settings, on the PC. */

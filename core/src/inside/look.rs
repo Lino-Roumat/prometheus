@@ -190,6 +190,7 @@ impl Look {
         }
         let usual = store.setting("model").map_err(broke)?.and_then(|k| self.0.all.hub.model(k.as_str()?).ok()).map_or("the one used last".into(), |m| m.name);
         lines.push(format!("- {}: {usual} (the name of a model)", settings::MODEL));
+        lines.push(format!("- version of Prometheus itself: {} (to look for a newer one, use change_in_prometheus with what: update)", crate::update::CURRENT));
         lines.push("Only the person can turn running programs on or off, add a phone, export everything or open the daily copies. They do that in Settings.".into());
         Ok((lines.join("\n"), json!({ "go": { "view": "settings" } })))
     }

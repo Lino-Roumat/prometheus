@@ -1,3 +1,4 @@
+import { onPhone } from './phone/on'
 import { set, useApp } from './store'
 import { explain, text } from './text'
 import { takeTour } from './tour/state'
@@ -28,11 +29,11 @@ export function Notice() {
 }
 
 function Updated() {
-  const went = useApp((s) => s.update?.went)
+  const went = useApp((s) => s.update.went)
   if (!went) return null
   return (
     <div className="notice" role="status">
-      <div>{went.well ? text.updates.done(went.version) : text.updates.failed(went.version)}</div>
+      <div>{went.well ? text.updates.done(went.version) : text.updates.failed(went.version, onPhone ? text.phone.updates.now : text.updates.restart)}</div>
       {went.well && <button type="button" className="quiet" onClick={() => takeTour()}>{text.tour.title}</button>}
       <IconButton icon="close" size={16} label={text.close} onClick={() => void seenUpdate()} />
     </div>

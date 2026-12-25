@@ -4,6 +4,11 @@ import type { Page } from 'playwright/test'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const about = (page: Page) => page.getByRole('region', { name: 'About' })
 const restart = 'Restart to update'
+/** What the screen reads at its start says this about new versions. */
+const saysAtStart = (page: Page, update: () => object) => page.route('**/api/call/start', async (route) => {
+  const response = await route.fetch()
+  await route.fulfill({ response, json: { ...await response.json(), update: update() } })
+})
 
 test('a new version is fetched, and one button restarts into it', async ({ page, open }) => {
   await open('ollama,update')
@@ -22,6 +27,16 @@ test('a new version is fetched, and one button restarts into it', async ({ page,
   await expect(button(page, restart)).toBeEnabled()
 })
 
+test('a model that is asked gets it, and leaves the restart to the person', async ({ page, open }) => {
+  await open('strata,update')
+  await ask(page, 'Use: change_in_prometheus {"what":"update","to":"newest"}')
+  const did = answer(page).getByRole('region', { name: 'What was done in Prometheus' })
+  await expect(did).toContainText('Got version 99.0.0')
+  await expect(did.getByRole('button')).toHaveText([restart])
+  await did.getByRole('button').click()
+  await expect(page.getByRole('alert')).toContainText('Windows could not start the installer')
+})
+
 test('there may be nothing new, and the person can turn updates off', async ({ page, open }) => {
   await open('ollama')
   await button(page, 'Settings').click()
@@ -36,7 +51,7 @@ test('there may be nothing new, and the person can turn updates off', async ({ p
 })
 
 test('trouble is told to someone who asked', async ({ page, open }) => {
-  await page.route('**/api/shell/update', (route) => route.fulfill({ json: { state: 'trouble', problem: { code: 'update_network' }, went: null } }))
+  await saysAtStart(page, () => ({ state: 'trouble', problem: { code: 'update_network' }, went: null }))
   await open('ollama')
   await button(page, 'Settings').click()
   await expect(about(page)).toContainText('Could not reach GitHub.')
@@ -45,9 +60,9 @@ test('trouble is told to someone who asked', async ({ page, open }) => {
 
 test('after the restart the person is where they were', async ({ page, open }) => {
   let went: object | null = null
-  await page.route('**/api/shell/update', (route) => route.fulfill({ json: { state: went ? 'idle' : 'ready', version: '99.0.0', went } }))
+  await saysAtStart(page, () => ({ state: went ? 'idle' : 'ready', version: '99.0.0', went }))
   // the app is gone before it could answer
-  await page.route('**/api/shell/install_update', () => {})
+  await page.route('**/api/call/install_update', () => {})
   await open('ollama')
   await box(page).fill('for another chat')
   await button(page, 'New chat').click()

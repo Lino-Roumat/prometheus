@@ -34,11 +34,14 @@ export const inside = {
     add: 'Adding it',
     change: 'Changing it',
     remove: 'Tidying up',
+    update: 'Looking for a new version',
   },
   looked: (what: string) => ({ conversations: 'Looked at your chats', projects: 'Looked at your projects', creations: 'Looked at your creations', memory: 'Looked at what it remembers', settings: 'Looked at your settings', models: 'Looked at your models', connectors: 'Looked at your connectors' })[what] ?? 'Looked around in Prometheus',
   notDone: 'Could not do it',
   refused: 'You said no, so nothing was changed',
   same: 'It was like that already',
+  newest: 'It is the newest version already',
+  version: (v: string) => `Got version ${v}`,
 
   /** What was done, in a few words. The name stands under it. */
   added: { conversation: 'Started a chat', project: 'Made a project', file: 'Added a file to the project', memory: 'Remembered' } as Record<string, string>,

@@ -3,9 +3,11 @@
 //!
 //! 1. `github.rs` knows what is published, and gets it.
 //! 2. `shelf.rs` keeps what was fetched, starts its installer, and knows how that went.
-//! 3. This file knows what is going on right now, and tells the screen.
+//! 3. `going.rs` makes room for the installer when the person asks for it.
+//! 4. This file knows what is going on right now, and tells the screens.
 
 mod github;
+mod going;
 mod shelf;
 
 pub use github::GitHub;
@@ -22,8 +24,9 @@ use shelf::Shelf;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+use tokio::task::JoinHandle;
 
-const CURRENT: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const CURRENT: &str = env!("CARGO_PKG_VERSION");
 /// The start of the app has enough to do already.
 const FIRST_LOOK: Duration = Duration::from_secs(20);
 const NEXT_LOOK: Duration = Duration::from_secs(4 * 3600);
@@ -94,6 +97,8 @@ pub enum Stage {
     Fetching { version: String, percent: u64 },
     /// It is on this PC, and only a restart is missing.
     Ready { version: String },
+    /// The app closes for it in a moment.
+    Leaving { version: String },
     Trouble { problem: Problem },
 }
 
@@ -120,7 +125,7 @@ pub struct Updates {
 }
 
 impl Updates {
-    /// `folder` is only for this. It isn't the one with the saved data. `tell` reaches the screen on this PC only.
+    /// `folder` is only for this. It isn't the one with the saved data.
     pub fn new(folder: PathBuf, source: Arc<dyn Source>, tell: Tell) -> Self {
         let shelf = Shelf::new(folder);
         let went = shelf.went();
@@ -142,20 +147,49 @@ impl Updates {
     }
 
     fn say(&self, stage: Stage) {
-        let mut now = self.state();
-        if now.stage != stage {
-            now.stage = stage;
-            let update = now.clone();
-            drop(now);
-            (self.tell)(Event::Update { update });
+        let now = self.state();
+        // nothing that is found out meanwhile may take the place of that
+        if now.stage != stage && !matches!(now.stage, Stage::Leaving { .. }) {
+            self.change(now, stage);
         }
+    }
+
+    fn change(&self, mut now: MutexGuard<'_, Update>, stage: Stage) {
+        now.stage = stage;
+        let update = now.clone();
+        drop(now);
+        (self.tell)(Event::Update { update });
+    }
+
+    /// The app closes for the version that is ready. Every screen hears it.
+    fn leave(&self) -> Result<()> {
+        let now = self.state();
+        match now.stage.clone() {
+            Stage::Ready { version } => Ok(self.change(now, Stage::Leaving { version })),
+            Stage::Leaving { .. } => Err(Problem::new("update_busy")),
+            _ => Err(Problem::new("update_none")),
+        }
+    }
+
+    /// It could not go in, and the app stays open.
+    fn stay(&self) {
+        let stage = self.waiting();
+        self.change(self.state(), stage);
+    }
+
+    fn waiting(&self) -> Stage {
+        self.shelf.waiting().map_or(Stage::Idle, |r| Stage::Ready { version: r.version })
     }
 
     /// Looks for a newer version and gets it. When the person didn't ask, trouble is kept quiet: the next look
     /// may go better.
     pub async fn look(&self, asked: bool) {
-        // someone is looking already, and says how it goes
-        let Ok(_one) = self.looking.try_lock() else { return };
+        let _one = match self.looking.try_lock() {
+            Ok(one) => one,
+            // whoever asked waits for what is under way, and then for a look of their own
+            Err(_) if asked => self.looking.lock().await,
+            Err(_) => return,
+        };
         let before = self.now().stage;
         if asked {
             self.say(Stage::Looking);
@@ -169,6 +203,12 @@ impl Updates {
             (None, Err(_)) if matches!(before, Stage::Ready { .. }) => Stage::Idle,
             (None, Err(_)) => before,
         });
+    }
+
+    /// The same because someone asked, and to its end also when they go away meanwhile.
+    pub fn look_now(self: &Arc<Self>) -> JoinHandle<()> {
+        let me = self.clone();
+        tokio::spawn(async move { me.look(true).await })
     }
 
     async fn fetch(&self) -> Result<()> {

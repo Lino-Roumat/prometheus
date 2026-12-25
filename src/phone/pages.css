@@ -16,6 +16,8 @@
 .line > span > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .line b { font-size: .90625rem; font-weight: 400; }
 .line small { color: var(--mu); }
+.new-version { margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+.new-version .button { flex: none; }
 
 /* a page over everything, with one button at the bottom */
 .phone-whole { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); }

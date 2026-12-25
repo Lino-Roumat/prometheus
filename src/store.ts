@@ -3,7 +3,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import { putBack } from './chat/drafts'
 import { asProblem, call, listen, shell } from './host'
-import { keepLook, withOwnLook } from './phone/look'
+import { keepOwn, withOwn } from './phone/own'
 import { onPhone } from './phone/on'
 import type { Apps, Chat, CoreEvent, Effort, GitHubStatus, Message, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
 import { addWords, putStep } from './words'
@@ -53,10 +53,7 @@ export interface State {
   downloads: Record<string, { repo: string; percent: number | null }>
   /** The answer after which something was just remembered. */
   justSaved: string | null
-  /** null on a phone, and until it is known. */
-  update: Update | null
-  /** Prometheus is about to close for a new version. */
-  restarting: boolean
+  update: Update
   /** On a phone: the PC doesn't answer. */
   away: boolean
   /** On a phone: it was added just now. */
@@ -64,8 +61,8 @@ export interface State {
 }
 
 let state: State = {
-  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], waiting: [], asking: [], opening: false, open: null, split: [], sources: null, settings: withOwnLook({}), favourites: [],
-  presets: [], version: '', apps: {}, notice: null, putAway: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, update: null, restarting: false, away: false, welcome: false,
+  ready: false, stuck: null, view: 'home', chats: [], projects: [], projectId: null, busy: [], waiting: [], asking: [], opening: false, open: null, split: [], sources: null, settings: withOwn({}), favourites: [],
+  presets: [], version: '', apps: {}, notice: null, putAway: null, newModel: null, newEffort: null, newWeb: null, justSaved: null, programs: null, github: null, downloads: {}, update: { state: 'idle', went: null }, away: false, welcome: false,
 }
 const watchers = new Set<() => void>()
 
@@ -110,7 +107,7 @@ export async function start() {
   await load()
 }
 
-/** How often an answer ended or asked something, or a chat changed. */
+/** How often an answer ended or asked something, a chat changed, or something was said about a new version. */
 let heard = 0
 
 /** Reads everything. News that came meanwhile is newer than what was read: it stays, and everything is read once more. */
@@ -120,8 +117,8 @@ async function readAll(): Promise<{ read: Start; newer: boolean }> {
   const newer = before !== heard
   // a list of chats that is still on its way was read before this one
   changes++
-  const { busy, waiting, asking, chats } = state
-  return { read: { ...read, ...(newer && state.ready && { busy, waiting, asking, chats }) }, newer }
+  const { busy, waiting, asking, chats, update } = state
+  return { read: { ...read, ...(newer && state.ready && { busy, waiting, asking, chats, update }) }, newer }
 }
 
 async function load() {
@@ -130,8 +127,9 @@ async function load() {
     const all = await readAll()
     newer = all.newer
     // what was typed before an update must be there when the message boxes are drawn
-    if (!onPhone) putBack(all.read.settings.back?.words ?? {})
-    set({ ...all.read, settings: withOwnLook(all.read.settings), ready: true, stuck: null, away: false })
+    const settings = withOwn(all.read.settings)
+    putBack(settings.back?.words ?? {})
+    set({ ...all.read, settings, ready: true, stuck: null, away: false })
   } catch (e) {
     return set({ stuck: asProblem(e) })
   }
@@ -151,8 +149,8 @@ async function renew(): Promise<void> {
     const s = all.read
     if (all.newer) again = true
     // the PC was updated meanwhile, and this screen belongs to the older version
-    if (onPhone && s.version !== state.version) return location.reload()
-    set({ ...s, settings: withOwnLook(s.settings), notice: state.notice ?? s.notice, away: false })
+    if (onPhone && s.version !== state.version) return set({ update: { state: 'leaving', version: s.version, went: null } }), location.reload()
+    set({ ...s, settings: withOwn(s.settings), notice: state.notice ?? s.notice, away: false })
     leave((o) => !s.chats.some((c) => c.id === o.chat.id))
     const { projectId, view } = state
     if (projectId && !s.projects.some((p) => p.id === projectId)) goTo('projects')
@@ -207,9 +205,10 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'chat') return putChat(e.chat)
   if (e.type === 'problem') return set({ notice: e.problem })
   if (e.type === 'models') return void lookForModels()
-  if (e.type === 'elsewhere') return void renew()
+  // while the PC closes for a new version, it has nothing more to say
+  if (e.type === 'elsewhere') return void (state.update.state !== 'leaving' && renew())
   if (e.type === 'app') return set({ apps: { ...state.apps, [e.step]: e } })
-  if (e.type === 'update') return set({ update: e.update })
+  if (e.type === 'update') return heard++, set({ update: e.update })
   if (e.type === 'creations') return makers.forEach((w) => w(e.ask))
   if (e.type === 'phones') return phoneWatchers.forEach((w) => w())
   if (e.type === 'away') return set({ away: true })
@@ -395,5 +394,5 @@ export function lookForModels(): Promise<void> {
 
 export async function saveSetting(change: Settings) {
   set({ settings: { ...state.settings, ...change } })
-  for (const [key, value] of Object.entries(keepLook(change))) await attempt(call('set', { key, value }))
+  for (const [key, value] of Object.entries(keepOwn(change))) await attempt(call('set', { key, value }))
 }

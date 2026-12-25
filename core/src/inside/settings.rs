@@ -62,6 +62,12 @@ pub fn find(name: &str) -> Option<&'static Setting> {
     })
 }
 
+/// The one setting that can be this, when a small model gives the value alone: only the theme can be dark.
+pub fn only(to: &Value) -> Option<&'static Setting> {
+    let mut fitting = ALL.iter().filter(|s| !s.options.is_empty() && s.read(to).is_ok());
+    fitting.next().filter(|_| fitting.next().is_none())
+}
+
 /// "On", true and 1 are the same to a person.
 pub fn on(to: &Value) -> Option<bool> {
     match to {
@@ -113,6 +119,9 @@ mod tests {
             assert_eq!(find(said).map(|s| s.name), Some(name), "{said}");
         }
         assert!(find("volume").is_none());
+        for (to, name) in [(json!("Dark"), Some("theme")), (json!("large"), Some("text_size")), (json!("medium"), None), (json!("pink"), None), (json!(true), None)] {
+            assert_eq!(only(&to).map(|s| s.name), name, "{to}");
+        }
         assert_eq!(find("theme").unwrap().read(&json!("Dark")).unwrap().1, "dark");
         assert_eq!(find("memory").unwrap().read(&json!("false")).unwrap(), (json!(false), "off".into()));
         assert_eq!(find("theme").unwrap().read(&json!("pink")).unwrap_err(), "light, dark, windows");

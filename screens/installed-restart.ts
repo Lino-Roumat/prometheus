@@ -1,5 +1,6 @@
 // An update of the installed app. "press" writes something without sending it, then presses the button of the
-// version that is ready. "went" checks that the app came back and says so. With "back", what was written must be
+// version that is ready. "ask" does the same without the button: the screen only hears that the app closes, as when
+// a phone asks for it. "went" checks that the app came back and says so. With "back", what was written must be
 // there too.
 
 import { installedApp } from './installed.ts'
@@ -12,6 +13,14 @@ if (process.argv[2] === 'press') {
   await box.fill(words)
   await app.getByRole('button', { name: 'Restart to update', exact: true }).click({ timeout: 15_000 })
   console.log('Pressed the button')
+  process.exit(0)
+}
+if (process.argv[2] === 'ask') {
+  await app.getByRole('button', { name: 'Restart to update', exact: true }).waitFor({ timeout: 15_000 })
+  await box.fill(words)
+  // the answer gets here before the app is gone
+  await app.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('call', { name: 'install_update', args: {} }))
+  console.log('The app said that it closes')
   process.exit(0)
 }
 await app.getByRole('status').filter({ hasText: 'Prometheus is now version' }).waitFor({ timeout: 15_000 })

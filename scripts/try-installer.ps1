@@ -90,7 +90,7 @@ if ($before) {
   if ($LASTEXITCODE -ne 0) { throw 'The tour of this version did not begin by itself' }
 }
 
-# An update the way the app does it: first at a start, then with the button. There is nothing newer than this
+# An update the way the app does it: first at a start, then with the button, then asked for the way a phone does. There is nothing newer than this
 # version yet, so the app is told to take the same one again.
 $env:PROMETHEUS_CHECK_UPDATE = '1'
 function Offer {
@@ -112,22 +112,24 @@ node screens/installed-restart.ts went
 if ($LASTEXITCODE -ne 0) { throw 'The app does not say that it was updated' }
 if ((Copies) -ne $copies + 1) { throw 'No copy was made before the update' }
 
-Close-App $run
-Offer
-$run = Open-App
-Remove-Item $ready
-node screens/installed-restart.ts press
-if ($LASTEXITCODE -ne 0) { throw 'There is no button for the update' }
-if (-not $run.WaitForExit(30000)) { throw 'The app did not close for its update' }
-$run = Wait-Again 'The button'
-node screens/installed-restart.ts went back
-if ($LASTEXITCODE -ne 0) { throw 'The app did not come back the way it was' }
+foreach ($how in 'press', 'ask') {
+  Close-App $run
+  Offer
+  $run = Open-App
+  Remove-Item $ready
+  node screens/installed-restart.ts $how
+  if ($LASTEXITCODE -ne 0) { throw "The update could not be started: $how" }
+  if (-not $run.WaitForExit(30000)) { throw "The app did not close for its update: $how" }
+  $run = Wait-Again "The update ($how)"
+  node screens/installed-restart.ts went back
+  if ($LASTEXITCODE -ne 0) { throw "The app did not come back the way it was: $how" }
+}
 Remove-Item Env:PROMETHEUS_CHECK_UPDATE
 if ($before) {
   node screens/installed-update.ts read
   if ($LASTEXITCODE -ne 0) { throw "What was saved in $before is gone" }
 }
-Write-Host 'Updated itself at a start and with the button.'
+Write-Host 'Updated itself at a start, with the button and the way a phone asks for it.'
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

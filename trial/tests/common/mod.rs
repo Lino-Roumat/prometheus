@@ -3,9 +3,10 @@
 pub mod boat;
 pub mod game;
 
-use prometheus_core::events::Event;
+use prometheus_core::events::{Event, Tell};
 use prometheus_core::secrets::InMemory;
 use prometheus_core::tools::Tools;
+use prometheus_core::update::Updates;
 use prometheus_core::{problem::Problem, App, Config};
 use prometheus_trial::sim::{Unfenced, World, KEY};
 use serde_json::{json, Value};
@@ -27,8 +28,9 @@ pub fn open(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>) -> Ap
 
 pub fn open_with(folder: &Path, world: &World, events: &Arc<Mutex<Vec<Event>>>, tools: Tools) -> App {
     let events = events.clone();
-    let tell = Arc::new(move |e| events.lock().unwrap().push(e));
-    App::open(Config { folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell, tools, runner: Some(Arc::new(Unfenced { on: true.into() })) }).unwrap()
+    let tell: Tell = Arc::new(move |e| events.lock().unwrap().push(e));
+    let updates = Arc::new(Updates::new(folder.join("updates"), world.shop.clone(), tell.clone()));
+    App::open(Config { updates, folder: folder.into(), secrets: Arc::new(InMemory::default()), addresses: world.addresses.clone(), tell, tools, runner: Some(Arc::new(Unfenced { on: true.into() })) }).unwrap()
 }
 
 /// How long something may take before a test gives up. On a computer that has just started, Windows once took

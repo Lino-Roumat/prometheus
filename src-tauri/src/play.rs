@@ -4,7 +4,7 @@
 //! Such a window reaches its own page and nothing else: no other server on this PC, and the internet only
 //! when the Play button said so. It can't call Prometheus either, see `from_the_screen` in main.rs.
 
-use crate::{core, Core, Updates};
+use crate::{core, Calls, Core};
 use prometheus_core::agent::apps::{Now, Opened, Shows};
 use prometheus_core::agent::page;
 use prometheus_core::events::Event;
@@ -27,8 +27,8 @@ pub struct Folders(Mutex<HashMap<String, PathBuf>>);
 
 /// Opens what a step offered, or brings it to the front.
 #[tauri::command]
-pub async fn play(updates: State<'_, Updates>, app: AppHandle, core_: State<'_, Core>, id: String) -> Result<()> {
-    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
+pub async fn play(calls: State<'_, Calls>, app: AppHandle, core_: State<'_, Core>, id: String) -> Result<()> {
+    let _running = calls.begin()?;
     let core = core(&core_)?;
     let Some(opened) = core.play(&id).await? else { return Ok(()) };
     if opened.shows == Shows::Own {
