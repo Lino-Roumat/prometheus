@@ -3,7 +3,7 @@
 use super::{by_name, told};
 use crate::chat::Answers;
 use crate::store::{Chat, State};
-use crate::tools::{At, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
@@ -35,6 +35,9 @@ impl Read {
 
 #[async_trait]
 impl Tool for Read {
+    fn deed(&self) -> Deed {
+        Deed::Looked
+    }
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "read_thread",

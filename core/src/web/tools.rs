@@ -1,11 +1,11 @@
 //! Searching as a model meets it: two tools, and a few lines on when and how. The words are few because
 //! small models pay for each of them. Try any change to them on a real small model as well.
 
-use super::{recalled, Around, Looked, Web};
+use super::{recalled, Around, Looked, Web, MOST, MOST_WITH_MAX};
 use crate::models::{Model, Place};
 use crate::problem::Result;
 use crate::store::{Step, Store};
-use crate::tools::{At, Outcome, Tool, ToolSpec, Tools};
+use crate::tools::{At, Deed, Outcome, Tool, ToolSpec, Tools};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -28,13 +28,13 @@ const HOW: &str = "You can search the web with web_search. What you know is old:
 Search one thing at a time. If the pages do not say it, tell the person so.";
 
 /// The tools for one answer, with results as long as this model can take in.
-pub fn offered(web: &Arc<Web>, store: &Arc<Store>, model: &Model) -> Tools {
+pub fn offered(web: &Arc<Web>, store: &Arc<Store>, model: &Model, max: bool) -> Tools {
     let memory = match model.place {
         // most local models are run with much less than they could hold
         Place::Local => model.memory.unwrap_or(u64::MAX).min(16_384),
         Place::Cloud => model.memory.unwrap_or(32_768),
     };
-    let new = |act, room| Arc::new(Lookup { web: web.clone(), store: store.clone(), act, room }) as Arc<dyn Tool>;
+    let new = |act, room| Arc::new(Lookup { web: web.clone(), store: store.clone(), act, room, most: if max { MOST_WITH_MAX } else { MOST } }) as Arc<dyn Tool>;
     vec![new(SEARCH, (memory / 8).clamp(600, 3000)), new(READ, (memory / 4).clamp(1000, 10_000))]
 }
 
@@ -48,6 +48,8 @@ struct Lookup {
     store: Arc<Store>,
     act: &'static str,
     room: u64,
+    /// Look-ups in one answer.
+    most: usize,
 }
 
 impl Lookup {
@@ -68,6 +70,9 @@ impl Lookup {
 
 #[async_trait]
 impl Tool for Lookup {
+    fn deed(&self) -> Deed {
+        Deed::Looked
+    }
     fn spec(&self) -> ToolSpec {
         let (about, inputs) = if self.act == SEARCH {
             (
@@ -98,7 +103,7 @@ impl Tool for Lookup {
             Ok(all) => all,
             Err(p) => return Outcome::failed("This did not work.", json!({ "what": "", "sources": [], "problem": p })),
         };
-        let around = Around { before: &before, earlier: &earlier, person: &person, room: self.room };
+        let around = Around { before: &before, earlier: &earlier, person: &person, room: self.room, most: self.most };
         let (said, looked) = if self.act == SEARCH { self.web.search(&inputs, &around).await } else { self.web.read(&inputs, &around).await };
         let shown = serde_json::to_value(&looked).unwrap_or_default();
         match looked.problem {

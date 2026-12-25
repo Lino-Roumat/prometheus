@@ -6,14 +6,25 @@ use serde_json::Value;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
+/// How much of one try is shown and kept, in letters. An answer with Max has many of them.
+const LONGEST_TRY: usize = 40_000;
+
 #[derive(Default)]
 pub struct Draft {
     pub body: String,
     pub thinking: String,
+    /// What the model writes now is not the answer yet, so it stands among its thoughts. See max/mod.rs.
+    pub trying: bool,
+    /// The best answer so far while it goes on trying. It counts when the person stops, or something breaks.
+    pub best: String,
     /// How much of each the screen already has, in bytes.
     pub shown: (usize, usize),
+    /// The same as the screen counts. Counting all of it again for each new word takes long with Max.
+    pub shown_js: (usize, usize),
     /// Where this round began in each. A round is what a model writes before it uses tools or ends.
     round: (usize, usize),
+    /// What was thought and written in this round.
+    now: (String, String),
     calls: Vec<ToolCall>,
     sealed: Vec<Value>,
     thinking_from: Option<Instant>,
@@ -34,16 +45,45 @@ impl Draft {
     pub fn add(&mut self, p: Piece) {
         match p {
             Piece::Thinking(t) => {
-                self.thinking_from.get_or_insert_with(Instant::now);
-                add_words(&mut self.thinking, &mut self.round.1, &t);
+                self.think(&t);
+                self.now.0.push_str(&t);
+            }
+            Piece::Text(t) if self.trying => {
+                // its words begin apart from its thoughts
+                let first = self.now.1.trim().is_empty() && !self.now.0.trim().is_empty() && !t.trim().is_empty();
+                self.think(&if first { format!("\n\n{}", t.trim_start()) } else { t.clone() });
+                self.now.1.push_str(&t);
             }
             Piece::Text(t) => {
                 self.stop_thinking();
                 add_words(&mut self.body, &mut self.round.0, &t);
+                self.now.1.push_str(&t);
             }
             Piece::Call(c) => self.calls.push(c),
             Piece::Sealed(s) => self.sealed.extend(s),
         }
+    }
+
+    /// It writes the same again and again and will not stop by itself. Small models do that now and then, and with Max
+    /// nobody may be there to see it.
+    pub fn in_circles(&self) -> bool {
+        self.trying && [&self.now.0, &self.now.1].into_iter().any(|t| circles(t))
+    }
+
+    fn think(&mut self, words: &str) {
+        self.thinking_from.get_or_insert_with(Instant::now);
+        let long = self.thinking.len().saturating_sub(self.round.1);
+        if !self.trying || long < LONGEST_TRY {
+            add_words(&mut self.thinking, &mut self.round.1, words);
+            if self.trying && long + words.len() >= LONGEST_TRY {
+                self.thinking.push('…');
+            }
+        }
+    }
+
+    /// What the person gets when it ends now.
+    pub fn answer(&self) -> &str {
+        if self.body.trim().is_empty() { &self.best } else { &self.body }
     }
 
     pub fn stop_thinking(&mut self) {
@@ -54,15 +94,23 @@ impl Draft {
 
     pub fn end_round(&mut self) -> Round {
         self.stop_thinking();
+        let (thinking, text) = std::mem::take(&mut self.now);
         let round = Round {
-            text: self.body[self.round.0..].trim().into(),
-            thinking: self.thinking[self.round.1..].trim().into(),
+            text: text.trim().into(),
+            thinking: thinking.trim().into(),
             calls: std::mem::take(&mut self.calls),
             sealed: std::mem::take(&mut self.sealed),
         };
         self.round = (self.body.len(), self.thinking.len());
         round
     }
+}
+
+fn circles(text: &str) -> bool {
+    const PART: usize = 400;
+    const TIMES: usize = 8;
+    let from = |back: usize| text.ceil_char_boundary(text.len().saturating_sub(back));
+    text.len() > PART * TIMES * 2 && text[from(PART * TIMES * 2)..].matches(&text[from(PART)..]).count() >= TIMES
 }
 
 /// Keeps a new round apart from the one before.
@@ -117,6 +165,17 @@ mod tests {
         assert_eq!(d.body, "I look. \n\nFound it.");
         assert_eq!(d.end_round().text, "Found it.");
         assert!(d.end_round().text.is_empty());
+    }
+
+    #[test]
+    fn going_round_in_circles_is_noticed() {
+        let mut d = Draft { trying: true, ..Draft::default() };
+        (0..400).for_each(|n| d.add(Piece::Text(format!("Line {n} says something new. "))));
+        assert!(!d.in_circles());
+        (0..400).for_each(|_| d.add(Piece::Text("Wait, let me check that again. ".into())));
+        assert!(d.in_circles());
+        d.trying = false;
+        assert!(!d.in_circles(), "the person can stop it");
     }
 
     #[test]

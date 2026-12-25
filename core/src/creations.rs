@@ -24,6 +24,13 @@ struct Found {
     all: Vec<Creation>,
 }
 
+/// What went wrong in the pages a screen opened. None when there was nothing to open.
+#[derive(Deserialize)]
+struct Tried {
+    ask: String,
+    trouble: Option<Vec<String>>,
+}
+
 #[derive(Deserialize)]
 struct Keep {
     id: String,
@@ -47,7 +54,12 @@ impl App {
             }
             "creations_found" => {
                 let f: Found = given(args)?;
-                self.answers.creations.found(&f.ask, f.all);
+                self.answers.creations.answer(&f.ask, f.all);
+                Ok(Value::Null)
+            }
+            "creation_tried" => {
+                let t: Tried = given(args)?;
+                self.answers.opened.answer(&t.ask, t.trouble);
                 Ok(Value::Null)
             }
             "creation_mark" => {

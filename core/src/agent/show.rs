@@ -4,7 +4,7 @@
 use super::look::{spec, word};
 use super::run::means;
 use super::session::Session;
-use crate::tools::{At, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use regex::Regex;
 use serde_json::{json, Value};
@@ -84,6 +84,9 @@ impl ShowApp {
 
 #[async_trait]
 impl Tool for ShowApp {
+    fn deed(&self) -> Deed {
+        Deed::Looked
+    }
     fn spec(&self) -> ToolSpec {
         let inputs = json!({
             "name": { "type": "string", "description": "What the app is called" },

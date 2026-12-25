@@ -23,7 +23,7 @@ pub use memory::{Fact, Kind, Lesson, Memory, MemoryStep};
 pub use messages::{FilesLeft, Finish, Message, NewAnswer, NewQuestion, State, Usage};
 pub use projects::{Project, ProjectChange, Pull, Repo};
 pub use services::Service;
-pub use steps::{NewStep, Step, StepState, Used};
+pub use steps::{NewStep, Step, StepState, Used, ALONE};
 pub use zipped::ZIP;
 pub use threads::{Brought, ANSWERS, ASKED, JOB, RESULTS};
 

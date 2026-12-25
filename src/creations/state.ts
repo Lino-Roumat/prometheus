@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react'
 import { call } from '../host'
 import { findItems, type Item } from '../panel/items'
 import { titleOf, whatIs } from '../panel/Card'
-import { attempt, makers, useApp } from '../store'
+import { makers } from '../ears'
+import { attempt, useApp } from '../store'
 import type { Message } from '../types'
 
 export interface Creation {

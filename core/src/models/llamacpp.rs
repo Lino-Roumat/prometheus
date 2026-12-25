@@ -1,7 +1,7 @@
 //! llama.cpp's own server. Started with one model it serves that one; started without any it lists the
 //! models it has and switches between them.
 
-use super::{efforts, known_efforts, launch, short_name, App, Look, Model, Route, GLANCE, LOADING};
+use super::{efforts, known_efforts, launch, short_name, top_effort, App, Look, Model, Route, GLANCE, LOADING};
 use crate::problem::{Problem, Result};
 use crate::wire::{http, Dialect};
 use async_trait::async_trait;
@@ -68,7 +68,9 @@ impl App for LlamaCpp {
             out.vision = props.pointer("/modalities/vision") == Some(&Value::Bool(true))
                 || m.pointer("/architecture/input_modalities").and_then(Value::as_array).is_some_and(|a| a.iter().any(|x| x == "image"));
             let levels = props.pointer("/chat_template_caps/reasoning_effort_levels").and_then(Value::as_array);
-            out.efforts = known_efforts(levels.into_iter().flatten().filter_map(Value::as_str).chain(["off"]));
+            let levels: Vec<&str> = levels.into_iter().flatten().filter_map(Value::as_str).collect();
+            out.top = top_effort(levels.iter().copied());
+            out.efforts = known_efforts(levels.into_iter().chain(["off"]));
             if out.efforts.is_empty() && props["chat_template"].as_str().is_some_and(|t| t.contains("enable_thinking")) {
                 out.efforts = efforts(&["off", "on"]);
             }

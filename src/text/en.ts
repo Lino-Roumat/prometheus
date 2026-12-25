@@ -7,6 +7,7 @@ import { creations } from './creations'
 import { files } from './files'
 import { github } from './github'
 import { inside as insideWords } from './inside'
+import { max } from './max'
 import { memory } from './memory'
 import { panel } from './panel'
 import { phone } from './phone'
@@ -15,6 +16,7 @@ import { projects } from './projects'
 import { split } from './split'
 import { threads } from './threads'
 import { tour } from './tour'
+import { tryOut } from './max'
 import { updates } from './updates'
 import { web } from './web'
 import { steps } from './steps'
@@ -36,6 +38,8 @@ export const en = {
   files,
   github,
   did: insideWords,
+  max,
+  tryOut,
   memory,
   panel,
   phone,
@@ -112,6 +116,7 @@ export const en = {
     low: ['Low', 'A quick think first'],
     medium: ['Medium', 'Good for most questions'],
     high: ['High', 'Slower, for hard problems'],
+    max: ['Max', 'Up to 40 rounds, can take hours'],
   },
 
   place: { local: 'Local', cloud: 'Cloud' },

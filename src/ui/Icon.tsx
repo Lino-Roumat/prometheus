@@ -56,10 +56,11 @@ export function Icon({ name, size = 18, filled }: { name: IconName; size?: numbe
 }
 
 /** Three bars that fill up with the reasoning effort. */
-export function Bars({ level }: { level: 0 | 1 | 2 | 3 }) {
-  const bars = ['M0 6h2v3h-2z', 'M3 3h2v6h-2z', 'M6 0h2v9h-2z']
+export function Bars({ level }: { level: 0 | 1 | 2 | 3 | 4 }) {
+  // with Max all of them are at the top
+  const bars = level > 3 ? ['M0 0h2v9h-2z', 'M3 0h2v9h-2z', 'M6 0h2v9h-2z'] : ['M0 6h2v3h-2z', 'M3 3h2v6h-2z', 'M6 0h2v9h-2z']
   return (
-    <svg aria-hidden width="18" height="18" viewBox="0 0 9 9" shapeRendering="crispEdges" fill="currentColor">
+    <svg aria-hidden width="18" height="18" viewBox="0 0 9 9" shapeRendering="crispEdges" fill={level > 3 ? 'var(--local)' : 'currentColor'}>
       {bars.map((d, n) => <path key={d} d={d} opacity={n < level ? 1 : 0.25} />)}
     </svg>
   )

@@ -63,6 +63,7 @@ fn describe(s: &Service, m: &Value) -> Option<Model> {
         vision: has("/architecture/input_modalities", "image").unwrap_or_else(|| ["gpt-4o", "gpt-4.1", "gpt-5", "gpt-6", "grok-4", "grok-5", "vision"].iter().any(|w| low.contains(w))),
         tools: has("/supported_parameters", "tools").unwrap_or(true),
         efforts: reasoning(s, m, &low),
+        top: None,
         memory: ["context_length", "context_window", "max_model_len"].iter().find_map(|k| m[*k].as_u64()),
         loaded: false,
         free: zero("/pricing/prompt") && zero("/pricing/completion"),

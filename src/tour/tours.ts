@@ -4,8 +4,8 @@ import type { ComponentType } from 'react'
 import type { View } from '../store'
 import { text } from '../text'
 import { Question, Quiz } from './asking'
+import { Busy, Levels, Tried } from './max'
 import { Changed, Continued, Listed } from './filing'
-import { FromThePhone } from './updating'
 
 const t = text.tour
 
@@ -26,6 +26,11 @@ export interface Tour {
 }
 
 export const tours: Tour[] = [
+  { version: '1.21.0', stops: [
+    { words: t.max.more, picture: Levels },
+    { words: t.max.tries, picture: Tried },
+    { words: t.max.time, picture: Busy },
+  ] },
   { version: '1.20.0', stops: [
     { words: t.filing.ask, picture: Changed },
     { words: t.filing.open, picture: Listed },
@@ -35,5 +40,4 @@ export const tours: Tour[] = [
     { words: t.asking.ask, picture: Question },
     { words: t.asking.quiz, picture: Quiz },
   ] },
-  { version: '1.18.1', stops: [{ words: t.updating.drafts, picture: FromThePhone }] },
 ]

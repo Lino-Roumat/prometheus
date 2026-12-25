@@ -4,6 +4,7 @@ mod github;
 mod harbour;
 mod llamacpp;
 mod lmstudio;
+mod max;
 mod ollama;
 mod online;
 mod runner;

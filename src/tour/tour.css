@@ -26,3 +26,4 @@ dialog.tour.lit::backdrop { background: none; }
 .tour-window { --edge: 16px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); overflow: hidden; }
 .tour-window > .line { margin: 0; border: 0; }
 .tour-window section { padding: 14px 20px; }
+.tour-window.effort-menu { width: 24rem; padding: 10px 0; align-self: center; zoom: 1; }

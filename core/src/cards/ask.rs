@@ -3,7 +3,7 @@
 
 use super::{bare, choices, list, shown, text, which, words, QUESTION};
 use crate::store::{Step, StepState};
-use crate::tools::{At, Next, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Next, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -141,6 +141,9 @@ pub struct Ask;
 
 #[async_trait]
 impl Tool for Ask {
+    fn deed(&self) -> Deed {
+        Deed::Looked
+    }
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: ASK,

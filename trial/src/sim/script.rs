@@ -6,9 +6,11 @@
 //! where "+" is at the same time and "then" is after reading what was found. It ends by saying what it found,
 //! or nothing at all if the question holds "silent". A tool after "cut" is asked for with too many words.
 //! Anything else is repeated back.
+//! "Tries: a | b | c" gives another answer each time it is asked with Max, see max.rs. What it asks for after
+//! "Review:" is asked for when it looks over its work.
 //! Asked what to remember, it answers with what follows "Learn this:", with a new line for each "|".
 
-use super::{Shared, State};
+use super::{max, Shared, State};
 use axum::body::Body;
 use axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -57,7 +59,7 @@ fn bare(q: &str) -> &str {
 /// core/src/chat/prompt.rs. The question before it is still the one to answer.
 fn is_aside(m: &Value) -> bool {
     let said = bare(m["content"].as_str().unwrap_or(""));
-    ["Now answer my question", "Your call of ", "You were cut off", "That was the last step", "My answers:", "I have answered your questions"].iter().any(|a| said.starts_with(a))
+    ["Now answer my question", "Your call of ", "You were cut off", "That was the last step", "My answers:", "I have answered your questions"].iter().chain(&max::ASIDES).any(|a| said.starts_with(a))
 }
 
 /// More than a model with this memory can hold, counted less kindly than Prometheus does.
@@ -67,7 +69,7 @@ pub fn too_long(b: &Value, memory: usize) -> Option<Response> {
     (letters / 3 > memory).then(|| (StatusCode::BAD_REQUEST, Json(json!({ "error": { "message": said } }))).into_response())
 }
 
-fn last_question(b: &Value) -> String {
+pub fn last_question(b: &Value) -> String {
     let content = b["messages"].as_array().and_then(|m| m.iter().rfind(|m| m["role"] == "user" && !is_aside(m))).map(|m| m["content"].clone()).unwrap_or_default();
     let all = match content {
         Value::Array(parts) => format!("[{} picture] {}", parts.len() - 1, parts[0]["text"].as_str().unwrap_or("")),
@@ -92,6 +94,8 @@ fn found(b: &Value) -> Vec<String> {
     for m in b["messages"].as_array().into_iter().flatten() {
         match m["role"].as_str() {
             // a call that was cut off is not tried again
+            // each look over the work has steps of its own
+            Some("user") if max::is_review(m) => out.clear(),
             Some("user") if is_aside(m) => out.extend(m["content"].as_str().unwrap().starts_with("Your call").then(String::new)),
             Some("user") => {
                 // rounds there was no more room for are a line each with the question
@@ -114,7 +118,7 @@ fn uses(b: &Value, q: &str) -> Option<Vec<Line>> {
     let q = bare(q).split("\n\n[What you already did").next()?;
     // what was pointed at is for the model, not for the tool
     let q = q.split("\n\n```part ").next()?;
-    let next = q.split_once("Use:")?.1.split(" then ").nth(found(b).len()).filter(|_| may)?;
+    let next = max::part(b, q).split_once("Use:")?.1.split(" then ").nth(found(b).len()).filter(|_| may)?;
     let mut out: Vec<Line> = words("Let me look. ").collect();
     out.extend(next.split(" + ").enumerate().map(|(n, c)| {
         let (name, inputs) = c.trim().trim_start_matches("cut ").split_once(' ').unwrap_or((c.trim(), ""));
@@ -124,8 +128,11 @@ fn uses(b: &Value, q: &str) -> Option<Vec<Line>> {
     Some(out)
 }
 
-fn answer(b: &Value, thinks: bool) -> (Vec<Line>, u64) {
+fn answer(b: &Value, thinks: bool, state: &Shared) -> (Vec<Line>, u64) {
     let q = last_question(b);
+    if let Some(said) = max::said(b, &q, state) {
+        return (vec![Line::Think("I look closely.".into()), Line::Text(said), Line::End("stop")], if q.contains("slowly") { 400 } else { 1 });
+    }
     if q.contains("Name this conversation") {
         return (vec![Line::Text("\"Softer water waves\"".into()), Line::End("stop")], 1);
     }
@@ -173,7 +180,7 @@ pub fn reply(state: &Shared, app: &str, b: Value, thinks: bool, format: fn(Line)
     if last_question(&b).contains("busy") && !is_learning(&b) {
         return (StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": { "message": "Too many requests today" } }))).into_response();
     }
-    let (lines, pause) = answer(&b, thinks);
+    let (lines, pause) = answer(&b, thinks, state);
     let writing = Writing::new(state.clone());
     let parts = futures_util::stream::iter(lines).then(move |l| {
         let _ = &writing;

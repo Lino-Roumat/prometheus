@@ -15,6 +15,7 @@ pub mod models;
 pub mod preview;
 pub mod problem;
 mod questions;
+mod screens;
 pub mod secrets;
 mod store;
 mod web;
@@ -79,6 +80,12 @@ impl App {
 
     pub fn copies_dir(&self) -> &Path {
         &self.copies_dir
+    }
+
+    /// Something is being written that doesn't wait for the person.
+    pub fn works(&self) -> bool {
+        let asking: Vec<String> = self.answers.open_questions().into_iter().map(|o| o.chat).collect();
+        self.answers.busy_chats().iter().any(|c| !asking.contains(c))
     }
 
     /// Stops every answer and saves its text, and closes what was opened with Play. Called when the app closes.

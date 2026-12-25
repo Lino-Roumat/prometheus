@@ -8,7 +8,7 @@ use super::{project, recall};
 use crate::cards;
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
-use crate::store::{FilesLeft, Message, State, Store, Used, ANSWERS, JOB, RESULTS};
+use crate::store::{FilesLeft, Message, State, Store, Used, ALONE, ANSWERS, JOB, RESULTS};
 use crate::threads::told;
 use crate::tools::Tools;
 use crate::wire::{call_id, Picture, ToolCall, Turn};
@@ -113,7 +113,7 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
         // Recompute permitted facts for this question. Never replay a past lookup or
         // its answer, which can quote deleted or project-specific facts verbatim.
         if m.steps.iter().any(|s| s.shown["what"] == "memory")
-            || (model.place == Place::Cloud && m.place == Some(Place::Local) && !m.steps.is_empty()) {
+            || (model.place == Place::Cloud && m.place == Some(Place::Local) && m.steps.iter().any(|s| !ALONE.contains(&s.tool.as_str()))) {
             continue;
         }
         if m.role == "assistant" {

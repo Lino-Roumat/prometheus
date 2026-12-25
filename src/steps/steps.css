@@ -11,4 +11,5 @@ button.step:hover { color: var(--tx); }
 .step-more .step-more { margin-left: 24px; }
 /* whole lines, so none is cut in half at the top */
 .thoughts { max-height: 16lh; margin: 4px 0 8px 54px; overflow-y: auto; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.step-more .thoughts { margin-left: 0; }
 .said { margin: 8px 0 4px 54px; color: var(--tx); line-height: 1.6; user-select: text; }

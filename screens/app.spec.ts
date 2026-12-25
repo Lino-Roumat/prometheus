@@ -12,8 +12,10 @@ test('models: found, searched, starred, and remembered for new chats', async ({ 
   await pickModel(page, 'Mistral Small')
   await ask(page, 'hello')
   await expect(answer(page)).toContainText('You said: hello')
-  // it has no reasoning effort, so there is nothing to set
-  await expect(page.getByRole('button', { name: 'Reasoning effort' })).toHaveCount(0)
+  // it can't think before it answers, but it can still go over a question many times
+  await page.getByRole('button', { name: 'Reasoning effort' }).click()
+  await expect(page.getByRole('region', { name: 'Reasoning effort' }).getByRole('button')).toHaveText([/^Off/, /^Max/])
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'New chat' }).click()
   await expect(page.getByRole('button', { name: 'Choose a model' })).toContainText('Mistral Small')
 })

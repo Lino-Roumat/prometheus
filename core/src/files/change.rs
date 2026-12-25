@@ -2,7 +2,7 @@
 
 use super::Shelf;
 use crate::agent::text::replace;
-use crate::tools::{At, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -36,6 +36,10 @@ impl Tool for Change {
                 "text": { "type": "string", "description": "Only instead of old_text and new_text: every word the file should have" }
             }, "required": ["name"] }),
         }
+    }
+
+    fn deed(&self) -> Deed {
+        Deed::Made
     }
 
     fn starting(&self, inputs: &Value) -> Value {

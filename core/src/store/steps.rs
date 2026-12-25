@@ -69,6 +69,9 @@ pub struct Used {
     pub body_at: i64,
 }
 
+/// Steps of a model with itself: it thought again, or calculated. They tell nothing that is not in its answer.
+pub const ALONE: [&str; 2] = ["max", "calculate"];
+
 pub struct NewStep {
     pub tool: String,
     pub inputs: String,
@@ -156,8 +159,8 @@ impl Store {
     pub fn used(&self, message_id: &str) -> Result<Vec<Used>> {
         Ok(self
             .db()
-            .prepare_cached("SELECT id, round, tool, inputs, result, state, body_at FROM steps WHERE message_id = ?1 ORDER BY position")?
-            .query_map([message_id], |r| {
+            .prepare_cached("SELECT id, round, tool, inputs, result, state, body_at FROM steps WHERE message_id = ?1 AND tool NOT IN (?2, ?3) ORDER BY position")?
+            .query_map([message_id, ALONE[0], ALONE[1]], |r| {
                 let (result, state): (String, String) = (r.get(4)?, r.get(5)?);
                 let result = if state == "stopped" && result.is_empty() { "This was stopped before it finished.".into() } else { result };
                 Ok(Used { id: r.get(0)?, round: r.get(1)?, tool: r.get(2)?, inputs: r.get(3)?, result, body_at: r.get(6)? })

@@ -6,7 +6,7 @@ use super::session::{exists, Did, Session, State};
 use super::text::{difference, replace, why, Text};
 use super::undo::Had;
 use crate::events::Event;
-use crate::tools::{At, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::fs;
@@ -44,6 +44,9 @@ pub struct EditFile(pub Arc<Session>);
 
 #[async_trait]
 impl Tool for EditFile {
+    fn deed(&self) -> Deed {
+        Deed::Made
+    }
     fn spec(&self) -> ToolSpec {
         let inputs = json!({
             "path": { "type": "string", "description": "The file, from the project's folder" },
@@ -84,6 +87,9 @@ pub struct WriteFile(pub Arc<Session>);
 
 #[async_trait]
 impl Tool for WriteFile {
+    fn deed(&self) -> Deed {
+        Deed::Made
+    }
     fn spec(&self) -> ToolSpec {
         let inputs = json!({
             "path": { "type": "string", "description": "The file, from the project's folder. Folders on the way are made." },
@@ -146,6 +152,9 @@ pub struct Delete(pub Arc<Session>);
 
 #[async_trait]
 impl Tool for Delete {
+    fn deed(&self) -> Deed {
+        Deed::Made
+    }
     fn spec(&self) -> ToolSpec {
         let inputs = json!({
             "path": { "type": "string", "description": "The file or folder, from the project's folder" },

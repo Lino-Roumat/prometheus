@@ -3,7 +3,7 @@
 use super::{shown, Shelf, HINT};
 use crate::agent::look::number;
 use crate::agent::text::part;
-use crate::tools::{At, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -25,6 +25,10 @@ impl Tool for Show {
 
     fn hint(&self) -> String {
         HINT.into()
+    }
+
+    fn deed(&self) -> Deed {
+        Deed::Looked
     }
 
     fn starting(&self, inputs: &Value) -> Value {

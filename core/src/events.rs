@@ -48,6 +48,8 @@ pub enum Event {
     Elsewhere,
     /// A model looks for something models made, which only a screen can find. It answers with `creations_found`.
     Creations { ask: String },
+    /// Max wants to know whether the pages in this answer work. A screen opens them and answers with `creation_tried`.
+    TryOut { ask: String, chat_id: String, message_id: String, body: String },
     /// Something about the phones that may come in changed. Only the PC hears this.
     Phones,
     /// A new version of Prometheus is on its way, or ready, or going in.

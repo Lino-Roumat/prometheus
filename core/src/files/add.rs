@@ -3,7 +3,7 @@
 
 use super::Shelf;
 use crate::agent::text::add;
-use crate::tools::{At, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -39,6 +39,10 @@ impl Tool for Add {
                 "new_text": { "type": "string", "description": "Only the new lines" }
             }, "required": ["name", "new_text"] }),
         }
+    }
+
+    fn deed(&self) -> Deed {
+        Deed::Made
     }
 
     fn starting(&self, inputs: &Value) -> Value {
