@@ -51,7 +51,7 @@ pub fn said(b: &Value, q: &str, state: &Shared) -> Option<String> {
     if text(last).starts_with(ASIDES[3]) {
         return Some("Everything is made, and this is how to try it.".into());
     }
-    let tries = q.split_once("Tries:")?.1.split("\n\n[").next()?;
+    let tries = q.split_once("Tries:")?.1.split("\n\n[").next()?.split("\n\nUse calculate").next()?;
     let same = |b: &Value| { let one = last_question(b); one.contains("Tries:") && !one.contains("=== Answer") && !one.contains("Somebody writes") };
     // this one is among them already
     let before = state.asked.lock().unwrap().iter().filter(|(_, b)| same(b)).count() - 1;
