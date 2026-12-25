@@ -44,7 +44,7 @@ pub fn run(code: &str) -> Result<String, String> {
         let ended = c.eval_with_options::<Js, _>(code, how).catch(&c);
         let (last, why) = match ended {
             Ok(v) => (v, None),
-            Err(e) => (Js::new_undefined(c.clone()), Some(first_lines(&e.to_string()))),
+            Err(e) => (Js::new_undefined(c.clone()), Some(what_and_where(&e.to_string(), code))),
         };
         let said = printed(&c, last).unwrap_or_default();
         match why {
@@ -65,7 +65,7 @@ fn run_kindly(code: &str) -> Result<String, String> {
             done => return done,
         };
         // neither can be read as a program at all, so nothing of it was done yet
-        code = if why.contains("return") { format!("(() => {{\n{code}\n}})()") } else { code.lines().map(with_var).collect::<Vec<_>>().join("\n") };
+        code = if why.contains("return not in") { format!("(() => {{\n{code}\n}})()") } else { code.lines().map(with_var).collect::<Vec<_>>().join("\n") };
     }
     run(&code)
 }
@@ -79,10 +79,14 @@ fn printed<'js>(c: &Ctx<'js>, last: Js<'js>) -> rquickjs::Result<String> {
     c.globals().get::<_, Function>("__said")?.call((last,))
 }
 
-/// The first line says what went wrong, the next one where.
-fn first_lines(why: &str) -> String {
+/// The first line says what went wrong, the next one where. A small model finds the place only when it sees it.
+fn what_and_where(why: &str, code: &str) -> String {
     let why = why.replace("interrupted", "it took longer than 10 seconds");
-    why.lines().map(str::trim).filter(|l| !l.is_empty()).take(2).collect::<Vec<_>>().join(" ").replace("eval_script:", "line ")
+    let said = why.lines().map(str::trim).filter(|l| !l.is_empty()).take(2).collect::<Vec<_>>().join(" ").replace("eval_script:", "line ");
+    let number = said.rsplit_once("line ").and_then(|(_, at)| at.split(':').next()?.parse::<usize>().ok());
+    let line = number.and_then(|n| code.lines().nth(n.checked_sub(1)?)).map(|l| format!("\nThat line is: {}", l.trim())).unwrap_or_default();
+    let hint = if said.contains("for control") { "\nA loop is written like this: for (let n = 0; n <= 8; n++)" } else { "" };
+    format!("{said}{line}{hint}")
 }
 
 /// Months begin with 0 in JavaScript, and small models forget it.
@@ -176,6 +180,8 @@ mod tests {
         assert_eq!(run("").as_deref(), Ok(""));
         let said = run("print('before'); nothing.here").unwrap_err();
         assert!(said.starts_with("before\n") && said.contains("nothing is not defined"), "{said}");
+        let said = run("let a = 1;\nfor (y from 0 to 8) {}").unwrap_err();
+        assert!(said.contains("That line is: for (y from 0 to 8) {}\nA loop is written like this"), "{said}");
         assert!(run("require('fs')").is_err() && run("fetch('http://a.org')").is_err());
     }
 

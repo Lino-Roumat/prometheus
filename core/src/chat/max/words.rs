@@ -1,24 +1,26 @@
 //! What a model is told while it works on an answer with Max. Measured on a real small model: try any change to
 //! these words there as well.
 
-/// Ways to go at a question again. The first try is without any, the way a model always answers. Most mistakes
-/// come from the first idea, so each of these leads somewhere else.
+/// Ways to go at a question again. Most tries are without any, the way a model answers best: it never writes the same
+/// twice. More words here made a small model forget its calculator, and be right less often. The few there are lead
+/// somewhere else, for a question where the first idea is always the same wrong one.
 pub const WAYS: [&str; 7] = [
-    "Work it out from the ground up, one small step after the other, and check each step before you take the next.",
-    "If anything here can be calculated, counted, tried out or gone through case by case, do that with calculate instead of in your head.",
-    "First find what is easy to get wrong here: a trap in the words, a special case, something people overlook. Then answer.",
-    "Do it in another way than most people would. Then hold the result against the question, word by word.",
+    "",
     "First decide what a perfect answer would have to contain, as an expert who does this every day. Then write exactly that.",
-    "Begin with a small example or a simpler case, see what it teaches, and only then do the real one.",
-    "Distrust your first idea. Look for a reason why it is wrong, and answer only when you find none.",
+    "",
+    "First find what is easy to get wrong here: a trap in the words, a special case, something people overlook. Then answer.",
+    "",
+    "Do it in another way than most people would. Then hold the result against the question, word by word.",
+    "",
 ];
-/// The same without a tool, for models that can't use any.
-pub const BY_HEAD: &str = "Go through all the cases or numbers one by one and write each of them down, so that none is guessed.";
 
-/// Added to all of these for a model that can use tools. Small ones go back to their head otherwise.
+/// Added to each try and each look at an answer, for a model that can use tools. Small ones stay in their head otherwise.
 pub const TOOL: &str = "\n\nUse calculate for every number, count, date and order, and to run code. Don't do any of that in your head, also when it looks easy.";
 
 pub fn again(way: &str) -> String {
+    if way.is_empty() {
+        return String::new();
+    }
     format!("\n\n[How to go at it this time: {way} Then give the whole answer, as if it were your only one, without a word about this note.]")
 }
 
@@ -34,6 +36,11 @@ pub fn opened(trouble: &[String]) -> String {
     }
 }
 
+/// Said when a model wrote a program and guessed what comes out, see ran.rs.
+pub fn prints(what: &str) -> String {
+    format!("Your JavaScript was run now, and this is what it really prints:\n{what}\n\nSay your whole answer again with that instead of what you guessed, as if it were the first time.")
+}
+
 /// Answers are called by letters. With numbers, a small model that found "16" said that answer 16 is the best.
 fn letter(n: usize) -> char {
     (b'A' + n as u8) as char
@@ -43,7 +50,7 @@ fn letter(n: usize) -> char {
 pub fn compare(answers: &[(&str, Option<String>)]) -> String {
     let all: String = answers.iter().enumerate().map(|(n, (a, known))| format!("\n\n=== Answer {} ===\n{a}{}", letter(n), known.as_ref().map(|k| format!("\n(About answer {}: {k})", letter(n))).unwrap_or_default())).collect();
     format!(
-        "\n\n[Don't answer this yourself now. Here are {} answers that were written to it, each without knowing the others.{all}\n\n=== End ===\n\nFind the best one. Any of them can be wrong, also when several say the same.\n1. Where do they differ in what they say or do? Work out yourself, step by step, who is right in each of these places.\n2. Which one does everything that was asked, in the way it was asked?\nEnd with a line that holds only \"Best:\" and its letter.]",
+        "\n\n[Don't answer this yourself now. Here are {} answers that were written to it, each without knowing the others.{all}\n\n=== End ===\n\nFind the best one. Any of them can be wrong, also when several say the same.\n1. Where do they differ in what they say or do? Work out yourself, step by step, who is right in each of these places.\n2. Which one does everything that was asked, in the way it was asked? A right answer goes before one that only looks better, and more than was asked is not better.\nEnd with a line that holds only \"Best:\" and its letter.]",
         answers.len()
     )
 }
@@ -84,7 +91,7 @@ pub const TELL: &str = "All of the work is done now. Write your last message to 
 
 /// Asked before all of this, of short messages only.
 pub fn is_talk(words: &str) -> String {
-    format!("Somebody writes this in a chat: \"{words}\"\n\nIs it only a greeting, thanks, praise or small talk, with nothing to answer, find out or do? Reply with yes or no.")
+    format!("Somebody writes this in a chat: \"{words}\"\n\nIs it only a greeting, thanks, praise or small talk? It is not when there is something to answer, find out or do. It is also not when it says yes or tells to go on, as in \"yes\", \"ok\", \"do it\" or \"continue\". Reply with yes or no.")
 }
 
 /// The first letter after the last "Best", or the last one in the last line.

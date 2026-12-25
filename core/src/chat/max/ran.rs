@@ -1,8 +1,10 @@
 //! Running the little programs an answer holds. Models write one to find a result, and small ones then guess what it
-//! would print. Nobody can see that from reading, so whoever judges the answer is told what it really prints.
+//! would print instead of calculating with it. So they are told what it really prints, and say their answer again.
+//! Whoever judges an answer is told as well.
 
 use crate::chat::cut;
 use crate::tools::calculate;
+use std::collections::HashSet;
 
 /// Programs looked at in one answer, and how much of what each prints is told, in letters.
 const MOST: usize = 3;
@@ -37,6 +39,18 @@ pub fn ran(answer: &str) -> Option<String> {
     (!said.is_empty()).then(|| said.join("\n"))
 }
 
+/// What the programs print that the answer doesn't say anywhere else.
+pub fn unsaid(answer: &str) -> Option<String> {
+    let words = |t: &str| t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect::<HashSet<_>>();
+    let said: Vec<String> = programs(answer)
+        .into_iter()
+        .filter_map(|code| Some((code, calculate::run(code).ok().filter(|s| !s.trim().is_empty())?)))
+        .filter(|(code, said)| !words(said).is_subset(&words(&answer.replacen(code, "", 1))))
+        .map(|(_, said)| cut(&said, LONGEST).to_string())
+        .collect();
+    (!said.is_empty()).then(|| said.join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -45,8 +59,10 @@ mod tests {
     fn what_a_program_prints_is_told_and_not_what_was_guessed() {
         let answer = "Counting:\n```js\nlet n = 0;\nfor (const c of 'between trees') if (c === 'e') n++;\nconsole.log(n);\n```\nAnswer: 7";
         assert_eq!(ran(answer).as_deref(), Some("Its JavaScript was run and really prints:\n5"));
+        assert_eq!(unsaid(answer).as_deref(), Some("5"));
+        assert_eq!(unsaid(&answer.replace("Answer: 7", "Answer: **5**")), None);
         assert!(ran("```javascript\nconsole.log(1\n```").unwrap().contains("stopped at once: "));
-        assert_eq!(ran("```js\nconsole.log(document.title)\n```\n```python\nprint(1)\n```\n```js\nconsole.log(notHere)\n```"), None);
-        assert_eq!(ran("No code."), None);
+        let other = "```js\nconsole.log(document.title)\n```\n```python\nprint(1)\n```\n```js\nconsole.log(notHere)\n```";
+        assert_eq!((ran(other), unsaid(other), ran("No code.")), (None, None, None));
     }
 }

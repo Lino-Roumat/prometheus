@@ -3,13 +3,13 @@
 //!
 //! In a question, "Tries: a | b | c" gives another answer each time. Whoever compares takes the first one that holds
 //! "right". Whoever checks finds something wrong in each one that holds "flaw", and repairing makes it "right".
-//! "Badly" makes it "worse" instead. "hello" is small talk.
+//! Told what its program prints, a model says that and "right". "Badly" makes it "worse" instead. "hello" is small talk.
 
 use super::script::last_question;
 use super::Shared;
 use serde_json::Value;
 
-pub const ASIDES: [&str; 4] = ["Now look at your work", "Now test your work", "Now think of the person", "All of the work is done"];
+pub const ASIDES: [&str; 5] = ["Now look at your work", "Now test your work", "Now think of the person", "All of the work is done", "Your JavaScript was run now"];
 
 fn text(m: &Value) -> &str {
     m["content"].as_str().unwrap_or("")
@@ -45,6 +45,9 @@ pub fn said(b: &Value, q: &str, state: &Shared) -> Option<String> {
         return Some(answer.replace("flaw", if q.contains("Badly") { "worse" } else { "right" }));
     }
     let last = b["messages"].as_array()?.last()?;
+    if let Some(prints) = text(last).strip_prefix("Your JavaScript was run now, and this is what it really prints:\n") {
+        return Some(format!("It is {}, and that is right", prints.lines().next()?));
+    }
     if text(last).starts_with(ASIDES[3]) {
         return Some("Everything is made, and this is how to try it.".into());
     }

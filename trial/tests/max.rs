@@ -56,6 +56,14 @@ async fn a_repair_that_makes_it_worse_is_not_taken() {
 }
 
 #[tokio::test]
+async fn a_program_it_only_wrote_is_run() {
+    let t = Trial::new(&["strata"]).await;
+    let m = t.done(&ask(&t, QWEN, "Tries: ```js\nconsole.log(6 * 7)\n```\nThat is 41.").await).await;
+    assert_eq!(m["body"], "It is 42, and that is right", "{m}");
+    assert_eq!(count(&m, "try"), 8);
+}
+
+#[tokio::test]
 async fn small_talk_gets_a_plain_answer() {
     let t = Trial::new(&["strata"]).await;
     let m = t.done(&ask(&t, QWEN, "hello").await).await;
@@ -79,9 +87,9 @@ async fn it_may_look_things_up_first_and_the_other_tries_know_them() {
     let m = t.done(&ask(&t, QWEN, r#"Use: look_up {"word":"tides"}"#).await).await;
     assert_eq!((m["state"].as_str(), count(&m, "try")), (Some("done"), 8), "{m}");
     let asked = t.world.state.questions("strata");
-    let again: Vec<&Value> = asked.iter().filter(|b| b.to_string().contains("How to go at it this time")).collect();
+    let again: Vec<&Value> = asked.iter().filter(|b| b.to_string().contains("This was looked up for it")).collect();
     assert!(again.len() >= 7);
-    assert!(again.iter().all(|b| b.to_string().contains("This was looked up for it") && b["tools"].as_array().unwrap().len() == 1), "{}", again[0]);
+    assert!(again.iter().all(|b| b["tools"].as_array().unwrap().len() == 1), "{}", again[0]);
 }
 
 #[tokio::test]

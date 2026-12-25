@@ -52,7 +52,7 @@ impl Max<'_> {
     }
 
     /// The same conversation goes on. With no patience it only gets to speak.
-    async fn go_on(&mut self, turns: &[Turn], tools: &Tools, patience: usize) -> Result<Said> {
+    pub(super) async fn go_on(&mut self, turns: &[Turn], tools: &Tools, patience: usize) -> Result<Said> {
         let read = |hold: &Hold, _: &Tools| {
             let mut all = turns.to_vec();
             fit(&mut all, hold.memory())?;
