@@ -94,8 +94,12 @@ fn forgets_the_months(code: &str) -> bool {
 /// A small model that reads "4" takes it for any day.
 fn day_in(code: &str, said: &str) -> Option<String> {
     const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    let day = DAYS.get(said.trim().parse::<usize>().ok()?)?;
-    code.contains("getDay()").then(|| format!("(getDay() is {} on a {day}.)", said.trim()))
+    // with a list of names the code says the day itself
+    if !code.contains("getDay()") || code.contains('[') {
+        return None;
+    }
+    let day = said.trim().parse::<usize>().ok().and_then(|n| DAYS.get(n));
+    Some(day.map_or(format!("(getDay() counts from 0: {}.)", DAYS.join(", ")), |day| format!("(getDay() is {} on a {day}.)", said.trim())))
 }
 
 fn is_python(code: &str) -> bool {
@@ -187,7 +191,8 @@ mod tests {
         is("[new Date() instanceof Date, typeof Date(), new Date('no') + '', Date.UTC(1970, 0, 2)]", r#"[true,"string","Invalid Date",86400000]"#);
         is("JSON.stringify({ d: new Date(2024, 0, 1) })", r#"{"d":"2024-01-01T00:00:00.000Z"}"#);
         assert_eq!(day_in("new Date(2019, 2, 14).getDay()", "4").as_deref(), Some("(getDay() is 4 on a Thursday.)"));
-        assert_eq!((day_in("2 + 2", "4"), day_in("d.getDay()", "9")), (None, None));
+        assert!(day_in("print(d.getDay(), 1)", "4 1").unwrap().contains("0: Sunday, Monday"));
+        assert_eq!((day_in("2 + 2", "4"), day_in("names[d.getDay()]", "Friday")), (None, None));
         assert!(forgets_the_months("d.getMonth() + '-'") && !forgets_the_months("d.getMonth() + 1"));
     }
 
