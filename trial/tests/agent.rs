@@ -271,14 +271,17 @@ async fn online_project_lookup_keeps_the_pc_path_local() {
     let w = Work::new(&[]).await;
     w.t.connect_online().await;
     let text = r#"Use: look_in_prometheus {"what":"projects","words":"Boat"}"#;
-    let path = w.at.to_string_lossy();
+    // Windows can expand the short name of the temporary directory when the folder is connected.
+    let path = w.t.app.folder_of(&w.project).unwrap().unwrap();
     let local = w.t.ask(None, QWEN, text).await;
-    assert!(w.t.done(&local).await["body"].as_str().unwrap().contains(path.as_ref()));
+    let local_reply = w.t.done(&local).await;
+    let details = local_reply["body"].as_str().unwrap();
+    assert!(details.contains(&format!("Folder on this PC: {path}")), "{details}");
     let model = "openrouter::google/gemma-4-31b:free";
     let chat = w.t.call("ask", json!({ "projectId": w.project, "text": text, "model": model, "effort": "off" })).await;
     let message = w.t.done(chat["chat"]["id"].as_str().unwrap()).await;
     let said = message["body"].as_str().unwrap();
-    assert!(said.contains("Folder on this PC: connected") && !said.contains(path.as_ref()), "{said}");
+    assert!(said.contains("Folder on this PC: connected") && !said.contains(&path), "{said}");
     let other = w.t.ask(None, model, text).await;
     let message = w.t.done(&other).await;
     let said = message["body"].as_str().unwrap();
