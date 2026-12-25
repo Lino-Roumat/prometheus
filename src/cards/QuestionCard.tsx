@@ -92,7 +92,7 @@ function Question({ q, last, count, onOwn, onAnswer, onBack }: { q: Asked; last:
   )
 }
 
-/** What was asked, and what the person said. It stays in the chat, because the rest of the answer builds on it. */
+/** What was asked, and what the person said. It stays in the chat, because the next answer builds on it. */
 export function Answered({ questions, answers }: { questions: Asked[]; answers: Given[] }) {
   if (!answers.length) return null
   const said = (q: Asked, a: Given) => [...(a.picked ?? []).map((n) => q.choices[n]?.name), a.words].filter(Boolean).join(', ')

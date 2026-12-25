@@ -38,7 +38,7 @@ export function contentsOf(messages: Message[], running: string | null): Content
       changed.set(path, { path, times: [...times, { messageId: m.id, kind, there: c.state === 'done' }] })
     }
   }
-  return { questions: messages.filter((m) => m.role === 'user'), files: [...files.values()].reverse(), changed: [...changed.values()].reverse() }
+  return { questions: messages.filter((m) => m.role === 'user' && m.writtenBy !== 'answers'), files: [...files.values()].reverse(), changed: [...changed.values()].reverse() }
 }
 
 /** What happened to a file in the whole chat. */

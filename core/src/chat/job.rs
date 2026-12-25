@@ -6,12 +6,12 @@ use super::{gate, Answers};
 use crate::events::{Event, Phase};
 use crate::models::{Model, Place, Route};
 use crate::problem::{Problem, Result};
-use crate::store::{Finish, State};
-use crate::tools::Tools;
+use crate::store::{Finish, NewAnswer, NewQuestion, State, ANSWERS};
+use crate::tools::{Next, Tools};
 use crate::{cards, inside, threads};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 pub struct Job {
@@ -20,6 +20,8 @@ pub struct Job {
     pub answer: String,
     pub model: Model,
     pub effort: String,
+    /// How long it waited for the person, which is not work.
+    pub waited: Mutex<Duration>,
 }
 
 /// The model app, ready and ours to use.
@@ -70,15 +72,27 @@ impl Job {
         let (state, problem, written) = match end {
             None => (if self.all.closing.load(Ordering::SeqCst) { State::Interrupted } else { State::Stopped }, None, None),
             Some(Err(p)) => (State::Failed, Some(p), None),
-            Some(Ok(w)) if body.trim().is_empty() && !w.on_screen => (State::Failed, Some(Problem::new("empty_answer").app(&self.model.source_name)), None),
+            Some(Ok(w)) if body.trim().is_empty() && w.next == Next::GoOn => (State::Failed, Some(Problem::new("empty_answer").app(&self.model.source_name)), None),
             Some(Ok(w)) => (State::Done, w.cut_short.then(|| Problem::new("cut_short")), Some(w)),
         };
         // what a round took is only known at its end, so an answer that broke off has no true count
         let usage = (state == State::Done).then_some(&usage);
-        let finish = Finish { state, problem: problem.as_ref(), body: &body, thinking: &thinking, thinking_ms, total_ms: started.elapsed().as_millis() as i64, usage };
+        let worked = started.elapsed().saturating_sub(*self.waited.lock().unwrap());
+        let finish = Finish { state, problem: problem.as_ref(), body: &body, thinking: &thinking, thinking_ms, total_ms: worked.as_millis() as i64, usage };
         if let Err(p) = self.all.store.finish(&self.answer, &finish) {
             (self.all.tell)(Event::Problem { problem: p });
         }
+        let written = match written {
+            Some(w) if w.next == Next::Anew => {
+                // the new answer needs the model app
+                drop(w);
+                if self.anew(&stop) {
+                    return;
+                }
+                None
+            }
+            w => w,
+        };
         self.all.running.lock().unwrap().remove(&self.chat);
         (self.all.tell)(Event::Finished { chat_id: self.chat.clone(), message_id: self.answer.clone() });
         self.all.share(&self.chat);
@@ -93,6 +107,29 @@ impl Job {
                 }
             }
         }
+    }
+
+    /// The person had their say, and the model goes on under it. False when it can't.
+    fn anew(&self, stop: &CancellationToken) -> bool {
+        // nothing else begins here between the two answers
+        let _one = self.all.one.lock().unwrap_or_else(|e| e.into_inner());
+        let web = self.all.store.chat(&self.chat).is_ok_and(|c| c.web);
+        let new = NewAnswer { model: &self.model, effort: &self.effort, web };
+        let id = match self.all.store.ask(&self.chat, &NewQuestion { written_by: Some(ANSWERS), ..NewQuestion::default() }, &new) {
+            Ok(id) => id,
+            Err(problem) => {
+                (self.all.tell)(Event::Problem { problem });
+                return false;
+            }
+        };
+        (self.all.tell)(Event::Finished { chat_id: self.chat.clone(), message_id: self.answer.clone() });
+        self.all.begin(self.chat.clone(), id, self.model.clone(), self.effort.clone());
+        // Stop was pressed just as the answer ended
+        if stop.is_cancelled() {
+            self.all.stop(&self.chat);
+        }
+        (self.all.tell)(Event::Begun { chat_id: self.chat.clone() });
+        true
     }
 
     /// Waits for a turn at the model app, and gets the model ready.

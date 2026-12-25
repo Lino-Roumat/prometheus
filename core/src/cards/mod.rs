@@ -1,5 +1,6 @@
 //! Cards the person answers with a click.
-//! - `ask.rs`: questions with choices, when the model needs something only the person can tell. The answer waits.
+//! - `ask.rs`: questions with choices, when the model needs something only the person can tell. The answer waits,
+//!   ends with what they said, and the model goes on in a new one.
 //! - `quiz.rs`: a quiz. Nothing waits for it: it stays in the chat, and the person can finish it at any time.
 //! - `answer.rs`: what happens when they click.
 //!
@@ -13,9 +14,9 @@ mod quiz;
 pub(crate) use ask::{said, ASK};
 pub(crate) use quiz::QUIZ;
 
-use crate::chat::Answers;
+use crate::chat::{from_js, Answers};
 use crate::problem::Result;
-use crate::store::Step;
+use crate::store::Message;
 use crate::tools::{Tool, Tools};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -28,11 +29,18 @@ pub(crate) fn offered(all: &Answers, answer: &str) -> Result<Tools> {
     Ok(if by_person { vec![Arc::new(ask::Ask), quiz] } else { vec![quiz] })
 }
 
-/// For the page of a chat in an export: what was asked and answered in these steps.
-pub(crate) fn page(steps: &[Step]) -> String {
-    let asked: String = said(steps).iter().map(|s| format!("{s}\n\n")).collect();
-    let quizzes: String = steps.iter().filter(|s| s.tool == QUIZ).filter_map(|s| shown::<quiz::Test>(&s.shown)).map(|q| q.page()).collect();
-    asked + &quizzes
+/// For the page of a chat in an export: the words of a message, with what was asked and answered where it stands.
+pub(crate) fn page(m: &Message) -> String {
+    let (mut parts, mut from) = (vec![], 0);
+    for s in &m.steps {
+        let quiz = Some(s).filter(|s| s.tool == QUIZ).and_then(|s| shown::<quiz::Test>(&s.shown)).map(|q| q.page());
+        let Some(card) = quiz.or_else(|| said(std::slice::from_ref(s)).pop()) else { continue };
+        let to = from_js(&m.body, s.body_at).max(from);
+        parts.extend([m.body[from..to].to_string(), card]);
+        from = to;
+    }
+    parts.push(m.body[from..].into());
+    parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 
 /// What a step shows, read back.

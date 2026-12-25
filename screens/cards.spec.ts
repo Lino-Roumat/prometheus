@@ -16,12 +16,12 @@ const CHINA = `Use: give_quiz ${JSON.stringify({ title: 'China', questions: [
 ] })}`
 
 const card = (page: Page) => answer(page).getByRole('region', { name: 'Has a question for you' })
-const said = (page: Page) => page.getByLabel('Your answers')
+const said = (page: Page | Locator) => page.getByLabel('Your answers')
 const quiz = (page: Page) => page.getByRole('region', { name: 'Quiz' })
 /** A card takes no clicks in its first moment, and Playwright waits for that. */
 const choose = (where: Locator, name: string | RegExp) => where.getByRole('button', { name }).click()
 
-test('it asks one question at a time, and goes on with the answers', async ({ page, open }) => {
+test('it asks one question at a time, and goes on with the answers in a new answer', async ({ page, open }) => {
   await open('strata')
   await ask(page, TRIP)
   await expect(card(page).getByRole('heading')).toHaveText('Who is coming along?')
@@ -56,12 +56,18 @@ test('it asks one question at a time, and goes on with the answers', async ({ pa
   await expect(card(page).getByRole('heading')).toHaveText('How full should the days be?')
   await choose(card(page), 'You decide')
 
-  await expect(answer(page).getByRole('button', { name: 'Copy answer' })).toBeAttached()
+  // what they said is the end of that answer, and the next one is Prometheus's
+  const [first, next] = [page.getByRole('article').first(), page.getByRole('article').nth(1)]
+  await expect(next).toContainText('I found: The person answered')
+  await expect(next.getByRole('button', { name: 'Copy answer' })).toBeAttached()
   await expect(card(page)).toHaveCount(0)
+  await expect(said(next)).toHaveCount(0)
+  await expect(first).toContainText(/Let me look\..*Who is coming along\?/)
+  await expect(page.locator('.question')).toHaveCount(1)
   await expect(said(page).locator('dt')).toHaveText(['Who is coming along?', 'What should the trip be about?', 'How full should the days be?'])
   await expect(said(page).locator('dd')).toHaveText(['Two of us', 'Nature and walking, old boats', 'Left to Prometheus'])
-  await answer(page).getByRole('button', { name: /^Worked for/ }).click()
-  await expect(answer(page)).toContainText('Asked you 3 questions')
+  await first.getByRole('button', { name: /^Worked for/ }).click()
+  await expect(first).toContainText('Asked you 3 questions')
 })
 
 test('what is typed in the message box is the answer too, and Stop ends the questions', async ({ page, open }) => {
