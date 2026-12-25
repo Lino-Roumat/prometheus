@@ -1,4 +1,5 @@
 import { talk } from '../chat/talk'
+import { iconOf } from '../files/item'
 import { shell } from '../host'
 import { attempt, useApp } from '../store'
 import { text } from '../text'
@@ -36,7 +37,7 @@ export function Overview({ hidesChat }: { hidesChat: () => boolean }) {
         <Row key={f.path} icon={<Icon name="pen" />} name={f.path.split('/').pop()!} hint={f.path} about={t.times(text.agent.changes.kinds[kindOf(f)], f.times.length)} onClick={() => show({ is: 'change', path: f.path })} />
       ))} />
       <Group title={t.files} rows={files.map((f) => (
-        <Row key={f.id} icon={<Icon name={f.kind === 'image' ? 'image' : 'file'} />} name={f.name} about={f.inside && text.inside(f.inside)} onClick={() => show({ is: 'file', id: f.id })} />
+        <Row key={f.id} icon={<Icon name={iconOf(f)} />} name={f.name} about={f.inside && text.inside(f.inside)} onClick={() => show({ is: 'file', id: f.id })} />
       ))} />
       <Group title={t.web} rows={sources.map((s) => (
         <Row key={s.n} icon={<Icon name="globe" />} name={s.title} about={siteOf(s.url)} hint={s.url} onClick={() => void attempt(shell('open_link', { url: s.url }))} />

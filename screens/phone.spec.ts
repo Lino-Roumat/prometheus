@@ -208,6 +208,37 @@ test('a project, with what only the PC can do', async ({ page: pc, add }) => {
   await expect(answer(phone).getByRole('region', { name: 'What changed' })).toContainText('src/old.js', { timeout: 15_000 })
 })
 
+test('the files of a project open, and what a model did with one is a tap away', async ({ add }) => {
+  const { phone } = await add('strata')
+  await menu(phone, 'Projects')
+  await button(phone, 'New project').tap()
+  await dialog(phone).getByRole('textbox', { name: 'Name' }).fill('Boat')
+  await dialog(phone).getByRole('button', { name: 'Create' }).tap()
+  const page = (acts: string) => `<!doctype html><h1>Roadmap</h1><ul>${acts}</ul><button onclick="this.textContent = 'Done'">Mark as done</button>`
+  await phone.locator('aside input[type=file]').setInputFiles({ name: 'roadmap.html', mimeType: 'text/html', buffer: Buffer.from(page('<li>Act 1</li>')) })
+  await button(phone, 'Open roadmap.html').tap()
+  const inside = phone.frameLocator('iframe')
+  await inside.getByRole('button', { name: 'Mark as done' }).tap()
+  await expect(inside.getByRole('button', { name: 'Done' })).toBeVisible()
+  await phone.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/phone-file.png` : undefined })
+  await back(phone)
+  await expect(phone.getByRole('heading', { name: 'Boat', level: 1 })).toBeVisible()
+  await phone.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/phone-project.png` : undefined })
+
+  await say(phone, `Use: change_project_file ${JSON.stringify({ name: 'roadmap.html', text: page('<li>Act 1</li>\n<li>Act 2</li>') })}`)
+  await finished(phone)
+  // it would cover the answer, so it waits to be opened
+  await expect(phone.locator('iframe')).toHaveCount(0)
+  const file = answer(phone).getByRole('button', { name: 'roadmap.html' })
+  await expect(file).toContainText('Changed and saved')
+  await phone.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/phone-changed.png` : undefined })
+  await file.tap()
+  await expect(inside.getByRole('listitem')).toHaveText(['Act 1', 'Act 2'])
+  await back(phone)
+  await answer(phone).getByRole('button', { name: 'Undo' }).tap()
+  await expect(file).toContainText('The change was taken back')
+})
+
 test('the side panel takes the screen, and a page really runs in it', async ({ add }) => {
   const { phone } = await add('strata')
   const panel = phone.getByRole('complementary', { name: 'Side panel' })
@@ -268,8 +299,10 @@ test('the phone keeps its own look, and can leave', async ({ page: pc, add }) =>
 
 test('nothing is wider than the phone, and every button has room for a finger', async ({ add }) => {
   const { phone, pc } = await add('strata,ollama')
-  await tellPc(pc, 'call', 'save_project', { id: null, name: 'A project with quite a long name for a phone', about: 'And a long line about it that goes on', icon: 'cube', colour: 'green', pinned: true })
+  const project = await tellPc<{ id: string }>(pc, 'call', 'save_project', { id: null, name: 'A project with quite a long name for a phone', about: 'And a long line about it that goes on', icon: 'cube', colour: 'green', pinned: true })
   await tellPc(pc, 'call', 'write_fact', { id: null, text: 'A fact', kind: 'you', projectId: null })
+  const files = await tellPc<{ id: string }>(pc, 'call', 'add_file', { name: 'A file with quite a long name for a phone.md', mime: 'text/plain', size: 5, text: 'Hello' })
+  await tellPc(pc, 'call', 'add_project_file', { id: project.id, file: files.id })
   await phone.reload()
   const look = async (where: string) => {
     const wrong = await phone.evaluate(() => {
@@ -310,6 +343,8 @@ test('nothing is wider than the phone, and every button has room for a finger', 
   await back(phone)
   await expect(phone.getByRole('region', { name: 'Conversations' }).getByRole('listitem')).toHaveCount(1)
   await look('project with a chat')
+  await button(phone, 'Open A file with quite a long name for a phone.md').tap()
+  await look('a file')
 })
 
 test('a second code makes the first one useless', async ({ add, newPhone }) => {

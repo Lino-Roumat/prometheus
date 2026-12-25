@@ -112,6 +112,8 @@ fn uses(b: &Value, q: &str) -> Option<Vec<Line>> {
     let may = b["tools"].is_array() && b["tool_choice"] != "none";
     // the name of another thread may hold these words too, until the model found a better one
     let q = bare(q).split("\n\n[What you already did").next()?;
+    // what was pointed at is for the model, not for the tool
+    let q = q.split("\n\n```part ").next()?;
     let next = q.split_once("Use:")?.1.split(" then ").nth(found(b).len()).filter(|_| may)?;
     let mut out: Vec<Line> = words("Let me look. ").collect();
     out.extend(next.split(" + ").enumerate().map(|(n, c)| {

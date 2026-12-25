@@ -19,7 +19,7 @@ type Pointing = ReturnType<typeof usePointing>
 const canSeal = !onPhone || 'trustedTypes' in window
 
 /** Something in it went wrong, with a way to have the model repair it. */
-function Repair({ title, trouble, lines, latest }: { title: string; trouble: Trouble; lines: string; latest: boolean }) {
+function Repair({ title, trouble, lines, repairs }: { title: string; trouble: Trouble; lines: string; repairs: boolean }) {
   const [asked, setAsked] = useState(false)
   const { ask } = usePanel()
   const chatId = useApp((s) => s.open?.chat.id)
@@ -34,13 +34,13 @@ function Repair({ title, trouble, lines, latest }: { title: string; trouble: Tro
   return (
     <div className="panel-note" role="status">
       <span>{t.trouble}<small>{trouble.words}</small></span>
-      {latest && <Button disabled={busy || asked || !model} onClick={() => void repair()}>{t.repair}</Button>}
+      {repairs && <Button disabled={busy || asked || !model} onClick={() => void repair()}>{t.repair}</Button>}
     </div>
   )
 }
 
 /** One page, running where it can reach nothing. The seal itself is in core/src/preview.rs. */
-function Running({ page, item, title, latest, pointing: { frame, point, ready } }: { page: Page; item: Item; title: string; latest: boolean; pointing: Pointing }) {
+function Running({ page, item, title, repairs, pointing: { frame, point, ready } }: { page: Page; item: Item; title: string; repairs: boolean; pointing: Pointing }) {
   const { kept, keeps, trouble, blocked, startOver } = useCreation(item.id, frame, point)
   const [address, setAddress] = useState<string | null>(null)
   useEffect(() => {
@@ -56,7 +56,7 @@ function Running({ page, item, title, latest, pointing: { frame, point, ready } 
   const lines = trouble?.own && page.lines === page.html ? '' : page.lines
   return (
     <>
-      {trouble && <Repair title={title} trouble={trouble} lines={lines} latest={latest} />}
+      {trouble && <Repair title={title} trouble={trouble} lines={lines} repairs={repairs} />}
       <div className="page">
         {address && <iframe key={address} ref={frame} onLoad={ready} title={title} src={address} sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer" allow="" />}
       </div>
@@ -68,12 +68,12 @@ function Running({ page, item, title, latest, pointing: { frame, point, ready } 
   )
 }
 
-/** Something a model made that runs or is drawn. */
-export function PageView({ items, item, version, title, pointing }: { items: Item[]; item: Item; version: number; title: string; pointing: Pointing }) {
+/** Something that runs or is drawn. `repairs` when a model can be asked to mend it here. */
+export function PageView({ items, item, version, title, repairs, pointing }: { items: Item[]; item: Item; version: number; title: string; repairs: boolean; pointing: Pointing }) {
   const { live } = item.versions[version]!
   const page = useMemo(() => (live ? null : wholePage(items, item, version)), [items, item, version, live])
   if (!page) return <div className="panel-wait"><Nano mood="run" size={78} place="local" /><p>{t.pageSoon}</p></div>
   if (!canSeal) return <div className="panel-wait"><Nano mood="error" size={78} place="local" /><p>{text.phone.cannotSeal}</p></div>
   // the items are new ones each time the chat changes, and that alone must not open the page again
-  return <Running key={page.marks + page.html} page={page} item={item} title={title} latest={version === item.versions.length - 1} pointing={pointing} />
+  return <Running key={page.marks + page.html} page={page} item={item} title={title} repairs={repairs} pointing={pointing} />
 }

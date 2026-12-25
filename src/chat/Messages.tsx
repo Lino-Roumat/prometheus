@@ -7,6 +7,7 @@ import { AskCard } from '../agent/AskCard'
 import { Changed } from '../agent/Changed'
 import { Asking, isAsking, Quizzes, Said } from '../cards/Cards'
 import { ASK } from '../cards/shapes'
+import { Files } from '../files/Files'
 import { Sent } from '../github/Sent'
 import { Did } from '../inside/Did'
 import { Played } from '../play/Apps'
@@ -194,6 +195,7 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
       <WebNote m={m} />
       <Said {...place} above />
       {answer.trim() && <AnswerBody m={m} />}
+      <Files m={m} live={live} />
       <Said {...place} />
       <Asking {...place} />
       <Quizzes {...place} />

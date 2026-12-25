@@ -1,51 +1,29 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Lines, OpenFile } from '../agent/Changed'
 import { Markdown } from '../chat/Markdown'
-import { shell } from '../host'
+import { canChange } from '../files/item'
+import { FileView } from '../files/FileView'
+import { changedIn } from '../files/steps'
 import { onPhone } from '../phone/on'
 import { ProjectSide } from '../projects/About'
 import { projectOf } from '../projects/state'
 import { turnTo } from '../split/state'
-import { attempt, Beside, useApp } from '../store'
+import { Beside, useApp } from '../store'
 import { text } from '../text'
-import { Button, CopyButton, IconButton, Pick } from '../ui/parts'
+import type { FileInfo } from '../types'
+import { IconButton, Pick } from '../ui/parts'
 import { useKnownSources } from '../web/state'
 import { titleOf } from './Card'
-import { ChangeBar, ChangeNote, usePointing } from './ChangeBar'
+import { ChangeNote } from './ChangeBar'
 import { CodeView } from './CodeView'
 import type { ChangedFile } from './contents'
-import { FileView } from './FileView'
-import type { Item, Place } from './items'
+import type { Place } from './items'
+import { ItemView, Versions } from './ItemView'
 import { Overview } from './Overview'
-import { fileName } from './page'
-import { PageView } from './PageView'
 import { toggle, useContents, usePanel, usePart, useShownFor } from './state'
 import './panel.css'
 
 const t = text.panel
-
-function SaveButton({ item, content }: { item: Item; content: string }) {
-  const [done, setDone] = useState(false)
-  useEffect(() => {
-    if (!done) return
-    const timer = setTimeout(() => setDone(false), 1500)
-    return () => clearTimeout(timer)
-  }, [done])
-  // false when the person closed the window without saving
-  const save = async () => setDone((await attempt(shell<boolean>('save_text', { name: fileName(item, titleOf(item)), text: content }))) === true)
-  return <IconButton icon={done ? 'check' : 'save'} label={done ? t.saved : t.save} onClick={() => void save()} />
-}
-
-function Versions({ at, count, go, label = t.versions, older = t.older, newer = t.newer }: { at: number; count: number; go: (n: number) => void; label?: string; older?: string; newer?: string }) {
-  if (count < 2) return null
-  return (
-    <div className="versions" role="group" aria-label={label}>
-      <IconButton icon="left" size={16} label={older} disabled={at === 0} onClick={() => go(at - 1)} />
-      <span>{t.count(at + 1, count)}</span>
-      <IconButton icon="right" size={16} label={newer} disabled={at === count - 1} onClick={() => go(at + 1)} />
-    </div>
-  )
-}
 
 /** The top of one thing, with the way back to the list. */
 function Head({ title, hint = title, children }: { title: string; hint?: string; children?: ReactNode }) {
@@ -63,34 +41,35 @@ function Head({ title, hint = title, children }: { title: string; hint?: string;
 
 /** Code, a document or a web page that a model wrote. */
 function PieceView({ place: { item, version }, hidesChat }: { place: Place; hidesChat: () => boolean }) {
-  const { found, toVersion } = usePanel()
+  const { found, asked, toVersion } = usePanel()
   const sources = useKnownSources()
   const v = item.versions[version]!
-  const count = item.versions.length
+  const last = item.versions.length - 1
   const title = titleOf(item)
-  const pointing = usePointing(item, v.content)
-  // a newer one is being written, or this one never was to its end
-  const can = version === count - 1 && !v.live && !v.cut && !item.changing
   return (
-    <>
-      <Head title={title}>
-        <Versions at={version} count={count} go={toVersion} />
-        {can && <IconButton icon="point" label={pointing.on ? t.point.close : t.point.open} aria-pressed={pointing.on} onClick={() => pointing.turn(!pointing.on)} />}
-        <CopyButton value={v.content} label={text.copy} />
-        <SaveButton key={v.ref} item={item} content={v.content} />
-      </Head>
-      {version < count - 1 && <div className="panel-note"><span>{t.isOlder}</span><Button onClick={() => toVersion(count - 1)}>{t.toLatest}</Button></div>}
-      {v.cut && <div className="panel-note"><span>{t.cutAbout}</span></div>}
-      <ChangeNote item={item} title={title} hidesChat={hidesChat} />
-      {pointing.runs && <PageView items={found.items} item={item} version={version} title={title} pointing={pointing} />}
-      {!pointing.runs && (
-        <div ref={pointing.box} className="panel-piece">
-          {item.kind === 'code' && <CodeView key={v.ref} code={v.content} language={item.language} file={item.name ?? undefined} live={v.live} />}
-          {item.kind === 'document' && <div key={v.ref} className="panel-document" tabIndex={0}><Markdown text={v.content} sources={sources} /></div>}
-        </div>
-      )}
-      {can && pointing.on && <ChangeBar title={title} pointing={pointing} />}
-    </>
+    <ItemView
+      items={found.items} item={item} version={version} at={version} count={last + 1} go={toVersion}
+      // a newer one is being written, or this one never was to its end
+      can={version === last && !v.live && !v.cut && !item.changing}
+      head={(name, buttons) => <Head title={name}>{buttons}</Head>}
+      note={<ChangeNote title={title} changing={item.changing} missed={item.missed} changed={found.items.some((i) => i.versions.some((x) => x.messageId === asked))} hidesChat={hidesChat} />}
+    >
+      {item.kind === 'code' && <CodeView key={v.ref} code={v.content} language={item.language} file={item.name ?? undefined} live={v.live} />}
+      {item.kind === 'document' && <div key={v.ref} className="panel-document" tabIndex={0}><Markdown text={v.content} sources={sources} /></div>}
+    </ItemView>
+  )
+}
+
+/** A file of the project, or one the person added to a question. */
+function FileInChat({ file, own, all, hidesChat }: { file: FileInfo; own: boolean; all: FileInfo[]; hidesChat: () => boolean }) {
+  const { asked } = usePanel()
+  // it was asked for here, and the answer did it
+  const changed = useApp((s) => !!s.open?.messages.some((m) => m.id === asked && changedIn(m).includes(file.id)))
+  return (
+    <FileView
+      file={file} all={all} can={own && canChange(file)} head={(name, buttons) => <Head title={name}>{buttons}</Head>}
+      note={own && <ChangeNote title={file.name} changing={false} missed={false} changed={changed} hidesChat={hidesChat} />}
+    />
   )
 }
 
@@ -119,6 +98,7 @@ function ChangeView({ file, messageId }: { file: ChangedFile; messageId?: string
 function Lists({ hidesChat }: { hidesChat: () => boolean }) {
   const project = useApp((s) => projectOf(s, s.open?.chat.projectId))
   const [part, toPart] = usePart()
+  const { show } = usePanel()
   // a phone has a page for the project
   const both = project && !onPhone
   return (
@@ -129,7 +109,7 @@ function Lists({ hidesChat }: { hidesChat: () => boolean }) {
           : <h2>{t.all}</h2>}
         <IconButton icon="close" label={t.close} onClick={toggle} />
       </header>
-      {both && part === 'project' ? <ProjectSide project={project} /> : <Overview hidesChat={hidesChat} />}
+      {both && part === 'project' ? <ProjectSide project={project} onOpen={(id) => show({ is: 'file', id, own: true })} /> : <Overview hidesChat={hidesChat} />}
     </>
   )
 }
@@ -138,19 +118,21 @@ function Lists({ hidesChat }: { hidesChat: () => boolean }) {
 function Inside({ onUse }: { onUse: () => void }) {
   const { found, place, on, at, wide, follow } = usePanel()
   const { files, changed } = useContents()
+  const project = useApp((s) => projectOf(s, s.open?.chat.projectId))
   const box = useRef<HTMLElement>(null)
   // also when an answer starts, before it holds anything
   useEffect(follow, [found])
   if (!on) return null
   const change = at.is === 'change' && changed.find((c) => c.path === at.path)
-  const file = at.is === 'file' && files.find((f) => f.id === at.id)
+  const own = at.is === 'file' && project?.files.find((f) => f.id === at.id)
+  const file = own || (at.is === 'file' && files.find((f) => f.id === at.id))
   const one = place || change || file
   const hidesChat = () => !box.current?.previousElementSibling?.clientWidth
   return (
     <aside ref={box} className={one ? (wide ? 'panel wide' : 'panel') : 'panel all'} aria-label={t.label} onPointerDownCapture={onUse} onFocusCapture={onUse}>
       {place && <PieceView key={place.item.id} place={place} hidesChat={hidesChat} />}
       {change && at.is === 'change' && <ChangeView file={change} messageId={at.messageId} />}
-      {file && <><Head title={file.name} /><FileView key={file.id} file={file} /></>}
+      {file && <FileInChat key={file.id} file={file} own={!!own} all={own ? project!.files : files} hidesChat={hidesChat} />}
       {!one && <Lists hidesChat={hidesChat} />}
     </aside>
   )

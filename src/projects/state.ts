@@ -42,6 +42,7 @@ export async function removeProjectFile(id: string, file: string) {
 }
 
 export const projectOf = (s: State, id: string | null | undefined): Project | null => s.projects.find((p) => p.id === id) ?? null
+export const mainOf = (s: State, projectId: string | null): Chat | undefined => s.chats.find((c) => c.main && c.projectId === projectId)
 
 /** When something last happened in it, its chats included. */
 export const lastUse = (p: Project, chats: Chat[]) => Math.max(p.updatedAt, ...chats.filter((c) => c.projectId === p.id).map((c) => c.updatedAt))

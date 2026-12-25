@@ -3,6 +3,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { chosenModel } from '../chosen'
+import { isFile } from '../files/item'
 import { call } from '../host'
 import { onPhone } from '../phone/on'
 import { notify, useApp } from '../store'
@@ -59,7 +60,7 @@ export function usePointing(item: Item, content: string) {
 }
 
 /** Where the person says what should change. */
-export function ChangeBar({ title, pointing: { parts, runs, leaveOut, turn } }: { title: string; pointing: ReturnType<typeof usePointing> }) {
+export function ChangeBar({ item, title, pointing: { parts, runs, leaveOut, turn } }: { item: Item; title: string; pointing: ReturnType<typeof usePointing> }) {
   const [words, setWords] = useState('')
   const [sending, setSending] = useState(false)
   const { ask } = usePanel()
@@ -79,7 +80,7 @@ export function ChangeBar({ title, pointing: { parts, runs, leaveOut, turn } }: 
     if (!ready) return
     setSending(true)
     // when it could not be sent, the words stay
-    if (await ask(withParts(words, parts, title), model)) turn(false)
+    if (await ask(withParts(words, parts, title, isFile(item)), model)) turn(false)
     else setSending(false)
   }
   return (
@@ -107,25 +108,26 @@ export function ChangeBar({ title, pointing: { parts, runs, leaveOut, turn } }: 
   )
 }
 
-/** How a change is going, because the chat that says so may be hidden behind what is shown. */
-export function ChangeNote({ item, title, hidesChat }: { item: Item; title: string; hidesChat: () => boolean }) {
-  const { asked, ask, wide, widen, found } = usePanel()
+/** How a change is going, because the chat that says so may be hidden behind what is shown. `changed` when the answer
+ *  to what was asked here did change something. */
+export function ChangeNote({ title, changing, missed, changed, hidesChat }: { title: string; changing: boolean; missed: boolean; changed: boolean; hidesChat: () => boolean }) {
+  const { asked, ask, wide, widen } = usePanel()
   const [sending, setSending] = useState(false)
   const chat = useApp((s) => s.open?.chat.id)
   const running = useApp((s) => s.open?.running?.messageId ?? null)
   const last = useApp((s) => s.open?.messages.at(-1)?.id)
   const model = useApp(chosenModel)
-  if (running && (item.changing || running === asked)) {
+  if (running && (changing || running === asked)) {
     return (
       <div className="panel-note working" role="status">
         <Nano mood="run" size={40} place={model?.place} />
-        <span>{item.changing ? t.now : t.asked}</span>
+        <span>{changing ? t.now : t.asked}</span>
         <IconButton icon="stop" label={text.box.stop} onClick={() => void call('stop', { id: chat }).catch(notify)} />
       </div>
     )
   }
   if (running) return null
-  if (item.missed) {
+  if (missed) {
     const again = async () => {
       setSending(true)
       if (model) await ask(t.wholeAsk(title), model)
@@ -134,7 +136,7 @@ export function ChangeNote({ item, title, hidesChat }: { item: Item; title: stri
     return <div className="panel-note" role="status"><span>{t.missed}</span><Button disabled={!model || sending} onClick={() => void again()}>{t.whole}</Button></div>
   }
   // it asked something back, or something went wrong
-  const nothing = asked && asked === last && !found.items.some((i) => i.versions.some((v) => v.messageId === asked))
+  const nothing = asked && asked === last && !changed
   if (!nothing || !hidesChat()) return null
   return <div className="panel-note" role="status"><span>{t.inChat}</span><Button onClick={() => (wide ? widen() : toggle())}>{t.toChat}</Button></div>
 }
