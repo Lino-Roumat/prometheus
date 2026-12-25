@@ -9,6 +9,7 @@ use crate::github::GitHub;
 use crate::models::Model;
 use crate::problem::Result;
 use crate::store::{Chat, Store};
+use crate::update::Updates;
 use crate::web::{self, Web};
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
@@ -142,6 +143,7 @@ pub struct Toolbox {
     pub store: Arc<Store>,
     pub agent: Arc<Agent>,
     pub github: Arc<GitHub>,
+    pub updates: Arc<Updates>,
 }
 
 impl Toolbox {

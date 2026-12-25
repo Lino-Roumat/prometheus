@@ -108,14 +108,9 @@ export function SettingsPage() {
       <Section part="connectors" name={text.github.connectors} about={text.github.connectorsAbout}><GitHubSettings /></Section>
       {!onPhone && <Section part="phones" name={text.phone.onPc.title} about={text.phone.onPc.about}><PhoneSettings /></Section>}
       <Section part="data" name={t.data} about={onPhone ? text.phone.settings.dataAbout : t.dataAbout}><Data /></Section>
-      <Section part="about" name={t.about}>{onPhone ? <PcVersion /> : <Updates />}<News /></Section>
+      <Section part="about" name={t.about}><Updates /><News /></Section>
     </div>
   )
-}
-
-function PcVersion() {
-  const version = useApp((s) => s.version)
-  return <Row name={t.version(version)} about={text.phone.settings.updates}><OnPc /></Row>
 }
 
 const News = () => <Row name={text.tour.title} about={text.tour.about} tour="tour"><Button onClick={() => takeTour()}>{text.tour.take}</Button></Row>

@@ -50,7 +50,7 @@ pub enum Event {
     Creations { ask: String },
     /// Something about the phones that may come in changed. Only the PC hears this.
     Phones,
-    /// A new version of Prometheus is on its way, or ready. Only the PC hears this.
+    /// A new version of Prometheus is on its way, or ready, or going in.
     Update { update: Update },
     Problem { problem: Problem },
 }

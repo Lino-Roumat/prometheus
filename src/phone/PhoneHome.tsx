@@ -10,6 +10,7 @@ import { text } from '../text'
 import type { Chat } from '../types'
 import { Icon } from '../ui/Icon'
 import { Nano } from '../ui/Nano'
+import { VersionLine } from '../updates/VersionLine'
 
 function Recent({ chat }: { chat: Chat }) {
   const project = useApp((s) => projectOf(s, chat.projectId))
@@ -28,6 +29,7 @@ export function PhoneHome() {
   const all = useApp((s) => listed(s).chats)
   const place = useApp((s) => chosenModel(s)?.place)
   const project = useApp((s) => projectOf(s, s.projectId))
+  const update = useApp((s) => s.update)
   if (project) {
     return (
       <>
@@ -41,6 +43,7 @@ export function PhoneHome() {
     <>
       <div className="phone-page phone-home">
         <div className="hello"><Nano mood="idle" size={96} place={place} /><h1>{text.home.title[0]}<br />{text.home.title[1]}</h1></div>
+        {update.state === 'ready' && <VersionLine version={update.version} />}
         {chats.length > 0 && (
           <section aria-label={text.home.recent}>
             <h2>{text.home.recent}</h2>

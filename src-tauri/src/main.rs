@@ -25,7 +25,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, Wry};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::StateFlags;
-use updates::Updates;
+use updates::Calls;
 
 /// The core, or the reason it could not open the saved data. The window opens either way, to say so.
 type Core = Result<App>;
@@ -34,18 +34,27 @@ fn core(c: &Core) -> Result<&App> {
     c.as_ref().map_err(Clone::clone)
 }
 
+/// What a screen asks for, this one or the one of a phone.
+async fn asked(app: &AppHandle, name: &str, args: Value) -> Result<Value> {
+    if name == "install_update" {
+        return updates::install(app.clone()).await.map(|()| Value::Null);
+    }
+    let calls = app.state::<Calls>();
+    let _running = calls.begin()?;
+    core(app.state::<Core>().inner())?.call(name, args).await
+}
+
 #[tauri::command]
-async fn call(core_: State<'_, Core>, updates: State<'_, Updates>, phones: State<'_, Arc<Phones>>, name: String, args: Value) -> Result<Value> {
-    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
-    let answer = core(&core_)?.call(&name, args).await?;
+async fn call(app: AppHandle, phones: State<'_, Arc<Phones>>, name: String, args: Value) -> Result<Value> {
+    let answer = asked(&app, &name, args).await?;
     phones.called(&name);
     Ok(answer)
 }
 
 /// Asks where to save, then writes everything there. None when the person changed their mind.
 #[tauri::command]
-async fn export(updates: State<'_, Updates>, app: AppHandle, core_: State<'_, Core>) -> Result<Option<usize>> {
-    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
+async fn export(calls: State<'_, Calls>, app: AppHandle, core_: State<'_, Core>) -> Result<Option<usize>> {
+    let _running = calls.begin()?;
     let (send, chosen) = tokio::sync::oneshot::channel();
     app.dialog().file().set_file_name("Prometheus chats.zip").add_filter("Zip", &["zip"]).save_file(move |p| drop(send.send(p)));
     let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(None) };
@@ -55,8 +64,8 @@ async fn export(updates: State<'_, Updates>, app: AppHandle, core_: State<'_, Co
 /// Asks where to save a file from the side panel. False when the person changed their mind.
 /// The place always comes from this window, never from the screen.
 #[tauri::command]
-async fn save_text(updates: State<'_, Updates>, app: AppHandle, name: String, text: String) -> Result<bool> {
-    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
+async fn save_text(calls: State<'_, Calls>, app: AppHandle, name: String, text: String) -> Result<bool> {
+    let _running = calls.begin()?;
     let (send, chosen) = tokio::sync::oneshot::channel();
     app.dialog().file().set_file_name(name).save_file(move |p| drop(send.send(p)));
     let Some(path) = chosen.await.ok().flatten().and_then(|p| p.into_path().ok()) else { return Ok(false) };
@@ -77,8 +86,8 @@ async fn ask_folder(app: &AppHandle, first: Option<&Path>) -> Option<PathBuf> {
 
 /// Asks for the folder the coding agent may work in.
 #[tauri::command]
-async fn choose_folder(updates: State<'_, Updates>, app: AppHandle, core_: State<'_, Core>, id: String) -> Result<Option<Value>> {
-    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
+async fn choose_folder(calls: State<'_, Calls>, app: AppHandle, core_: State<'_, Core>, id: String) -> Result<Option<Value>> {
+    let _running = calls.begin()?;
     let now = core(&core_)?.folder_of(&id)?;
     let Some(path) = ask_folder(&app, now.as_ref().map(Path::new)).await else { return Ok(None) };
     core(&core_)?.set_folder(&id, &path).map(Some)
@@ -86,8 +95,8 @@ async fn choose_folder(updates: State<'_, Updates>, app: AppHandle, core_: State
 
 /// Asks where a repository from GitHub goes, and puts it there for a project.
 #[tauri::command]
-async fn download_repo(updates: State<'_, Updates>, app: AppHandle, core_: State<'_, Core>, id: String, repo: String) -> Result<Option<Value>> {
-    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
+async fn download_repo(calls: State<'_, Calls>, app: AppHandle, core_: State<'_, Core>, id: String, repo: String) -> Result<Option<Value>> {
+    let _running = calls.begin()?;
     let now = core(&core_)?.folder_of(&id)?;
     let beside = now.as_ref().and_then(|f| Path::new(f).parent());
     let Some(parent) = ask_folder(&app, beside).await else { return Ok(None) };
@@ -110,8 +119,8 @@ fn open_file(app: AppHandle, core_: State<'_, Core>, id: String, path: String) -
 
 /// Whether the agent can run programs: the fence around them is on. `turn` asks for that, or for taking it down.
 #[tauri::command]
-async fn programs(updates: State<'_, Updates>, fenced: State<'_, Arc<Fenced>>, turn: Option<bool>) -> Result<bool> {
-    let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
+async fn programs(calls: State<'_, Calls>, fenced: State<'_, Arc<Fenced>>, turn: Option<bool>) -> Result<bool> {
+    let _running = calls.begin()?;
     let fenced = fenced.inner().clone();
     let work = tokio::task::spawn_blocking(move || match turn {
         Some(on) => fenced.turn(on),
@@ -244,6 +253,7 @@ fn main() {
         .manage(Previews::default())
         .manage(phone::StaysOn::default())
         .manage(play::Folders::default())
+        .manage(Calls::default())
         .on_window_event(|window, event| {
             phone::closing(window, event);
             play::closed(window, event);
@@ -253,7 +263,7 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             let folder = app.path().app_data_dir()?;
-            let updates = Updates::new(&handle, app.path().app_local_data_dir()?.join("updates"));
+            let updates = updates::new(&handle, app.path().app_local_data_dir()?.join("updates"));
             if updates.at_start(&folder) {
                 // the installer opens the new version as soon as this one is gone
                 std::process::exit(0);
@@ -273,11 +283,11 @@ fn main() {
                 }),
                 tools: vec![],
                 runner: Some(fenced),
+                updates: updates.clone(),
             };
             let core: Core = tauri::async_runtime::block_on(async { App::open(config) });
             let opened = core.is_ok();
             app.manage(core);
-            app.manage(updates);
             if opened {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -285,14 +295,14 @@ fn main() {
                         play::tidy(&handle, core).await;
                     }
                 });
-                updates::keep_looking(app.handle());
+                updates::keep_looking(app.handle(), updates);
                 let home = Arc::new(phone::Pc::new(app.handle().clone()));
                 // when the password store can't be read, no phone comes in, and everything else goes on
                 let _ = tauri::async_runtime::block_on(async { phones.open(home) });
             }
             Ok(())
         })
-        .invoke_handler(from_the_screen(tauri::generate_handler![call, updates::update, updates::check_update, updates::seen_update, updates::install_update, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_data, start_fresh, start_again, open_link, ready, minimize, maximize, close, phone::phones, play::play]))
+        .invoke_handler(from_the_screen(tauri::generate_handler![call, export, save_text, choose_folder, download_repo, open_folder, open_file, programs, call_back, preview, open_copies, open_data, start_fresh, start_again, open_link, ready, minimize, maximize, close, phone::phones, play::play]))
         .build(context)
         .expect("the window could not be made")
         .run(|app, event| {

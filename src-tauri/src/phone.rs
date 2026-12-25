@@ -1,7 +1,7 @@
 //! What phones need from this PC: the core, the screens, and a PC that stays awake and on.
 
 use crate::play::SCREEN;
-use crate::{core, Core, Fenced, Updates};
+use crate::{core, Calls, Core, Fenced};
 use async_trait::async_trait;
 use prometheus_core::problem::{Problem, Result};
 use prometheus_phone::{Home, Phones};
@@ -44,14 +44,12 @@ impl Pc {
 #[async_trait]
 impl Home for Pc {
     async fn call(&self, name: &str, args: Value) -> Result<Value> {
-        let updates = self.app.state::<Updates>();
-        let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
-        core(self.app.state::<Core>().inner())?.call(name, args).await
+        crate::asked(&self.app, name, args).await
     }
 
     async fn export(&self, to: &Path) -> Result<usize> {
-        let updates = self.app.state::<Updates>();
-        let _running = updates.calls.try_read().map_err(|_| Problem::new("update_busy"))?;
+        let calls = self.app.state::<Calls>();
+        let _running = calls.begin()?;
         core(self.app.state::<Core>().inner())?.export(to).await
     }
 

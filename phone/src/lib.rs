@@ -7,7 +7,7 @@
 //! 3. `book.rs` keeps which phones those are.
 //!
 //! What only the person at the PC may do is not behind the door at all: adding phones, choosing the
-//! agent's folder, turning programs on, installing updates, and opening windows of the PC.
+//! agent's folder, turning programs on, and opening windows of the PC.
 
 mod book;
 mod door;
@@ -40,6 +40,7 @@ const APP: &str = "https://github.com/Lino-Roumat/prometheus/releases/latest/dow
 /// What the door shows and asks. The app and the test bridge each have their own.
 #[async_trait]
 pub trait Home: Send + Sync {
+    /// What the core can be asked, and `install_update`, which closes the app.
     async fn call(&self, name: &str, args: Value) -> Result<Value>;
     async fn export(&self, to: &Path) -> Result<usize>;
     fn file_of(&self, message: &str, path: &str) -> Result<PathBuf>;
@@ -96,7 +97,7 @@ enum Ask {
 
 /// What changes something other screens show.
 fn changes(call: &str) -> bool {
-    !matches!(call, "start" | "chats" | "chat" | "search" | "projects" | "memories" | "see_change" | "creations" | "creation_kept" | "creation_keep" | "stop" | "stop_threads" | "picture" | "file_words" | "add_file" | "sources" | "offered" | "web" | "copies" | "github" | "wait_github" | "github_repos" | "repo_state")
+    !matches!(call, "start" | "chats" | "chat" | "search" | "projects" | "memories" | "see_change" | "creations" | "creation_kept" | "creation_keep" | "stop" | "stop_threads" | "picture" | "file_words" | "add_file" | "sources" | "offered" | "web" | "copies" | "github" | "wait_github" | "github_repos" | "repo_state" | "check_update" | "seen_update" | "install_update")
 }
 
 impl Phones {

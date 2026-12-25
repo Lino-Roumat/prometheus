@@ -12,6 +12,14 @@ export const tour = {
   done: 'Done',
   notes: 'Read more',
 
+  updating: {
+    phone: ['Update your PC from your phone', 'When a new version is ready, your phone shows this button. Prometheus restarts on your PC, and your phone comes back by itself.'],
+    ask: ['Or just ask for it', 'Write “update yourself” in any chat. Prometheus looks for a new version, gets it, and puts the button under its answer.'],
+    /** What the pictures show. */
+    asked: 'Update yourself',
+    version: '1.19.0',
+  },
+
   thinking: {
     open: ['Thoughts in one press', 'Press Thinking and you read what the model thinks, between the steps it takes. Once it is done, the same is under “Worked for”. On your phone too.'],
     /** What the picture shows. */
@@ -35,15 +43,5 @@ export const tour = {
     zip: 'forest-pictures.zip',
     unpackIt: 'Unpack this and use the pictures in the game',
     files: ['pictures/tree.png', 'pictures/fox.png', 'sounds/wind.mp3'],
-  },
-
-  changes: {
-    point: ['Point at what should change', 'Open something Prometheus made for you and press this button. Click the part you mean, or select words in a document, and say what you want.'],
-    quick: ['Small changes are quick', 'The model now writes only the part that changes, not the whole thing again. So you wait less, and the rest stays exactly as it was.'],
-    /** What the pictures show. */
-    title: 'The Lighthouse',
-    story: 'The lamp went out at midnight. Somebody has to climb the stairs.',
-    button: 'Climb',
-    ask: 'Make it bigger and orange',
   },
 } as const

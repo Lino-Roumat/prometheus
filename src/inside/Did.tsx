@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { call } from '../host'
+import { onPhone } from '../phone/on'
 import { field, value } from '../steps/field'
 import { attempt, useApp } from '../store'
 import { text } from '../text'
 import type { Message, Step } from '../types'
 import { Icon, type IconName } from '../ui/Icon'
 import { Button } from '../ui/parts'
+import { restart, useLeaving } from '../updates/restart'
 import { goOf, goThere } from './go'
 import { doneIn, insideKinds, namesOf } from './steps'
 import './inside.css'
@@ -15,7 +17,15 @@ const t = text.did
 function iconOf(s: Step): IconName {
   const how = field(s, 'how')
   if (how) return how === 'delete' ? 'bin' : 'box'
-  return ({ conversation: 'speech', project: 'projects', creation: 'creations', file: 'file', memory: 'save' } as Record<string, IconName>)[field(s, 'what') ?? ''] ?? 'gear'
+  return ({ conversation: 'speech', project: 'projects', creation: 'creations', file: 'file', memory: 'save', update: 'save' } as Record<string, IconName>)[field(s, 'what') ?? ''] ?? 'gear'
+}
+
+/** For the version this step got, as long as it waits. */
+function Restart({ version }: { version?: string }) {
+  const update = useApp((s) => s.update)
+  const leaving = useLeaving()
+  if ((update.state !== 'ready' && update.state !== 'leaving') || update.version !== version) return null
+  return <Button kind="main" disabled={leaving} onClick={() => void restart()}>{leaving ? text.updates.restarting : onPhone ? text.phone.updates.now : text.updates.restart}</Button>
 }
 
 function Line({ s, chat }: { s: Step; chat: string }) {
@@ -25,7 +35,7 @@ function Line({ s, chat }: { s: Step; chat: string }) {
   const undone = value(s, 'undone') === true
   const go = goOf(s, { chats, projects }, chat)
   const names = namesOf(s)
-  const setting = field(s, 'what') === 'setting'
+  const what = field(s, 'what')
   const undo = async () => {
     setSent(true)
     await attempt(call('undo_step', { id: s.id }))
@@ -34,8 +44,9 @@ function Line({ s, chat }: { s: Step; chat: string }) {
   return (
     <div data-undone={undone}>
       <Icon name={s.state === 'failed' ? 'pc' : iconOf(s)} />
-      <div><b>{s.state === 'failed' ? t.yours : doneIn(s)}</b>{undone ? <span className="muted">{t.undone}</span> : !setting && names.length > 0 && <span className="muted">{names.join(', ')}</span>}</div>
+      <div><b>{s.state === 'failed' ? t.yours : doneIn(s)}</b>{undone ? <span className="muted">{t.undone}</span> : what !== 'setting' && what !== 'update' && names.length > 0 && <span className="muted">{names.join(', ')}</span>}</div>
       {go && !undone && <Button onClick={() => goThere(go)}>{s.state === 'failed' ? t.openSettings : t.open}</Button>}
+      {what === 'update' && <Restart version={names[0]} />}
       {!!value(s, 'back') && <Button disabled={sent} onClick={() => void undo()}>{t.undo}</Button>}
     </div>
   )

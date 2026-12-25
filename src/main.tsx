@@ -25,5 +25,5 @@ import './tour/tour.css'
 
 createRoot(document.getElementById('root')!).render(<><App /><TextMenu /></>)
 // the window stays hidden until there is something to see
-const started = onPhone ? begin().then((goes) => (goes ? start() : undefined)) : start().then(comeBack).then(tourAfterUpdate)
+const started = onPhone ? begin().then((goes) => (goes ? start().then(comeBack) : undefined)) : start().then(comeBack).then(tourAfterUpdate)
 started.catch(notify).finally(() => void shell('ready'))

@@ -143,7 +143,7 @@ impl App {
         match name {
             "start" => answer(json!({
                 "chats": store.chats()?, "projects": store.projects()?, "busy": self.answers.busy_chats(), "waiting": self.answers.waiting_chats(), "asking": self.answers.open_questions(), "settings": store.settings()?,
-                "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"), "apps": self.agent.apps.all_now(),
+                "favourites": store.favourites()?, "presets": PRESETS, "notice": self.notice, "version": env!("CARGO_PKG_VERSION"), "apps": self.agent.apps.all_now(), "update": self.updates().now(),
             })),
             "chats" => answer(store.chats()?),
             "chat" => self.show(&given::<Id>(args)?.id),
@@ -292,6 +292,12 @@ impl App {
                 let days: Vec<String> = backup::copies(&self.copies_dir).iter().filter_map(|p| Some(p.file_stem()?.to_str()?.trim_start_matches("prometheus-").chars().take(10).collect())).collect();
                 answer(days)
             }
+            "check_update" => {
+                // the screens hear how it goes
+                drop(self.updates().look_now());
+                answer(())
+            }
+            "seen_update" => answer(self.updates().seen()),
             _ if name.starts_with("creation") => self.creation_call(name, args),
             _ => self.github_call(name, args).await,
         }

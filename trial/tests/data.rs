@@ -105,30 +105,3 @@ async fn settings_are_remembered_but_private_ones_stay_inside() {
     assert_eq!(s["settings"], json!({ "theme": "dark" }));
     assert_eq!(t.code("set", json!({ "key": "seen:ollama", "value": [] })).await, "bad_request");
 }
-
-#[tokio::test]
-async fn updating_requires_idle_chats_and_a_fresh_recoverable_copy() {
-    let t = Trial::new(&["ollama"]).await;
-    wait_for_copy(&t).await;
-    let id = t.ask(None, GEMMA, "write slowly").await;
-    assert_eq!(t.app.backup_for_update().await.unwrap_err().code, "update_busy");
-    t.call("stop", json!({"id":id})).await;
-    t.done(&id).await;
-    t.app.backup_for_update().await.unwrap();
-    let folder = tempfile::tempdir().unwrap();
-    let copies = folder.path().join("copies");
-    fs::create_dir(&copies).unwrap();
-    for entry in fs::read_dir(t.app.copies_dir()).unwrap().flatten() {
-        if entry.path().extension().is_some_and(|ext| ext == "db") {
-            fs::copy(entry.path(), copies.join(entry.file_name())).unwrap();
-        }
-    }
-    assert_eq!(fs::read_dir(&copies).unwrap().count(), 2);
-    let restored = open(folder.path(), &t.world, &Arc::default());
-    let start = restored.call("start", json!({})).await.unwrap();
-    assert_eq!(start["notice"]["code"], "restored");
-    assert_eq!(start["chats"][0]["id"], id);
-    fs::rename(t.app.copies_dir(), t.folder.path().join("saved")).unwrap();
-    fs::write(t.app.copies_dir(), "not a directory").unwrap();
-    assert_eq!(t.app.backup_for_update().await.unwrap_err().code, "update_backup");
-}

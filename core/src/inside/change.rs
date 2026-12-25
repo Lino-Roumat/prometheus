@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const KINDS: [&str; 7] = ["conversation", "project", "creation", "memory", "setting", "model", "connector"];
+const KINDS: [&str; 8] = ["conversation", "project", "creation", "memory", "setting", "model", "connector", "update"];
 const FIELDS: [&str; 17] = ["name", "pinned", "project", "model", "effort", "web_search", "about", "instructions", "add_to_instructions", "icon", "colour", "main_conversation", "text", "favourite", "in_list", "connected", "running"];
 const ICONS: [&str; 16] = ["cube", "code", "speech", "case", "star", "heart", "leaf", "music", "rocket", "pad", "chart", "camera", "bulb", "cup", "flask", "globe"];
 const COLOURS: [&str; 6] = ["red", "amber", "green", "blue", "violet", "grey"];
@@ -29,12 +29,17 @@ fn words(to: &Value) -> String {
     }
 }
 
-/// What a small model meant when it left something out: a new name, or this conversation and not all the new ones.
+/// What a small model meant when it left something out or took the wrong word: a new name, a new version, the setting
+/// that can be this, or this conversation and not all the new ones.
 fn meant(inputs: &Value) -> Value {
     let mut out = inputs.clone();
     let (what, name, field) = (kind(inputs, &KINDS), plain(inputs["name"].as_str().unwrap_or("")).replace(' ', "_"), inputs["field"].as_str().unwrap_or("").trim());
     if what == Some("setting") && ["web_search", "model", "effort"].contains(&name.as_str()) {
         (out["what"], out["field"], out["name"]) = (json!("conversation"), json!(name), json!(""));
+    } else if what == Some("setting") && on(&inputs["to"]).is_none() && ["update", "updates", "version", "prometheus", "app_version", "prometheus_version"].contains(&name.as_str()) {
+        out["what"] = json!("update");
+    } else if what == Some("setting") && name.is_empty() && field.is_empty() {
+        out["name"] = json!(settings::only(&inputs["to"]).map_or("", |s| s.name));
     } else if field.is_empty() && what == Some("conversation") && on(&inputs["to"]).is_none() && !words(&inputs["to"]).is_empty() {
         out["field"] = json!("name");
     }
@@ -295,12 +300,12 @@ impl Tool for Change {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "change_in_prometheus",
-            about: "Changes one thing that is there in Prometheus when the person asks for it: what it is called, a setting, the model, the project it is in, or the connection to an account such as GitHub. The person can undo it.".into(),
+            about: "Changes one thing that is there in Prometheus when the person asks for it: what it is called, a setting, the model, the project it is in, or the connection to an account such as GitHub. Also gets the newest version of Prometheus itself. The person can undo it.".into(),
             inputs: json!({ "type": "object", "properties": {
                 "what": { "type": "string", "enum": KINDS },
-                "name": { "type": "string", "description": "Which one. Leave out for this conversation or its project. setting: its name, such as theme, text_size or memory. memory: the fact as it is." },
+                "name": { "type": "string", "description": "Which one. Leave out for this conversation or its project. setting: its name, such as theme, text_size or memory. memory: the fact as it is. update: leave out." },
                 "field": { "type": "string", "enum": FIELDS, "description": "What to change of it. Leave out for a setting. conversation: name, pinned, project, model, effort, web_search. project: name, pinned, about, instructions, add_to_instructions, icon, colour, main_conversation. memory: text. model: favourite, name, in_list. connector, such as GitHub: connected, running." },
-                "to": { "type": "string", "description": "The new value, such as dark, true or a name. project: \"none\" takes a conversation out of it." }
+                "to": { "type": "string", "description": "The new value, such as dark, true or a name. project: \"none\" takes a conversation out of it. update: newest." }
             }, "required": ["what", "to"] }),
         }
     }
@@ -333,6 +338,7 @@ impl Tool for Change {
             Some("setting") => self.setting(&a, at).await,
             Some("model") => finish(self.model(&a).await, shown.clone()),
             Some("connector") => self.connector(&a).await,
+            Some("update") => finish(self.0.newest(&shown).await, shown.clone()),
             _ => finish(Err(format!("Say what to change: {}.", KINDS.join(", "))), shown.clone()),
         };
         self.0.tell();

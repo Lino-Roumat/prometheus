@@ -40,6 +40,8 @@ pub struct Config {
     pub tools: tools::Tools,
     /// Runs programs for the coding agent. Without it, the agent only works with files.
     pub runner: Option<Arc<dyn agent::runner::Runner>>,
+    /// New versions of the app. It is there before the core, because one that is ready goes in first.
+    pub updates: Arc<update::Updates>,
 }
 
 pub struct App {
@@ -68,30 +70,13 @@ impl App {
         let hub = Arc::new(Hub::new(store.clone(), c.secrets, c.addresses));
         let agent = Arc::new(agent::Agent::new(store.clone(), c.folder.clone(), c.runner, c.tell.clone()));
         agent.pick_up();
-        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone(), tools::Toolbox { always: c.tools, web: web.clone(), store: store.clone(), agent: agent.clone(), github: github.clone() });
+        let answers = chat::Answers::new(store.clone(), hub.clone(), c.tell.clone(), tools::Toolbox { always: c.tools, web: web.clone(), store: store.clone(), agent: agent.clone(), github: github.clone(), updates: c.updates });
         keep_copies(store.clone(), copies_dir.clone(), c.tell);
         Ok(App { store, hub, web, answers, agent, github, copies_dir, notice, deleted_facts: Mutex::default() })
     }
 
     pub fn copies_dir(&self) -> &Path {
         &self.copies_dir
-    }
-
-    /// Whether new versions of Prometheus come by themselves.
-    pub fn wants_updates(&self) -> bool {
-        update::wanted(&self.store).unwrap_or(false)
-    }
-
-    /// Called right before the installer of a new version starts.
-    pub async fn backup_for_update(&self) -> Result<()> {
-        let idle = || if self.answers.busy_chats().is_empty() { Ok(()) } else { Err(Problem::new("update_busy")) };
-        idle()?;
-        let (store, dir) = (self.store.clone(), self.copies_dir.clone());
-        let made = tokio::task::spawn_blocking(move || backup::before_update(&store, &dir)).await;
-        if !matches!(made, Ok(Ok(true))) {
-            return Err(Problem::new("update_backup"));
-        }
-        idle()
     }
 
     /// Stops every answer and saves its text, and closes what was opened with Play. Called when the app closes.

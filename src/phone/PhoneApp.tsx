@@ -19,9 +19,10 @@ import { text } from '../text'
 import { nameOf } from '../threads/state'
 import { Tour } from '../tour/Tour'
 import type { Chat } from '../types'
+import { useLeaving } from '../updates/restart'
 import { Dialog, IconButton } from '../ui/parts'
 import { useBack } from './back'
-import { Away, Unknown, Welcome } from './Pages'
+import { Away, Unknown, Updating, Welcome } from './Pages'
 import { PhoneHome } from './PhoneHome'
 import { PhoneProject } from './PhoneProject'
 
@@ -88,6 +89,7 @@ export function PhoneApp() {
   const stuck = useApp((s) => s.stuck)
   const welcome = useApp((s) => s.welcome)
   const away = useApp((s) => s.away) || stuck?.code === 'pc_away'
+  const leaving = useLeaving()
   const [open, setOpen] = useState<'menu' | 'search' | null>(null)
 
   if (stuck?.code === 'phone_unknown' || stuck?.code === 'phone_code') return <Unknown codeOld={stuck.code === 'phone_code'} />
@@ -110,7 +112,7 @@ export function PhoneApp() {
       {open === 'search' && <Search onClose={() => setOpen(null)} />}
       <Notice />
       <Tour />
-      {away && <Away />}
+      {leaving ? <Updating /> : away && <Away />}
     </div>
   )
 }

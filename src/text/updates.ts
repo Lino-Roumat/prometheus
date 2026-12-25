@@ -14,5 +14,5 @@ export const updates = {
   itself: 'Update by itself',
   itselfAbout: 'Gets new versions from GitHub in the background. They go in when you restart Prometheus. Turned off, it asks GitHub only when you do.',
   done: (v: string) => `Prometheus is now version ${v}.`,
-  failed: (v: string) => `Version ${v} could not be installed. Nothing was lost. Choose “Restart to update” to try again.`,
+  failed: (v: string, button: string) => `Version ${v} could not be installed. Nothing was lost. Choose “${button}” to try again.`,
 }

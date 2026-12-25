@@ -14,7 +14,7 @@ use axum::{Json, Router};
 use futures_util::StreamExt;
 use prometheus_core::events::Event;
 use prometheus_core::preview::{self, Previews};
-use prometheus_core::update::{Release, Source, Updates};
+use prometheus_core::update::Updates;
 use prometheus_core::{problem::Problem, secrets::InMemory, App, Config};
 use prometheus_line::Ways;
 use prometheus_phone::{link::OldRoad, Home, Phones};
@@ -41,24 +41,6 @@ struct Bridge {
     preview_address: String,
     dist: String,
     phones: Arc<Phones>,
-    updates: Updates,
-}
-
-/// Publishes one newer Prometheus, or none. Its installer is only words, so it never starts.
-struct Shop(bool);
-
-#[async_trait]
-impl Source for Shop {
-    async fn latest(&self) -> Result<Option<Release>, Problem> {
-        let digest = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
-        Ok(self.0.then(|| Release { version: "99.0.0".into(), size: 5, commit: "a".repeat(40), digest: digest.into() }))
-    }
-    async fn fetch(&self, _: &Release, to: &std::path::Path, got: &(dyn Fn(u64) + Send + Sync)) -> Result<(), Problem> {
-        got(2);
-        // long enough to see it
-        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-        Ok(std::fs::write(to, "hello")?)
-    }
 }
 
 /// No phone here was added before there was an app.
@@ -112,6 +94,10 @@ impl Bridge {
         if name == "connect" && args["url"].as_str().is_some_and(|u| u.starts_with("https://")) {
             args["url"] = json!(format!("{}/v1", self.world.online));
         }
+        // as in the installed app, except that nothing closes afterwards
+        if name == "install_update" {
+            return self.app.install_update(async { Ok(()) }).await.map(|()| Value::Null);
+        }
         self.app.call(name, args).await
     }
 }
@@ -131,8 +117,8 @@ async fn main() {
     let secrets = Arc::new(InMemory::default());
     let phones = Phones::new(secrets.clone(), Ways::Nearby, Arc::new(NoRoad), Arc::new(move |e| drop(send.send(e))));
     let hears = phones.clone();
-    let news = events.clone();
-    let updates = Updates::new(folder.path().join("updates"), Arc::new(Shop(apps.contains("update"))), Arc::new(move |e| drop(news.send(e))));
+    let all = phones.clone();
+    let updates = Updates::new(folder.path().join("updates"), world.shop.clone(), Arc::new(move |e| all.heard(e)));
     let fence = Arc::new(Unfenced { on: (!apps.contains("closed")).into() });
     let config = Config {
         folder: folder.path().into(),
@@ -141,6 +127,7 @@ async fn main() {
         tell: Arc::new(move |e| hears.heard(e)),
         tools: if apps.contains("tool") { vec![Arc::new(LookUp::default())] } else { vec![] },
         runner: Some(fence.clone()),
+        updates: Arc::new(updates),
     };
     let boat = tempfile::tempdir().unwrap().keep().join("Boat");
     make_boat(&boat);
@@ -156,7 +143,6 @@ async fn main() {
         preview_address: format!("http://preview.localhost:{}", pages.local_addr().unwrap().port()),
         dist,
         phones: phones.clone(),
-        updates,
     });
     phones.open(Arc::new(ForPhones(bridge.clone()))).unwrap();
     let page_routes = Router::new().route("/{id}", get(page)).with_state(bridge.clone());
@@ -232,16 +218,6 @@ async fn shell(State(b): Shared, Path(name): Path<String>, Json(args): Json<Valu
         }
         "preview" => reply(Ok(json!(format!("{}/{}", b.preview_address, b.previews.add(args["page"].as_str().unwrap()))))),
         "save_text" => reply(Ok(json!(true))),
-        "update" => reply(Ok(json!(b.updates.now()))),
-        "check_update" => {
-            b.updates.look(true).await;
-            reply(Ok(Value::Null))
-        }
-        "seen_update" => {
-            b.updates.seen();
-            reply(Ok(Value::Null))
-        }
-        "install_update" => reply(b.app.backup_for_update().await.and_then(|()| b.updates.start()).map(|()| Value::Null)),
         _ => reply(Ok(Value::Null)),
     }
 }

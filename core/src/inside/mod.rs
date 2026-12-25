@@ -2,7 +2,7 @@
 //! with the mouse. Four tools, because each one costs a small model some of its attention:
 //! - `look.rs`: what is there, and what can be changed. `creations.rs` asks the screen for what models made.
 //! - `add.rs`: a new conversation, project, file or fact.
-//! - `change.rs`: a name, a setting, a model. `settings.rs` lists the settings.
+//! - `change.rs`: a name, a setting, a model. `settings.rs` lists the settings, `newest.rs` gets a new version.
 //! - `remove.rs`: archiving and deleting. The person sees the list first and decides.
 //!
 //! What can be taken back is done at once, and `back.rs` takes it back. What can't, or would send words of the
@@ -15,6 +15,7 @@ mod change;
 pub(crate) mod creations;
 mod look;
 mod names;
+mod newest;
 mod remove;
 mod settings;
 
@@ -81,6 +82,7 @@ fn kind(inputs: &Value, known: &[&'static str]) -> Option<&'static str> {
         "chat" | "thread" => "conversation",
         "fact" | "memorie" => "memory",
         "app" | "service" => "connector",
+        "prometheu" | "version" => "update",
         _ => return known.iter().find(same).copied(),
     };
     known.iter().find(|k| k.trim_end_matches('s') == other).copied()

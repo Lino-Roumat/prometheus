@@ -133,6 +133,7 @@ const said: Record<string, Say> = {
   storage: () => 'Your data could not be saved. Check that the disk is not full.',
   copy_failed: () => 'Today’s copy could not be made. Check that the disk is not full.',
   update_network: () => 'Could not reach GitHub. Check your connection and try again later.',
+  update_none: () => 'There is no new version to install. Look for one in Settings, under About.',
   update_unverified: () => 'The release changed or could not be verified. Nothing was installed. Check again later.',
   update_busy: () => 'Wait for active chats and other tasks to finish, then try again.',
   update_backup: () => 'The backup could not be verified. Nothing was installed. Check your free disk space.',
