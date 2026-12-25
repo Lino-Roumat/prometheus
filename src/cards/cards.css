@@ -1,7 +1,7 @@
 /* Cards the person answers with a click: questions with choices, and quizzes. */
 .asking { display: flex; flex-direction: column; gap: 14px; }
 .asking > p { margin: 0; user-select: text; }
-.question-card { outline: 0; }
+.question-card:focus-visible { outline: 0; }
 .question-card, .quiz-card { scroll-margin: 16px; }
 .card-head { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 16px; }
 .ask-card .card-head p { grid-column: 1 / -1; margin: 0; padding: 0; }
