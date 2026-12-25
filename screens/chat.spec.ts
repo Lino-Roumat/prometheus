@@ -4,7 +4,8 @@ import { answer, ask, box, expect, pickModel, test } from './run'
 test('a first question becomes a named chat with a drawn answer', async ({ page, open }) => {
   await open('strata')
   await expect(page.getByRole('heading', { name: 'What are we making today?' })).toBeVisible()
-  await ask(page, 'Write the code for softer waves')
+  // the screen is looked at once a second in the end, so what is there for less than that can be missed
+  await ask(page, 'think hard and write the code for softer waves')
   await expect(page.getByText('Thinking', { exact: true })).toBeVisible()
   await expect(answer(page).getByText('Worked for')).toBeVisible()
   await expect(answer(page).getByRole('button', { name: 'water.glsl' })).toBeVisible()
@@ -18,7 +19,7 @@ test('a first question becomes a named chat with a drawn answer', async ({ page,
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^vec3 wave[\s\S]*\}$/)
 
   await answer(page).getByRole('button', { name: /Worked for/ }).click()
-  await expect(answer(page).getByText('The person wants a clear answer.')).toBeVisible()
+  await expect(answer(page).getByText('Thought 60.')).toBeVisible()
 })
 
 test('what it thinks is right under Thinking, and the newest words stay in view', async ({ page, open }) => {
