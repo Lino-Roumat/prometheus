@@ -1,10 +1,11 @@
 import { AwayProject } from '../archive/AwayBar'
 import { Made } from '../creations/Made'
+import { FilePage } from '../files/FilePage'
 import { Apps } from '../play/Apps'
 import { ProjectAbout } from '../projects/About'
 import { MainBox, ProjectName } from '../projects/ProjectPage'
-import { projectOf } from '../projects/state'
-import { mainOf, useApp } from '../store'
+import { mainOf, projectOf } from '../projects/state'
+import { set, useApp } from '../store'
 import { text } from '../text'
 import { Threads } from '../threads/Threads'
 
@@ -12,7 +13,9 @@ import { Threads } from '../threads/Threads'
 export function PhoneProject() {
   const p = useApp((s) => projectOf(s, s.projectId))
   const begun = useApp((s) => !!mainOf(s, s.projectId))
+  const file = useApp((s) => p?.files.find((f) => f.id === s.fileId))
   if (!p) return null
+  if (file) return <FilePage project={p} file={file} />
   return (
     <>
       <AwayProject project={p} />
@@ -22,7 +25,7 @@ export function PhoneProject() {
         <Threads project={p} />
         <Apps project={p} />
         <Made project={p} />
-        <aside className="about" aria-label={text.projects.side}><ProjectAbout project={p} /></aside>
+        <aside className="about" aria-label={text.projects.side}><ProjectAbout project={p} onOpen={(id) => set({ fileId: id })} /></aside>
       </div>
       <div className="dock"><MainBox project={p} /></div>
     </>

@@ -138,7 +138,7 @@ mod tests {
     use serde_json::json;
 
     fn file(name: &str, text: &str) -> StoredFile {
-        let info = FileInfo { id: name.into(), name: name.into(), kind: "text".into(), size: 0, inside: None };
+        let info = FileInfo { id: name.into(), name: name.into(), kind: "text".into(), size: 0, ..FileInfo::default() };
         StoredFile { info, mime: "text/plain".into(), text: Some(text.into()), data: None, zip: None }
     }
 

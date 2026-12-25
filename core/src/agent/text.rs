@@ -93,6 +93,35 @@ pub fn why(name: &str, e: &io::Error) -> String {
     }
 }
 
+/// As many whole lines as there is room for, from this one on, with how to read on. `most` is the most lines.
+pub struct Part {
+    pub said: String,
+    pub from: usize,
+    pub to: usize,
+    /// How many lines there are in all.
+    pub of: usize,
+}
+
+pub fn part(name: &str, words: &str, from: Option<usize>, most: Option<usize>, room: usize) -> Option<Part> {
+    let lines: Vec<&str> = words.lines().collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let from = from.unwrap_or(1).clamp(1, lines.len());
+    let most = most.filter(|n| *n > 0).unwrap_or(usize::MAX);
+    let mut size = 0;
+    let part: Vec<&str> = lines[from - 1..].iter().take(most).take_while(|l| { let first = size == 0; size += l.len() + 1; first || size <= room }).copied().collect();
+    let to = from + part.len() - 1;
+    let mut text = part.join("\n");
+    if text.len() > room * 2 {
+        text = text.chars().take(room).collect::<String>() + " [... this line goes on]";
+    }
+    let whole = from == 1 && to == lines.len();
+    let head = if whole { name.to_string() } else { format!("{name}, lines {from} to {to} of {}", lines.len()) };
+    let more = if to < lines.len() { format!("\n[Read on with from_line {}]", to + 1) } else { String::new() };
+    Some(Part { said: format!("{head}:\n{text}{more}"), from, to, of: lines.len() })
+}
+
 /// Puts `new` in place of `old`. When `old` is not there letter by letter, the space at the start and end of
 /// lines may differ, because models often get it wrong. The error is for the model.
 pub fn replace(words: &str, old: &str, new: &str, every: bool) -> Result<(String, usize), String> {
@@ -113,11 +142,35 @@ pub fn replace(words: &str, old: &str, new: &str, every: bool) -> Result<(String
     loosely(words, &old, &new)
 }
 
+/// Puts new lines under the line where `after` ends. A small model that has to say what they replace takes away what
+/// should stay.
+pub(crate) fn add(words: &str, after: &str, new: &str) -> Result<String, String> {
+    let (after, new) = (after.trim_matches('\n'), new.trim_matches('\n'));
+    let mut lines: Vec<&str> = words.split('\n').collect();
+    let wanted: Vec<&str> = after.split('\n').collect();
+    let (last, new) = match (words.matches(after).count(), &places(&lines, &wanted)[..]) {
+        (1, _) => (words[..words.find(after).unwrap() + after.len()].matches('\n').count(), new.to_string()),
+        (0, [at]) => {
+            let last = at + wanted.len() - 1;
+            let (given, real) = (indent(wanted[wanted.len() - 1]), indent(lines[last]));
+            (last, new.split('\n').map(|l| shift(l, given, real)).collect::<Vec<_>>().join("\n"))
+        }
+        (0, []) => return Err(format!("These lines are not in the file.{}", closest(&lines, &wanted))),
+        (n, all) => return Err(format!("These lines are there {} times. Give more of the lines before the new ones, so that only one place fits.", n.max(all.len()))),
+    };
+    lines.insert(last + 1, &new);
+    Ok(lines.join("\n"))
+}
+
+/// Where these lines are, whatever space they begin and end with.
+fn places(lines: &[&str], wanted: &[&str]) -> Vec<usize> {
+    (0..(lines.len() + 1).saturating_sub(wanted.len())).filter(|at| wanted.iter().zip(&lines[*at..]).all(|(w, l)| w.trim() == l.trim())).collect()
+}
+
 fn loosely(words: &str, old: &str, new: &str) -> Result<(String, usize), String> {
     let lines: Vec<&str> = words.split('\n').collect();
     let wanted: Vec<&str> = old.trim_matches('\n').split('\n').collect();
-    let fits = |at: usize| wanted.iter().zip(&lines[at..]).all(|(w, l)| w.trim() == l.trim());
-    let places: Vec<usize> = (0..(lines.len() + 1).saturating_sub(wanted.len())).filter(|at| fits(*at)).collect();
+    let places = places(&lines, &wanted);
     match places[..] {
         [at] => {
             let first = wanted.iter().position(|w| !w.trim().is_empty()).unwrap_or(0);

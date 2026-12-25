@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { archiveProject } from '../archive/state'
-import { mainOf, useApp } from '../store'
+import { useApp } from '../store'
 import { text } from '../text'
 import { endMain } from '../threads/state'
 import type { Project } from '../types'
 import { Icon } from '../ui/Icon'
 import { Ask, IconButton, Popover } from '../ui/parts'
 import { ProjectDialog } from './Dialogs'
-import { deleteProject, saveProject } from './state'
+import { deleteProject, mainOf, saveProject } from './state'
 
 const t = text.projects
 

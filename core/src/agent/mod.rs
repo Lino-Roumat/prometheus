@@ -3,7 +3,7 @@
 
 pub mod apps;
 mod change;
-mod look;
+pub(crate) mod look;
 mod open;
 pub mod page;
 mod place;
@@ -13,7 +13,7 @@ pub mod runner;
 mod secrets;
 mod session;
 mod show;
-mod text;
+pub(crate) mod text;
 mod unpack;
 pub mod undo;
 mod zips;

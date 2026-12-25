@@ -6,9 +6,10 @@ use rusqlite::{params, Connection, Row};
 use serde::{Deserialize, Serialize};
 
 /// The largest single file, so one picture cannot make every daily copy huge.
-const MAX_BYTES: usize = 20 * 1024 * 1024;
+pub(super) const MAX_BYTES: usize = 20 * 1024 * 1024;
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct FileInfo {
     pub id: String,
     pub name: String,
@@ -17,6 +18,16 @@ pub struct FileInfo {
     /// For a zip: how many of its files can be read, and how many there are.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inside: Option<(i64, i64)>,
+    /// How many older versions there are, from before a model changed it.
+    #[serde(skip_serializing_if = "is_none")]
+    pub versions: i64,
+    /// When its words were last changed. Other than before means that there is something new to read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed_at: Option<i64>,
+}
+
+fn is_none(n: &i64) -> bool {
+    *n == 0
 }
 
 #[derive(Deserialize)]
@@ -81,13 +92,13 @@ impl Store {
             "INSERT INTO files (id, name, kind, mime, size, text, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![id, f.name, kind, mime, f.size, text, data],
         )?;
-        Ok(FileInfo { id, name: f.name, kind: kind.into(), size: f.size, inside })
+        Ok(FileInfo { id, name: f.name, kind: kind.into(), size: f.size, inside, ..FileInfo::default() })
     }
 
     pub fn file(&self, id: &str) -> Result<StoredFile> {
-        let mut file = self.db().query_row("SELECT id, name, kind, size, mime, text, data FROM files WHERE id = ?1", [id], |r| {
+        let mut file = self.db().query_row("SELECT id, name, kind, size, mime, text, data, changed_at, (SELECT count(*) FROM file_versions WHERE file_id = files.id) FROM files WHERE id = ?1", [id], |r| {
             Ok(StoredFile {
-                info: FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: None },
+                info: FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: None, changed_at: r.get(7)?, versions: r.get(8)? },
                 mime: r.get(4)?,
                 text: r.get(5)?,
                 data: r.get(6)?,
@@ -124,11 +135,12 @@ impl Store {
 /// What a list of files says of each. A zip is only counted, so its words are not read for that.
 const ABOUT: &str = "f.id, f.name, f.kind, f.size,
     CASE f.mime WHEN 'application/zip' THEN json_array_length(f.text, '$.files') END,
-    CASE f.mime WHEN 'application/zip' THEN json_array_length(f.text, '$.left') + json_array_length(f.text, '$.secret') END";
+    CASE f.mime WHEN 'application/zip' THEN json_array_length(f.text, '$.left') + json_array_length(f.text, '$.secret') END,
+    (SELECT count(*) FROM file_versions v WHERE v.file_id = f.id), f.changed_at";
 
 fn info(r: &Row) -> rusqlite::Result<FileInfo> {
     let (read, left): (Option<i64>, Option<i64>) = (r.get(4)?, r.get(5)?);
-    Ok(FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: read.zip(left).map(|(read, left)| (read, read + left)) })
+    Ok(FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: read.zip(left).map(|(read, left)| (read, read + left)), versions: r.get(6)?, changed_at: r.get(7)? })
 }
 
 pub(super) fn of_message(db: &Connection, message_id: &str) -> Result<Vec<FileInfo>> {

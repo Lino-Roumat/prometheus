@@ -2,7 +2,8 @@
 // chats, the title and the sidebar on the right follow it.
 
 import { onPhone } from '../phone/on'
-import { get, leave, mainOf, onScreen, openChat, reach, seen, set, take, type State } from '../store'
+import { mainOf } from '../projects/state'
+import { get, leave, onScreen, openChat, reach, seen, set, take, type State } from '../store'
 import type { Chat } from '../types'
 
 /** More would leave too little room for each. */

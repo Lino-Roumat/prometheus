@@ -1,7 +1,8 @@
 // Which model answers, how much it thinks, and whether it may search the web.
 
 import { call } from './host'
-import { attempt, get, mainOf, putChat, saveSetting, set, type State } from './store'
+import { mainOf } from './projects/state'
+import { attempt, get, putChat, saveSetting, set, type State } from './store'
 import type { Chat, Effort, Model } from './types'
 
 /** The chat the next question goes to, when there is one. On the page of a project that is its main chat. */

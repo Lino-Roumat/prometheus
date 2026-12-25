@@ -9,7 +9,7 @@ use super::job::{Desk, Job};
 use super::prompt;
 use crate::events::{Event, Phase};
 use crate::problem::Result;
-use crate::tools::Tools;
+use crate::tools::{Next, Tools};
 use crate::wire::{self, Ended, Request, ToolCall, Turn};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -49,8 +49,8 @@ fn is_lost(turns: &[Turn], calls: &[ToolCall], tools: &Tools) -> bool {
 /// How an answer came to its end.
 pub struct Written {
     pub cut_short: bool,
-    /// It ended with something on the screen, so it may be without words.
-    pub on_screen: bool,
+    /// Not `GoOn` when it ended with something on the screen, so it may be without words.
+    pub next: Next,
     pub desk: Desk,
 }
 
@@ -114,7 +114,7 @@ impl Job {
                 let cut = end.cut_short && !last && cuts < CUTS && (round > 0 || end.during.is_some());
                 let nothing = !end.cut_short && round > 0 && wrote.text.is_empty() && silent < 2;
                 if !cut && !nothing {
-                    return Ok(Written { cut_short: end.cut_short, on_screen: false, desk });
+                    return Ok(Written { cut_short: end.cut_short, next: Next::GoOn, desk });
                 }
                 if cut {
                     cuts += 1;
@@ -132,9 +132,9 @@ impl Job {
             }
             (round, silent) = (round + 1, 0);
             lost = is_lost(&turns, &wrote.calls, &tools);
-            let (results, over) = self.use_tools(&tools, &wrote.calls, round as i64, &turns, draft, &mut desk).await?;
-            if over {
-                return Ok(Written { cut_short: false, on_screen: true, desk });
+            let (results, next) = self.use_tools(&tools, &wrote.calls, round as i64, &turns, draft, &mut desk).await?;
+            if next != Next::GoOn {
+                return Ok(Written { cut_short: false, next, desk });
             }
             turns.push(Turn { calls: wrote.calls, thinking: wrote.thinking, sealed: wrote.sealed, ..Turn::new("assistant", wrote.text) });
             turns.extend(results);

@@ -35,7 +35,7 @@ pub fn listed<T>(all: &[T], of: impl Fn(&T) -> (&String, &String)) -> Vec<String
 }
 
 /// The ones this name fits best: those with exactly this name when there are any, otherwise those that hold it.
-fn fitting<T>(all: &[T], name: &str, of: impl Fn(&T) -> (&String, &String)) -> Vec<usize> {
+pub(crate) fn fitting<T>(all: &[T], name: &str, of: impl Fn(&T) -> (&String, &String)) -> Vec<usize> {
     let wanted = plain(name);
     let names = listed(all, &of);
     let some = |fits: &dyn Fn(usize, &str) -> bool| (0..all.len()).filter(|n| fits(*n, &plain(of(&all[*n]).1))).collect::<Vec<_>>();

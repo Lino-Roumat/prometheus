@@ -89,7 +89,7 @@ const SCRIPT = /^(?:js|javascript|ts|typescript)$/
 const typeOf = (said: string, content: string, closed: boolean) =>
   SCRIPT.test(said) && closed && /^import\b.*["']react["']/m.test(content) && isComponent(content, closed) ? (said.startsWith('t') ? 'tsx' : 'jsx') : said
 
-function kindOf(type: string, content: string, closed: boolean): Kind {
+export function kindOf(type: string, content: string, closed: boolean): Kind {
   if (/^(html?|svg)$/.test(type) || (/^(jsx|tsx)$/.test(type) && isComponent(content, closed))) return 'web'
   if (/^(mermaid|mmd)$/.test(type)) return 'diagram'
   return /^(md|markdown)$/.test(type) ? 'document' : 'code'

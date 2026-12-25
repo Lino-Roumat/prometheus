@@ -19,7 +19,6 @@ export const cards = {
     answers: 'Your answers',
     left: 'Left to Prometheus',
     /** Where the answer goes on after Prometheus was closed. */
-    goesOn: 'You answered the questions, so Prometheus goes on.',
   },
 
   quiz: {

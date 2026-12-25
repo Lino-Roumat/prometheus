@@ -21,7 +21,7 @@ test('what was undone or is still being written is left out', () => {
 
 test('questions keep their order, files come newest first', () => {
   const file = (id: string) => ({ id, name: id, kind: 'text' as const, size: 1 })
-  const { questions, files } = contentsOf([message('q', { role: 'user', files: [file('1')] }), message('a'), message('r', { role: 'user', files: [file('2'), file('1')] })], null)
+  const { questions, files } = contentsOf([message('q', { role: 'user', files: [file('1')] }), message('a'), message('w', { role: 'user', writtenBy: 'answers' }), message('b'), message('r', { role: 'user', files: [file('2'), file('1')] })], null)
   expect(questions.map((q) => q.id)).toEqual(['q', 'r'])
   expect(files.map((f) => f.id)).toEqual(['2', '1'])
 })

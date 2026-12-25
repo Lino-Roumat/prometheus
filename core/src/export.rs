@@ -46,8 +46,7 @@ fn page(title: &str, giver: &str, messages: &[Message]) -> String {
         for f in &m.files {
             out.push_str(&format!("*Attached: {}*\n\n", f.name));
         }
-        out.push_str(&cards::page(&m.steps));
-        out.push_str(m.body.trim());
+        out.push_str(&cards::page(m));
         out.push('\n');
         let sources = web::under(&m.steps, &m.body, &mut known);
         if !sources.is_empty() {

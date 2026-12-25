@@ -2,6 +2,7 @@
 
 import { useMemo, useSyncExternalStore } from 'react'
 import { send } from '../chat/send'
+import { fileIn, opensFile } from '../files/steps'
 import { onPhone } from '../phone/on'
 import { projectOf } from '../projects/state'
 import { attempt, get, goTo, openChat, openProject, saveSetting, useApp } from '../store'
@@ -17,7 +18,8 @@ export type At =
   | { is: 'piece'; ref: string; latest: boolean }
   /** A file in the project's folder, as one answer changed it, or as the last one did. */
   | { is: 'change'; path: string; messageId?: string }
-  | { is: 'file'; id: string }
+  /** A file the person added to a question, or one of the project's own. */
+  | { is: 'file'; id: string; own?: boolean }
 
 interface Look {
   /** When it was opened here, counted up, or 0. In a split screen the last one opened is shown. */
@@ -29,8 +31,8 @@ interface Look {
   from: 'creations' | { project: string } | null
   /** The answer being written, or the last one that was. */
   watched: string | null
-  /** The last piece the panel opened by itself. */
-  followed: string | null
+  /** What the panel opened by itself: pieces, and the steps that showed a file. */
+  followed: string[]
   /** The answer during which the person chose for themselves, so the panel no longer moves by itself. */
   mine: string | null
   /** The person opened the chat at something, so an answer that is being written there is theirs too. */
@@ -38,7 +40,7 @@ interface Look {
   /** The answer that a change was asked of in the panel. */
   asked: string | null
 }
-const START: Look = { asked: null, on: 0, at: { is: 'all' }, wide: false, from: null, picked: false, watched: null, followed: null, mine: null }
+const START: Look = { asked: null, on: 0, at: { is: 'all' }, wide: false, from: null, picked: false, watched: null, followed: [], mine: null }
 
 export type Part = 'project' | 'chat'
 
@@ -64,6 +66,9 @@ export async function openCreation(chatId: string, ref: string, project?: string
   change(chatId, { on: ++times, at: { is: 'piece', ref, latest: true }, wide: true, from: project ? { project } : 'creations', picked: true })
   await openChat(chatId)
 }
+
+/** Shows a file of the project beside this chat. */
+export const openFile = (chatId: string, id: string) => change(chatId, { on: ++times, at: { is: 'file', id, own: true }, from: null, mine: look(chatId).watched })
 
 /** The chat whose things the panel shows, or null while it is closed: the one in use, unless something was only
  *  opened in another one beside it. */
@@ -151,6 +156,8 @@ export function usePanel() {
   const on = useShownFor() === chatId
   const project = useApp((s) => (now.from && now.from !== 'creations' ? projectOf(s, now.from.project) : null))
   const place = useMemo(() => shown(found, now.at), [found, now.at])
+  // a phone has a page for the project
+  const ofProject = now.at.is === 'file' && !!now.at.own && !onPhone
   const show = (at: At) => change(chatId, { on: ++times, at, from: null, mine: now.watched })
   const go = (ref: string) => {
     const to = found.places.get(ref)
@@ -176,18 +183,21 @@ export function usePanel() {
     back: () => {
       if (project) return openProject(project.id)
       if (now.from) return goTo('creations')
-      part = 'chat'
+      part = ofProject ? 'project' : 'chat'
       show({ is: 'all' })
     },
-    backTo: project ? text.creations.backTo(project.name) : now.from ? text.creations.back : text.panel.back,
+    backTo: project ? text.creations.backTo(project.name) : now.from ? text.creations.back : ofProject ? text.panel.backToProject : text.panel.back,
     /** Shows something as soon as the model starts writing it, unless the person chose otherwise.
      *  On a phone it would cover the answer, so there the person opens it. */
     follow: () => {
       const watched = running ?? now.watched
       if (now.picked) return change(chatId, { picked: false, watched, mine: watched })
       // a short piece can be finished before it was ever seen being written
-      const newest = watched && found.items.flatMap((i) => i.versions).filter((v) => v.messageId === watched).sort((a, b) => b.at - a.at)[0]
-      if (newest && now.mine !== watched && now.followed !== newest.ref) change(chatId, { on: now.on || (onPhone ? 0 : ++times), at: { is: 'piece', ref: newest.ref, latest: true }, watched, followed: newest.ref })
+      const made = found.items.flatMap((i) => i.versions).filter((v) => v.messageId === watched).sort((a, b) => a.at - b.at).map((v): [string, At] => [v.ref, { is: 'piece', ref: v.ref, latest: true }])
+      const steps = get().open?.messages.find((m) => m.id === watched)?.steps ?? []
+      const files = steps.filter(opensFile).map((s): [string, At] => [s.id, { is: 'file', id: fileIn(s)!, own: true }])
+      const fresh = [...made, ...files].filter(([ref]) => !now.followed.includes(ref))
+      if (fresh.length && now.mine !== watched) change(chatId, { on: now.on || (onPhone ? 0 : ++times), at: fresh.at(-1)![1], watched, followed: [...now.followed, ...fresh.map(([ref]) => ref)] })
       else if (watched !== now.watched) change(chatId, { watched })
     },
   }

@@ -2,6 +2,7 @@
 // among the steps, so the answer itself stays clean. Anything longer may be part of the answer and stays there.
 // What it thought always stands among them, in front of the step it led to.
 
+import { ASK } from '../cards/shapes'
 import type { Message, Step } from '../types'
 
 const SHORT = 300
@@ -42,6 +43,12 @@ export function thoughtsIn({ thinking, steps }: Message): Map<number, string> {
   return out
 }
 
+/** Words that lead to a question for the person, which is the end of an answer, belong to it. */
+function leadsToEnd(body: string, steps: Step[], n: number) {
+  const here = steps.filter((s) => s.round === steps[n]!.round)
+  return here.some((s) => s.tool === ASK) && here.at(-1) === steps.at(-1) && !body.slice(steps[n]!.bodyAt).trim()
+}
+
 function split(body: string, steps: Step[]): Told {
   const before = new Map<number, string>()
   const kept: string[] = []
@@ -51,7 +58,7 @@ function split(body: string, steps: Step[]): Told {
     const words = body.slice(from, s.bodyAt).trim()
     from = Math.max(from, s.bodyAt)
     if (!words) return
-    if (words.length <= SHORT && !words.includes('```')) before.set(n, words)
+    if (words.length <= SHORT && !words.includes('```') && !leadsToEnd(body, steps, n)) before.set(n, words)
     else kept.push(words)
   })
   const rest = body.slice(from)

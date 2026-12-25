@@ -42,6 +42,14 @@ test('what was pointed at travels in the question and is found in it again', () 
     expect(readParts(plain)).toEqual({ words: plain, parts: [], rest: '' })
 })
 
+test('a file of the project is named, also when nothing in it was pointed at', () => {
+  const body = withParts('Add an act 3', [], 'road "map".html', true)
+  expect(body).toContain('Add an act 3\n\n```part The project’s file')
+  expect(body).toContain('map')
+  expect(readParts(body)).toMatchObject({ words: 'Add an act 3', parts: [{ code: '' }] })
+  expect(withParts('Add an act 3', [], 'Lights')).toBe('Add an act 3')
+})
+
 test('selected words bring the whole lines they are in, as they are written there', () => {
   const doc = '# The *story*\n\n- **Ada**, 14, who\n- **The keeper**, see [here](https://a.org)\n\nThe sea freezes. The sea melts.\n'
   const code = (words: string) => selected(doc, words, true).code

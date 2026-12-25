@@ -5,7 +5,7 @@ use super::job::{Desk, Job};
 use crate::events::Event;
 use crate::problem::Result;
 use crate::store::{NewStep, Step, StepState};
-use crate::tools::{At, Outcome, Reply, Tool, Tools};
+use crate::tools::{At, Next, Outcome, Reply, Tool, Tools};
 use crate::wire::{ToolCall, Turn};
 use futures_util::future::{join_all, BoxFuture};
 use serde_json::Value;
@@ -24,8 +24,8 @@ enum Ready {
 }
 
 impl Job {
-    /// Uses the tools and returns the results, in the order they were asked for, and whether that was the last word.
-    pub async fn use_tools(&self, tools: &Tools, calls: &[ToolCall], round: i64, before: &[Turn], draft: &Mutex<Draft>, desk: &mut Desk) -> Result<(Vec<Turn>, bool)> {
+    /// Uses the tools and returns the results, in the order they were asked for, and what comes after them.
+    pub async fn use_tools(&self, tools: &Tools, calls: &[ToolCall], round: i64, before: &[Turn], draft: &Mutex<Draft>, desk: &mut Desk) -> Result<(Vec<Turn>, Next)> {
         // a crash while a tool runs must not lose what came before it
         self.save(draft)?;
         let (body_at, thinking_at) = { let d = held(draft); (js_len(&d.body) as i64, js_len(&d.thinking) as i64) };
@@ -63,20 +63,18 @@ impl Job {
                 }
             }
         }
-        // what goes wrong is still to be said or tried again
-        let over = |all: &[Outcome]| all.iter().any(|o| o.last) && all.iter().all(|o| o.state == StepState::Done);
         let ended = match done {
             Some(r) => r?,
             None => {
                 let ended = work.await?;
-                if !over(&ended) {
+                if after(&ended) == Next::GoOn {
                     *desk = self.sit_down().await?;
                 }
                 ended
             }
         };
-        let over = over(&ended);
-        Ok((calls.iter().zip(ended).map(|(c, o)| Turn { of: Some(c.clone()), ..Turn::new("tool", o.said) }).collect(), over))
+        let next = after(&ended);
+        Ok((calls.iter().zip(ended).map(|(c, o)| Turn { of: Some(c.clone()), ..Turn::new("tool", o.said) }).collect(), next))
     }
 
     fn tell_step(&self, step: &Step) {
@@ -107,7 +105,9 @@ impl Job {
                         // open before it is shown, so that the quickest click finds it
                         let question = self.all.asking.open(&self.chat, &id);
                         let _ = change(&|s| (s.state, s.shown) = (StepState::Asking, shown.clone()), None);
+                        let since = Instant::now();
                         let reply = question.wait().await;
+                        *self.waited.lock().unwrap() += since.elapsed();
                         let _ = change(
                             &|s| {
                                 s.state = StepState::Running;
@@ -135,6 +135,16 @@ impl Job {
         change(&ended, Some(end.later.as_ref().unwrap_or(&end.said)))?;
         Ok(end)
     }
+}
+
+/// What comes after tools that were used together.
+fn after(all: &[Outcome]) -> Next {
+    if all.iter().any(|o| o.next == Next::Anew) {
+        return Next::Anew;
+    }
+    // what goes wrong is still to be said or tried again
+    let well = all.iter().all(|o| o.state == StepState::Done);
+    if well && all.iter().any(|o| o.next == Next::Over) { Next::Over } else { Next::GoOn }
 }
 
 fn look_at(tools: &Tools, call: &ToolCall, before: &[Turn]) -> Ready {

@@ -1,5 +1,4 @@
 import { useApp } from '../store'
-import { told } from '../steps/say'
 import type { Message, Step } from '../types'
 import { Answered, QuestionCard } from './QuestionCard'
 import { QuizCard } from './QuizCard'
@@ -17,22 +16,19 @@ const asks = (m: Message) => m.steps.filter((s) => s.tool === ASK)
 
 export const isAsking = (all: In) => asks(all.m).some((s) => waits(all, s))
 
-/** What was asked in this answer and what the person said, above the words that build on it. */
-export function Said(all: In) {
-  return asks(all.m).filter((s) => !waits(all, s)).map((s) => <Answered key={s.id} {...askedIn(s)} />)
+/**
+ * What was asked and what the person said, which is the end of an answer. Up to 1.19.0 the answer went on after it,
+ * and there it stands `above` those words.
+ */
+export function Said({ above = false, ...all }: In & { above?: boolean }) {
+  return asks(all.m).filter((s) => !waits(all, s) && above === !!all.m.body.slice(s.bodyAt).trim()).map((s) => <Answered key={s.id} {...askedIn(s)} />)
 }
 
-/** The questions that wait, below the words that led to them. `closed` when the steps are, where those words may be. */
-export function Asking({ closed, ...all }: In & { closed: boolean }) {
-  return asks(all.m).filter((s) => waits(all, s)).map((s) => {
-    const words = closed && told(all.m).before.get(all.m.steps.indexOf(s))
-    return (
-      <div key={s.id} className="asking">
-        {words && <p>{words}</p>}
-        <QuestionCard {...askedIn(s)} onAnswer={(given) => answerCard(s, given)} onBack={() => answerCard(s, null)} />
-      </div>
-    )
-  })
+/** The questions that wait, below the words that led to them. */
+export function Asking(all: In) {
+  return asks(all.m).filter((s) => waits(all, s)).map((s) => (
+    <QuestionCard key={s.id} {...askedIn(s)} onAnswer={(given) => answerCard(s, given)} onBack={() => answerCard(s, null)} />
+  ))
 }
 
 /** A quiz can be answered at any time, also much later. */

@@ -85,8 +85,9 @@ export function selected(content: string, words: string, isDocument: boolean): P
   return { name, code }
 }
 
-/** The question as it goes to the model. */
-export function withParts(words: string, parts: Part[], title: string): string {
+/** The question as it goes to the model. A file of the project is always named, because nothing in the chat says which. */
+export function withParts(words: string, parts: Part[], title: string, file = false): string {
+  if (file && !parts.length) return `${words.trim()}\n\n\`\`\`part ${t.file(oneLine(title))}\n\`\`\``
   const blocks = parts.map(({ name, code }) => {
     const fence = '`'.repeat(Math.max(3, ...[...code.matchAll(/`{3,}/g)].map((m) => m[0].length + 1)))
     return `${fence}part ${t.within(name, oneLine(title))}\n${code ? `${code}\n` : ''}${fence}`

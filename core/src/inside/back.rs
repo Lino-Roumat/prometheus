@@ -20,6 +20,8 @@ pub enum Back {
     NewChat { id: String, original: Option<ChatChange> },
     NewProject { id: String, now: ProjectChange },
     NewFile { project: String, file: String },
+    /// Everything one answer changed in a file, so several steps may hold the same.
+    File { file: String, version: String },
     /// A fact that was added, changed or forgotten.
     Facts { before: Vec<Memory>, now: Option<Memory> },
     Creation { id: String, before: CreationMark, now: CreationMark },
@@ -72,23 +74,26 @@ fn same<T: PartialEq>(is: T, was: &T) -> Result<()> {
 
 /// Takes a step back, once.
 pub(crate) async fn undo(all: &Answers, step: &str) -> Result<()> {
-    let (message, mut step) = all.store.step(step)?;
-    let back: Back = serde_json::from_value(step.shown["back"].clone()).map_err(|_| Problem::new("bad_request"))?;
+    let (message, step) = all.store.step(step)?;
+    let how = &step.shown["back"];
+    let back: Back = serde_json::from_value(how.clone()).map_err(|_| Problem::new("bad_request"))?;
     let models = matches!(back, Back::Setting { .. } | Back::Favourite { .. } | Back::Listed { .. });
     match take(all, back).await {
         // what it made or changed is gone, so there is nothing left of it
         Err(p) if p.code == "not_found" => {}
         other => other?,
     }
-    if let Some(shown) = step.shown.as_object_mut() {
-        shown.remove("back");
-        shown.remove("go");
-        shown.insert("undone".into(), json!(true));
+    let message = all.store.message(&message)?;
+    for mut step in message.steps.into_iter().filter(|s| s.shown["back"] == *how) {
+        if let Some(shown) = step.shown.as_object_mut() {
+            shown.remove("back");
+            shown.remove("go");
+            shown.insert("undone".into(), json!(true));
+        }
+        let said = format!("{} (The person took this back afterwards.)", all.store.step_result(&step.id)?);
+        all.store.save_step(&step, Some(&said))?;
+        (all.tell)(Event::Step { chat_id: message.chat_id.clone(), message_id: message.id.clone(), step });
     }
-    let said = format!("{} (The person took this back afterwards.)", all.store.step_result(&step.id)?);
-    all.store.save_step(&step, Some(&said))?;
-    let chat_id = all.store.message(&message)?.chat_id;
-    (all.tell)(Event::Step { chat_id, message_id: message, step });
     (all.tell)(Event::Elsewhere);
     if models {
         (all.tell)(Event::Models);
@@ -127,7 +132,16 @@ async fn take(all: &Answers, back: Back) -> Result<()> {
             store.delete_project(&id)?;
         }
         Back::NewFile { project, file } => {
+            // it was changed since
+            if store.file(&file)?.info.versions > 0 {
+                return Err(late());
+            }
             store.remove_project_file(&project, &file)?;
+        }
+        Back::File { file, version } => {
+            if !store.take_back_file(&file, &version)? {
+                return Err(late());
+            }
         }
         Back::Facts { before, now } => {
             if let Some(now) = &now {
