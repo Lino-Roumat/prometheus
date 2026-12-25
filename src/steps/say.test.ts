@@ -16,6 +16,14 @@ test('long words and code always stay in the answer', () => {
   const long = 'word '.repeat(80).trim()
   expect(told(m(`${long}\n\nDone.`, [1, long.length])).answer).toBe(`${long}\n\nDone.`)
 })
+test('words that lead to a question for the person stay, unless the answer goes on after it', () => {
+  const asked = (body: string, ...steps: [round: number, bodyAt: number, tool: string][]) =>
+    told({ body, steps: steps.map(([round, bodyAt, tool]) => ({ round, bodyAt, tool })) } as unknown as Message)
+  const t = asked('I look.\n\nWhere to?\n', [1, 7, 'web_search'], [2, 19, 'start_threads'], [2, 19, 'ask_person'])
+  expect([...t.before]).toEqual([[0, 'I look.']])
+  expect(t.answer).toBe('Where to?')
+  expect(asked('Where to?\n\nLisbon it is.', [1, 9, 'ask_person']).answer).toBe('Lisbon it is.')
+})
 test('without steps nothing changes', () => expect(told(m(' a ')).answer).toBe(' a '))
 test('thoughts stand in front of the step they led to', () => {
   const thoughts = (thinking: string, ...steps: [round: number, thinkingAt: number][]) =>

@@ -14,7 +14,7 @@ mod back;
 mod change;
 pub(crate) mod creations;
 mod look;
-mod names;
+pub(crate) mod names;
 mod newest;
 mod remove;
 mod settings;
@@ -23,7 +23,7 @@ use crate::chat::Answers;
 use crate::events::Event;
 use crate::models::{Model, Place, Source};
 use crate::problem::{Problem, Result};
-use crate::store::{Chat, Project, Store, JOB};
+use crate::store::{Chat, Project, Store, ANSWERS, ASKED, JOB};
 use crate::tools::{At, Outcome, Tools};
 use names::{one_of, plain};
 use serde_json::{json, Value};
@@ -53,15 +53,16 @@ struct Inside {
 
 /// None for work that a model gave out: only the person says what happens to their app.
 pub(crate) fn offered(all: &Answers, chat: &Chat, model: &Model, effort: &str, answer: &str) -> Result<Tools> {
-    let asked = all.store.messages_before(answer)?.pop();
-    if !model.tools || asked.is_none_or(|q| q.written_by.as_deref() == Some(JOB) || q.written_by.as_deref() == Some(crate::store::ASKED)) {
+    // a click on an answer says no more than the question it belongs to
+    let asked = all.store.messages_before(answer)?.into_iter().rfind(|m| m.role == "user" && m.written_by.as_deref() != Some(ANSWERS));
+    if !model.tools || asked.is_none_or(|q| [Some(JOB), Some(ASKED)].contains(&q.written_by.as_deref())) {
         return Ok(vec![]);
     }
     let me = Arc::new(Inside { all: all.clone(), chat: chat.id.clone(), project: chat.project_id.clone(), model: model.clone(), effort: effort.into(), begun: AtomicUsize::default() });
     Ok(vec![Arc::new(look::Look(me.clone())), Arc::new(add::Add(me.clone())), Arc::new(change::Change(me.clone())), Arc::new(remove::Remove(me))])
 }
 
-pub(crate) use back::undo;
+pub(crate) use back::{undo, Back};
 
 /// Words for the model, and what the screen shows. The first is what went wrong when it is an `Err`.
 type Did = std::result::Result<(String, Value), String>;

@@ -111,3 +111,38 @@ async fn work_in_a_folder_is_looked_over_and_repaired() {
     assert_eq!(m["body"], "Everything is made, and this is how to try it.");
     assert_eq!(m["state"], "done");
 }
+
+#[tokio::test]
+async fn a_change_to_a_project_file_is_looked_over_and_repaired() {
+    let t = Trial::new(&["strata"]).await;
+    let project = t.call("save_project", json!({ "name": "Boat" })).await["id"].as_str().unwrap().to_string();
+    let file = t.call("add_file", json!({ "name": "plan.md", "mime": "text/plain", "size": 9, "text": "Act 1\nEnd" })).await["id"].clone();
+    t.call("add_project_file", json!({ "id": project, "file": file })).await;
+    let words = format!(
+        "Use: change_project_file {} Review: Use: show_project_file {} then change_project_file {}",
+        json!({ "name": "plan.md", "old_text": "Act 1", "new_text": "Act 1 flaw" }), json!({ "name": "plan.md" }), json!({ "name": "plan.md", "old_text": "flaw", "new_text": "sails" })
+    );
+    let v = t.call("ask", json!({ "projectId": project, "text": words, "model": QWEN, "effort": "max" })).await;
+    let m = t.done(v["chat"]["id"].as_str().unwrap()).await;
+    assert_eq!(passes(&m), ["try", "review", "review", "review"], "{m}");
+    let files = t.call("projects", json!({})).await[0]["files"].clone();
+    assert_eq!(t.call("file_words", json!({ "id": files[0]["id"] })).await, "Act 1 sails\nEnd");
+}
+
+#[tokio::test]
+async fn it_may_ask_the_person_first_and_works_on_what_they_say() {
+    let t = Trial::new(&["strata"]).await;
+    let id = ask(&t, QWEN, r#"Use: ask_person {"questions":[{"question":"Which one?","choices":[{"name":"The old boat"},{"name":"The new boat"}]}]}"#).await;
+    let is_asking = |s: &&Value| s["state"] == "asking";
+    let step = t.until(&id, |m, _| m["steps"].as_array().unwrap().iter().any(|s| is_asking(&s))).await["steps"].as_array().unwrap().iter().find(is_asking).unwrap().clone();
+    t.call("answer_card", json!({ "id": step["id"], "at": 0, "given": { "picked": [1] }, "model": QWEN, "effort": "max" })).await;
+    let last = t.done(&id).await;
+    let all = t.chat(&id).await["messages"].as_array().unwrap().clone();
+    // the question ends the first answer at once, and all of the work goes into the one after it
+    assert_eq!((all.len(), passes(&all[1]), all[1]["state"].as_str()), (4, vec!["try"], Some("done")), "{}", all[1]);
+    assert_eq!((count(&last, "try"), last["state"].as_str()), (8, Some("done")), "{last}");
+    let asked = t.world.state.questions("strata");
+    let again = asked.iter().rfind(|b| b.to_string().contains("How to go at it this time")).unwrap();
+    let said = again["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap();
+    assert!(said.contains("My answers:\nWhich one? The new boat"), "{said}");
+}

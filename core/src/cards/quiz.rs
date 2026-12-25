@@ -3,7 +3,7 @@
 
 use super::{bare, choices, list, text, which, words, QUESTION};
 use crate::store::new_id;
-use crate::tools::{At, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Next, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -148,7 +148,7 @@ impl Tool for Quiz {
         quiz.questions.iter_mut().for_each(shuffle);
         let lost = if lost == 0 { String::new() } else { format!(" {lost} could not be used, because their right choice was not clear.") };
         let said = format!("The quiz is on the screen now, with {} questions.{lost} Say that in one short sentence, and nothing about the questions or what is right.", quiz.questions.len());
-        Outcome::done(said, json!(quiz)).later(quiz.told()).last(self.last)
+        Outcome::done(said, json!(quiz)).later(quiz.told()).next(if self.last { Next::Over } else { Next::GoOn })
     }
 }
 

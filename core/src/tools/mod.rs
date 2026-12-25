@@ -118,6 +118,17 @@ impl At<'_> {
     }
 }
 
+/// What happens in the answer after a tool was used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Next {
+    /// The model reads what was found and goes on.
+    GoOn,
+    /// What the tool put on the screen is the answer. The model says nothing more, and nobody waits for that.
+    Over,
+    /// The person had their say, so the model goes on in an answer of its own, under theirs.
+    Anew,
+}
+
 /// How the use of a tool ended.
 #[derive(Debug, Clone)]
 pub struct Outcome {
@@ -128,13 +139,12 @@ pub struct Outcome {
     pub shown: Value,
     /// What later questions tell the model instead of `said`, for results that are long and soon useless.
     pub later: Option<String>,
-    /// What it put on the screen is the answer. The model says nothing more, and nobody waits for that.
-    pub last: bool,
+    pub next: Next,
 }
 
 impl Outcome {
     pub fn done(said: impl Into<String>, shown: Value) -> Outcome {
-        Outcome { state: StepState::Done, said: said.into(), shown, later: None, last: false }
+        Outcome { state: StepState::Done, said: said.into(), shown, later: None, next: Next::GoOn }
     }
     /// The model is told and goes on.
     pub fn failed(said: impl Into<String>, shown: Value) -> Outcome {
@@ -157,8 +167,8 @@ impl Outcome {
         self.later = Some(said.into());
         self
     }
-    pub fn last(mut self, is: bool) -> Outcome {
-        self.last = is;
+    pub fn next(mut self, next: Next) -> Outcome {
+        self.next = next;
         self
     }
 }

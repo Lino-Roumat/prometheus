@@ -27,7 +27,7 @@ use crate::events::Event;
 use crate::models::Place;
 use crate::problem::{Problem, Result};
 use crate::store::{NewStep, Step, StepState};
-use crate::tools::{Calculate, Deed, Tools, CALCULATE};
+use crate::tools::{Calculate, Deed, Next, Tools, CALCULATE};
 use crate::wire::{self, Piece, Request, Turn};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -75,7 +75,7 @@ impl Job {
         let mut bench = self.bench(&mut tools).await?;
         if self.is_talk(&bench).await? {
             let said = self.rounds(draft, &mut bench, tools, 1, &|hold, tools| self.read(hold, tools)).await?;
-            return Ok(Written { but: said.cut_short.then_some("cut_short"), on_screen: said.on_screen, desk: bench.desk });
+            return Ok(Written { but: said.cut_short.then_some("cut_short"), next: said.next, desk: bench.desk });
         }
         // a small model can lose itself in its thoughts, and nobody is watching
         bench.most = bench.desk.route.memory.map(|m| m as u32);
@@ -83,14 +83,14 @@ impl Job {
         tools.extend(own.clone());
         held(draft).trying = true;
         let mut max = Max { job: self, draft, bench, tools: own, found: String::new(), passes: 1, cuts: 0, opened: HashMap::new(), no_screen: false };
-        let (text, on_screen) = max.answer(tools).await?;
+        let (text, next) = max.answer(tools).await?;
         let mut d = held(draft);
         d.trying = false;
         d.body = text;
         d.end_round();
         drop(d);
         self.show(draft);
-        Ok(Written { but: None, on_screen, desk: max.bench.desk })
+        Ok(Written { but: None, next, desk: max.bench.desk })
     }
 
     /// "Thanks!" needs no eight answers. Asked only when the message is short, and anything unclear is work.
@@ -119,8 +119,8 @@ impl Job {
 }
 
 impl Max<'_> {
-    /// Returns the answer, and whether something else on the screen is a part of it.
-    async fn answer(&mut self, tools: Tools) -> Result<(String, bool)> {
+    /// Returns the answer, and what comes after it.
+    async fn answer(&mut self, tools: Tools) -> Result<(String, Next)> {
         let job = self.job;
         // the first one is written the usual way, with everything the model can use
         let step = self.begin(json!({ "what": "try", "n": 1, "of": TRIES }))?;
@@ -133,10 +133,10 @@ impl Max<'_> {
         }
         match self.did(&tools, 0)? {
             // what is done is done: a message was sent, work was shared out, or something stands on the screen
-            _ if first.on_screen => Ok((text, true)),
-            Some(Deed::Acted) => Ok((text, false)),
-            Some(Deed::Made | Deed::Ran) => Ok((self.look_over(first, tools).await?, false)),
-            _ => Ok((self.think(first).await?, false)),
+            _ if first.next != Next::GoOn => Ok((text, first.next)),
+            Some(Deed::Acted) => Ok((text, Next::GoOn)),
+            Some(Deed::Made | Deed::Ran) => Ok((self.look_over(first, tools).await?, Next::GoOn)),
+            _ => Ok((self.think(first).await?, Next::GoOn)),
         }
     }
 

@@ -65,6 +65,13 @@ struct ProjectFile {
 }
 
 #[derive(Deserialize)]
+struct FileWords {
+    id: String,
+    /// An older one, counted from 0. None for what it says now.
+    version: Option<i64>,
+}
+
+#[derive(Deserialize)]
 struct ZipPiece {
     id: String,
     at: u64,
@@ -243,7 +250,13 @@ impl App {
             }
             "add_file" => answer(store.add_file(given::<NewFile>(args)?)?),
             "picture" => answer(store.picture(&given::<Id>(args)?.id)?),
-            "file_words" => answer(store.file(&given::<Id>(args)?.id)?.text),
+            "file_words" => {
+                let f: FileWords = given(args)?;
+                match f.version {
+                    Some(n) => answer(store.older_words(&f.id, n)?),
+                    None => answer(store.file(&f.id)?.text),
+                }
+            }
             "zip_files" => answer(store.file(&given::<Id>(args)?.id)?.zip),
             "sources" => {
                 let mut all = hub.sources().await?;

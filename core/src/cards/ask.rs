@@ -1,9 +1,9 @@
-//! Asking the person something in the middle of an answer. They click a choice, write their own words, or leave it
-//! to the model.
+//! Asking the person something. They click a choice, write their own words, or leave it to the model. That ends the
+//! answer with their words, and the model goes on in a new one.
 
 use super::{bare, choices, list, shown, text, which, words, QUESTION};
 use crate::store::{Step, StepState};
-use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
+use crate::tools::{At, Deed, Next, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -174,8 +174,8 @@ impl Tool for Ask {
         if let Some(now) = reply.shown.as_ref().and_then(shown) {
             asked = now;
         }
-        let state = if reply.yes { StepState::Done } else { StepState::Refused };
-        Outcome { state, ..Outcome::done(asked.told(), json!(asked)) }
+        let (state, next) = if reply.yes { (StepState::Done, Next::Anew) } else { (StepState::Refused, Next::GoOn) };
+        Outcome { state, ..Outcome::done(asked.told(), json!(asked)) }.next(next)
     }
 }
 

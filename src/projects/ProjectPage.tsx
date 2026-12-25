@@ -1,9 +1,10 @@
 import { AwayProject } from '../archive/AwayBar'
 import { Composer } from '../chat/Composer'
 import { Made } from '../creations/Made'
+import { FilePage } from '../files/FilePage'
 import { onPhone } from '../phone/on'
 import { Apps } from '../play/Apps'
-import { mainOf, openChat, useApp } from '../store'
+import { openChat, set, useApp } from '../store'
 import { text } from '../text'
 import { StandNote, Threads } from '../threads/Threads'
 import type { Project } from '../types'
@@ -11,7 +12,7 @@ import { Icon } from '../ui/Icon'
 import { ProjectAbout } from './About'
 import { LookButton } from './Picture'
 import { ProjectMenu } from './ProjectMenu'
-import { projectOf, saveProject } from './state'
+import { mainOf, projectOf, saveProject } from './state'
 
 export function ProjectName({ project: p }: { project: Project }) {
   return (
@@ -42,7 +43,9 @@ export function MainBox({ project: p }: { project: Project }) {
 export function ProjectPage() {
   const p = useApp((s) => projectOf(s, s.projectId))
   const begun = useApp((s) => !!mainOf(s, s.projectId))
+  const file = useApp((s) => p?.files.find((f) => f.id === s.fileId))
   if (!p) return null
+  if (file) return <FilePage project={p} file={file} />
   return (
     <div className="project">
       <AwayProject project={p} />
@@ -54,7 +57,7 @@ export function ProjectPage() {
         </div>
         <div className="project-parts">
           <div><Threads key={p.id} project={p} /><Apps key={`apps:${p.id}`} project={p} /><Made key={`made:${p.id}`} project={p} /></div>
-          <aside className="about" aria-label={text.projects.side}><ProjectAbout key={p.id} project={p} /></aside>
+          <aside className="about" aria-label={text.projects.side}><ProjectAbout key={p.id} project={p} onOpen={(id) => set({ fileId: id })} /></aside>
         </div>
       </div>
     </div>

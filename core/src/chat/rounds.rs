@@ -9,7 +9,7 @@ use super::job::{Desk, Job};
 use super::prompt;
 use crate::events::{Event, Phase};
 use crate::problem::Result;
-use crate::tools::Tools;
+use crate::tools::{Next, Tools};
 use crate::wire::{self, Ended, Request, ToolCall, Turn};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -54,8 +54,8 @@ fn is_lost(turns: &[Turn], calls: &[ToolCall], tools: &Tools) -> bool {
 pub struct Written {
     /// The answer is there, but there is something to say about it. The code of a problem.
     pub but: Option<&'static str>,
-    /// It ended with something on the screen, so it may be without words.
-    pub on_screen: bool,
+    /// Not `GoOn` when it ended with something on the screen, so it may be without words.
+    pub next: Next,
     pub desk: Desk,
 }
 
@@ -78,7 +78,7 @@ pub struct Said {
     /// What it said before that is long enough to be a part of the answer, see `src/steps/say.ts`.
     pub before: String,
     pub cut_short: bool,
-    pub on_screen: bool,
+    pub next: Next,
     /// Everything it had read by then.
     pub turns: Vec<Turn>,
 }
@@ -96,7 +96,7 @@ impl Job {
     pub async fn write(&self, draft: &Mutex<Draft>, mut tools: Tools) -> Result<Written> {
         let mut bench = self.bench(&mut tools).await?;
         let said = self.rounds(draft, &mut bench, tools, 1, &|hold, tools| self.read(hold, tools)).await?;
-        Ok(Written { but: said.cut_short.then_some("cut_short"), on_screen: said.on_screen, desk: bench.desk })
+        Ok(Written { but: said.cut_short.then_some("cut_short"), next: said.next, desk: bench.desk })
     }
 
     pub async fn bench(&self, tools: &mut Tools) -> Result<Bench> {
@@ -164,7 +164,7 @@ impl Job {
                 let cut = end.cut_short && !last && cuts < CUTS && (round > 0 || end.during.is_some());
                 let nothing = !end.cut_short && round > 0 && wrote.text.is_empty() && silent < 2;
                 if !cut && !nothing {
-                    return Ok(Said { text: wrote.text, before, cut_short: end.cut_short, on_screen: false, turns });
+                    return Ok(Said { text: wrote.text, before, cut_short: end.cut_short, next: Next::GoOn, turns });
                 }
                 if cut {
                     cuts += 1;
@@ -188,9 +188,9 @@ impl Job {
                 before.push_str(if before.is_empty() { "" } else { "\n\n" });
                 before.push_str(&wrote.text);
             }
-            let (results, over) = self.use_tools(&tools, &wrote.calls, bench.steps, &turns, draft, &mut bench.desk).await?;
-            if over {
-                return Ok(Said { text: if part { String::new() } else { wrote.text }, before, cut_short: false, on_screen: true, turns });
+            let (results, next) = self.use_tools(&tools, &wrote.calls, bench.steps, &turns, draft, &mut bench.desk).await?;
+            if next != Next::GoOn {
+                return Ok(Said { text: if part { String::new() } else { wrote.text }, before, cut_short: false, next, turns });
             }
             turns.push(Turn { calls: wrote.calls, thinking: wrote.thinking, sealed: wrote.sealed, ..Turn::new("assistant", wrote.text) });
             turns.extend(results);

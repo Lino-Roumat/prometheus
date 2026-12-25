@@ -21,6 +21,7 @@ mod rounds;
 mod title;
 mod using;
 
+pub(crate) use draft::from_js;
 pub(crate) use fit::cut;
 pub use fit::tokens;
 pub use max::MAX;
@@ -117,8 +118,9 @@ impl Answers {
 
     /// Stops an answer and waits until its text is saved.
     pub async fn stop_and_wait(&self, chat: &str) {
-        self.stop(chat);
         while self.busy(chat) {
+            // each time, because one that just ended may have begun another
+            self.stop(chat);
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
@@ -151,7 +153,7 @@ impl Answers {
         self.running.lock().unwrap().insert(chat.clone(), running);
         let me = self.clone();
         tokio::spawn(async move {
-            let job = Job { all: me.clone(), chat: chat.clone(), answer, model, effort };
+            let job = Job { all: me.clone(), chat: chat.clone(), answer, model, effort, waited: Mutex::default() };
             job.run(stop, &draft).await;
         });
     }

@@ -4,6 +4,7 @@ mod common;
 use common::*;
 use prometheus_core::events::Event;
 use serde_json::{json, Value};
+use std::time::{Duration, Instant};
 
 const TRIP: &str = r#"Use: ask_person {"questions":[{"question":"Who comes along?","choices":[{"name":"Just me"},{"name":"Two of us"}]},{"question":"What about?","choices":["Food","Art","Sea"],"several":true},{"question":"How full?","choices":["Calm","Packed"],"suggest":"Calm"}]}"#;
 const CHINA: &str = r#"Use: give_quiz {"title":"China","questions":[{"question":"Longest river?","choices":["Yangtze","Mekong","Pearl","Yellow River"],"right":"Yangtze","why":"It is 6,300 km long."},{"question":"Is it big?","choices":["Yes","No"],"right":"Yes","why":"Very."}]}"#;
@@ -23,7 +24,7 @@ fn given(t: &Trial) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn an_answer_waits_for_clicks_and_goes_on() {
+async fn an_answer_waits_for_clicks_and_goes_on_in_a_new_one() {
     let t = Trial::new(&["strata"]).await;
     let id = t.ask(None, QWEN, TRIP).await;
     let step = asking(&t, &id).await;
@@ -45,14 +46,57 @@ async fn an_answer_waits_for_clicks_and_goes_on() {
     assert_eq!(asking(&t, &id).await["shown"]["answers"], json!([{ "picked": [1] }, { "picked": [0, 2], "words": "old boats" }]));
     click(&t, &step, 2, json!({})).await;
 
-    let m = t.done(&id).await;
-    assert_eq!((&m["state"], &m["steps"][0]["state"]), (&json!("done"), &json!("done")), "{m}");
+    let last = t.done(&id).await;
+    let c = t.chat(&id).await;
+    let all = c["messages"].as_array().unwrap();
+    assert_eq!(all.len(), 4, "{c}");
+    // the first answer ends with what the person said
+    let m = &all[1];
+    assert_eq!((&m["state"], &m["problem"], &m["body"], &m["steps"][0]["state"]), (&json!("done"), &Value::Null, &json!("Let me look. "), &json!("done")));
     assert_eq!(m["steps"][0]["shown"]["answers"].as_array().unwrap().len(), 3);
+    // and the model goes on in the next one, which knows it
+    assert_eq!((&all[2]["writtenBy"], &all[2]["body"]), (&json!("answers"), &json!("")));
+    assert_eq!((&last["state"], &last["model"], last["steps"].as_array().unwrap().len()), (&json!("done"), &json!(QWEN), 0));
+    assert!(last["body"].as_str().unwrap().starts_with("I found: "), "{last}");
     let read = given(&t);
-    assert!(read.last().unwrap().starts_with("tool: The person answered:\nWho comes along? Two of us\nWhat about? Food, Sea, old boats\nHow full? (they leave this to you)"), "{read:?}");
+    let lines = "Who comes along? Two of us\nWhat about? Food, Sea, old boats\nHow full? (they leave this to you)";
+    assert!(read[read.len() - 3].starts_with(&format!("tool: The person answered:\n{lines}")), "{read:?}");
+    assert_eq!(read.last().unwrap(), &format!("user: My answers:\n{lines}\n\nGo on with what I asked for, with these."));
+    // the chat gets its name from the whole of it
+    wait_for("a better name", async || t.chat(&id).await["chat"]["title"] == "Softer water waves").await;
     // what comes too late changes nothing
     click(&t, &step, 3, json!({ "picked": [0] })).await;
-    assert_eq!(t.chat(&id).await["messages"][1]["steps"][0]["shown"], m["steps"][0]["shown"]);
+    assert_eq!(t.chat(&id).await["messages"][1], all[1]);
+
+    // the answer can be written again without asking the same once more
+    t.call("again", json!({ "messageId": last["id"], "model": QWEN, "effort": "off" })).await;
+    assert_eq!(t.done(&id).await["body"], last["body"]);
+    let c = t.chat(&id).await;
+    assert_eq!((c["messages"].as_array().unwrap().len(), &c["messages"][1], &c["messages"][3]["versions"].as_array().unwrap().len()), (4, &all[1], &2));
+
+    // in the export the answers stand under the words before them
+    let to = t.folder.path().join("all.zip");
+    t.app.export(&to).await.unwrap();
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&to).unwrap()).unwrap();
+    let name = zip.file_names().find(|n| n.ends_with(".md") && n.starts_with("Chats/")).unwrap().to_string();
+    let page = std::io::read_to_string(zip.by_name(&name).unwrap()).unwrap();
+    assert!(page.contains("Let me look.\n\nWho comes along? Two of us\n"), "{page}");
+}
+
+#[tokio::test]
+async fn waiting_for_the_person_is_no_work() {
+    let t = Trial::new(&["strata"]).await;
+    let since = Instant::now();
+    let id = t.ask(None, QWEN, TRIP).await;
+    let step = asking(&t, &id).await;
+    let wait = Duration::from_millis(1500);
+    tokio::time::sleep(wait).await;
+    for at in 0..3 {
+        click(&t, &step, at, json!({})).await;
+    }
+    t.done(&id).await;
+    let worked = t.chat(&id).await["messages"][1]["totalMs"].as_u64().unwrap();
+    assert!(Duration::from_millis(worked) + wait <= since.elapsed(), "{worked}");
 }
 
 #[tokio::test]
@@ -80,7 +124,7 @@ async fn questions_outlive_a_restart() {
     assert_eq!((&c["messages"][2]["writtenBy"], &c["messages"][2]["body"], &c["messages"][1]["steps"][0]["state"]), (&json!("answers"), &json!(""), &json!("done")));
     let read = given(&t);
     assert!(read.iter().any(|r| r.contains("tool: The person answered:\nWho comes along? Two of us\nWhat about? Art\nHow full? Calm")), "{read:?}");
-    assert!(read.last().unwrap().starts_with("user: I have answered your questions now"), "{read:?}");
+    assert!(read.last().unwrap().starts_with("user: My answers:\nWho comes along? Two of us\nWhat about? Art"), "{read:?}");
     // they are done with now, so there is no way back any more
     assert_eq!(click(&t, &step, 3, Value::Null).await, Value::Null);
     assert_eq!(t.chat(&id).await["messages"][1], c["messages"][1]);
@@ -148,7 +192,7 @@ async fn only_the_chat_of_the_person_asks_and_threads_hear_the_answers() {
     let id = v["chat"]["id"].as_str().unwrap().to_string();
     let step = asking(&t, &id).await;
     click(&t, &step, 0, json!({ "picked": [0] })).await;
-    let step = t.until(&id, |m, _| m["steps"].as_array().unwrap().iter().any(|s| s["tool"] == "start_threads" && s["state"] == "asking")).await["steps"][1].clone();
+    let step = t.until(&id, |m, _| m["steps"].as_array().unwrap().iter().any(|s| s["tool"] == "start_threads" && s["state"] == "asking")).await["steps"][0].clone();
     t.call("reply", json!({ "id": step["id"], "yes": true })).await;
     // until its result is back
     t.until(&id, |m, running| !running && m["steps"].as_array().unwrap().is_empty()).await;

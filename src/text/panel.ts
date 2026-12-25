@@ -13,6 +13,7 @@ export const panel = {
   chat: 'This chat',
   toProject: 'Open the project page',
   back: 'Show everything in this chat',
+  backToProject: 'Back to the project',
   made: 'Written here',
   changed: 'Changed in the project',
   files: 'Files you added',
@@ -84,6 +85,7 @@ export const panel = {
     spot: (x: number, y: number, wide: number, high: number) => `A place in the picture, ${x} from the left and ${y} from the top (it is ${wide} wide and ${high} high)`,
     these: (words: string) => `The words “${words}”`,
     within: (name: string, title: string) => `${name} in “${title}”`,
+    file: (name: string) => `The project’s file “${name}”`,
     /** Goes to the model after what was pointed at. Without it, small models change all buttons that look alike. */
     only: 'Change nothing else.',
     asked: 'You asked for a change. It comes in as soon as it is ready.',

@@ -107,7 +107,7 @@ impl Add {
         let new = NewFile { name: name.clone(), mime: "text/plain".into(), size: words.len() as i64, text: Some(words), data: None, zip: None, follows: false };
         let file = store.add_file(new).map_err(broke)?;
         store.add_project_file(&project.id, &file.id).map_err(broke)?;
-        let shown = with(shown, json!({ "names": [name], "place": project.name, "go": { "project": project.id } }));
+        let shown = with(shown, json!({ "names": [name], "place": project.name, "go": { "project": project.id, "file": file.id } }));
         Ok((format!("\"{name}\" is one of the files of the project \"{}\" now. Every conversation there can use it from its next question on.", project.name), Back::NewFile { project: project.id, file: file.id }.into(shown)))
     }
 
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn files_get_a_name_of_their_own() {
-        let there: Vec<FileInfo> = ["Notes.md", "plan.txt"].iter().map(|n| FileInfo { id: String::new(), name: n.to_string(), kind: "text".into(), size: 1, inside: None }).collect();
+        let there: Vec<FileInfo> = ["Notes.md", "plan.txt"].iter().map(|n| FileInfo { id: String::new(), name: n.to_string(), kind: "text".into(), size: 1, ..FileInfo::default() }).collect();
         for (wanted, name) in [("notes", "notes (2).md"), ("plan.txt", "plan (2).txt"), ("Ship: log?", "Ship  log.md"), ("", "Notes (2).md"), ("v1.2 ideas", "v1.2 ideas.md"), ("a.py", "a.py")] {
             assert_eq!(free_name(wanted, &there), name);
         }

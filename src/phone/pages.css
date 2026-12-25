@@ -96,6 +96,7 @@ ol.how li::before { content: counter(step); position: absolute; left: 0; top: 14
 [data-on='phone'] .aside-title { min-height: 44px; }
 [data-on='phone'] .aside-title h2 { padding: 0; font: 500 1.125rem var(--head); color: var(--tx); }
 [data-on='phone'] .about li { min-height: 48px; }
+[data-on='phone'] .open-file { min-height: 48px; }
 [data-on='phone'] .about li .icon-button { width: 44px; height: 44px; opacity: 1; }
 
 /* settings and memory */

@@ -58,6 +58,10 @@ export interface FileInfo {
   size: number
   /** For a zip: how many of its files can be read, and how many there are. */
   inside?: [number, number]
+  /** How many older versions there are, from before a model changed it. */
+  versions?: number
+  /** When its words were last changed. Other than before means that there is something new to read. */
+  changedAt?: number
 }
 
 /** What was found in a zip. Of the last two only the names are kept. */
@@ -324,12 +328,7 @@ export interface WebStatus {
 }
 
 /** An answer whose pages should be opened, to see whether they work. */
-export interface TryOut {
-  ask: string
-  chatId: string
-  messageId: string
-  body: string
-}
+export type TryOut = { ask: string; chatId: string; messageId: string; body: string }
 
 /** What became of the apps the person opened with Play, by the step that offered them. The trouble is what one
  *  wrote last when it ended and was not meant to. */

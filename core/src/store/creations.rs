@@ -87,11 +87,17 @@ fn known(tx: &Transaction, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Where this is kept. A file of a project that runs is no part of any answer, so it has a place of its own.
+fn place(id: &str) -> (&'static str, &'static str, &str) {
+    id.strip_prefix("file/").map_or(("kept", "creation_id", id), |file| ("file_kept", "file_id", file))
+}
+
 impl Store {
-    /// What the person did in it last time.
+    /// What the person did in it last time. `id` is a creation, or "file/" and a file.
     pub fn kept(&self, id: &str) -> Result<BTreeMap<String, String>> {
+        let (table, by, id) = place(id);
         let db = self.db();
-        let mut q = db.prepare_cached("SELECT name, value FROM kept WHERE creation_id = ?1")?;
+        let mut q = db.prepare_cached(&format!("SELECT name, value FROM {table} WHERE {by} = ?1"))?;
         let all = q.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         Ok(all)
     }
@@ -100,14 +106,19 @@ impl Store {
     pub fn keep(&self, id: &str, changes: &BTreeMap<String, Option<String>>) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
-        known(&tx, id)?;
+        let (table, by, own) = place(id);
+        if own == id {
+            known(&tx, id)?;
+        } else {
+            tx.query_row("SELECT 1 FROM files WHERE id = ?1", [own], |_| Ok(()))?;
+        }
         for (name, value) in changes {
             match value {
-                Some(v) => tx.execute("INSERT INTO kept (creation_id, name, value) VALUES (?1, ?2, ?3) ON CONFLICT DO UPDATE SET value = excluded.value", params![id, name, v])?,
-                None => tx.execute("DELETE FROM kept WHERE creation_id = ?1 AND name = ?2", params![id, name])?,
+                Some(v) => tx.execute(&format!("INSERT INTO {table} ({by}, name, value) VALUES (?1, ?2, ?3) ON CONFLICT DO UPDATE SET value = excluded.value"), params![own, name, v])?,
+                None => tx.execute(&format!("DELETE FROM {table} WHERE {by} = ?1 AND name = ?2"), params![own, name])?,
             };
         }
-        let size: i64 = tx.query_row("SELECT coalesce(sum(length(name) + length(value)), 0) FROM kept WHERE creation_id = ?1", [id], |r| r.get(0))?;
+        let size: i64 = tx.query_row(&format!("SELECT coalesce(sum(length(name) + length(value)), 0) FROM {table} WHERE {by} = ?1"), [own], |r| r.get(0))?;
         if size > MOST {
             return Err(Problem::new("creation_full"));
         }
@@ -116,7 +127,8 @@ impl Store {
     }
 
     pub fn forget_kept(&self, id: &str) -> Result<()> {
-        self.db().execute("DELETE FROM kept WHERE creation_id = ?1", [id])?;
+        let (table, by, id) = place(id);
+        self.db().execute(&format!("DELETE FROM {table} WHERE {by} = ?1"), [id])?;
         Ok(())
     }
 

@@ -50,10 +50,16 @@ impl Drop for Writing {
     }
 }
 
-/// What Prometheus says itself to keep a model going, see core/src/chat/rounds.rs.
+/// Without the list that stands in front of a question in a project.
+fn bare(q: &str) -> &str {
+    q.strip_prefix("[The threads of this project now:").and_then(|q| q.split_once("]\n\n")).map_or(q, |(_, q)| q)
+}
+
+/// What Prometheus says itself to keep a model going, see core/src/chat/rounds.rs, and what the person clicked, see
+/// core/src/chat/prompt.rs. The question before it is still the one to answer.
 fn is_aside(m: &Value) -> bool {
-    let said = m["content"].as_str().unwrap_or("");
-    ["Now answer my question", "Your call of ", "You were cut off", "That was the last step"].iter().chain(&max::ASIDES).any(|a| said.starts_with(a))
+    let said = bare(m["content"].as_str().unwrap_or(""));
+    ["Now answer my question", "Your call of ", "You were cut off", "That was the last step", "My answers:", "I have answered your questions"].iter().chain(&max::ASIDES).any(|a| said.starts_with(a))
 }
 
 /// More than a model with this memory can hold, counted less kindly than Prometheus does.
@@ -109,8 +115,9 @@ fn found(b: &Value) -> Vec<String> {
 fn uses(b: &Value, q: &str) -> Option<Vec<Line>> {
     let may = b["tools"].is_array() && b["tool_choice"] != "none";
     // the name of another thread may hold these words too, until the model found a better one
-    let q = q.strip_prefix("[The threads of this project now:").and_then(|q| q.split_once("]\n\n")).map_or(q, |(_, q)| q);
-    let q = q.split("\n\n[What you already did").next()?;
+    let q = bare(q).split("\n\n[What you already did").next()?;
+    // what was pointed at is for the model, not for the tool
+    let q = q.split("\n\n```part ").next()?;
     let next = max::part(b, q).split_once("Use:")?.1.split(" then ").nth(found(b).len()).filter(|_| may)?;
     let mut out: Vec<Line> = words("Let me look. ").collect();
     out.extend(next.split(" + ").enumerate().map(|(n, c)| {

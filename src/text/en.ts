@@ -4,6 +4,7 @@ import { agent } from './agent'
 import { archive } from './archive'
 import { cards } from './cards'
 import { creations } from './creations'
+import { files } from './files'
 import { github } from './github'
 import { inside as insideWords } from './inside'
 import { max } from './max'
@@ -34,6 +35,7 @@ export const en = {
   archive,
   cards,
   creations,
+  files,
   github,
   did: insideWords,
   max,

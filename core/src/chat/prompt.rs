@@ -5,6 +5,7 @@ use super::draft::from_js;
 use super::fit;
 use super::parts::whole;
 use super::{project, recall};
+use crate::cards;
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
 use crate::store::{FilesLeft, Message, State, Store, Used, ALONE, ANSWERS, JOB, RESULTS};
@@ -20,8 +21,10 @@ const CHANGES: &str = "To change an earlier file, don't write all of it again. W
 /// In a chat without anything to change yet. "hi" gets a title and a speech more often when this is left out.
 const WHOLE: &str = "To change an earlier file, write all of it again under the same name.";
 
-/// When the questions of a model outlived its answer, and the person answered them later.
-const ANSWERED: &str = "I have answered your questions now, as you see above. Go on with what I asked for.";
+/// What the person clicked, as their next words. `trial/src/sim/script.rs` knows how this begins.
+fn clicked(said: &str) -> String {
+    if said.is_empty() { "I have answered your questions now. Go on with what I asked for.".into() } else { format!("My answers:\n{said}\n\nGo on with what I asked for, with these.") }
+}
 
 /// Kept short on purpose: small local models pay for every extra word in speed and attention.
 fn instructions(files: bool, history: &[Message]) -> String {
@@ -53,9 +56,6 @@ fn turn(store: &Store, m: &Message, model: &Model, is_question: bool, added: &At
     }
     if m.written_by.as_deref() == Some(JOB) {
         text.push_str(&told::job(&store.chat(&m.chat_id)?.title, &m.said));
-    }
-    if m.written_by.as_deref() == Some(ANSWERS) {
-        text.push_str(ANSWERED);
     }
     text.push_str(&m.body);
     Ok(Turn { pictures, ..Turn::new(if m.role == "user" { "user" } else { "assistant" }, text) })
@@ -107,12 +107,17 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
     let mut out: Vec<Turn> = vec![];
     let question = history.len().saturating_sub(1);
     let mut aside = String::new();
+    // what the person answered to the questions of the answer before
+    let mut said = String::new();
     for (n, m) in history.iter().enumerate() {
         // Recompute permitted facts for this question. Never replay a past lookup or
         // its answer, which can quote deleted or project-specific facts verbatim.
         if m.steps.iter().any(|s| s.shown["what"] == "memory")
             || (model.place == Place::Cloud && m.place == Some(Place::Local) && m.steps.iter().any(|s| !ALONE.contains(&s.tool.as_str()))) {
             continue;
+        }
+        if m.role == "assistant" {
+            said = cards::said(&m.steps).join("\n");
         }
         let used = if m.steps.is_empty() { vec![] } else { store.used(&m.id)? };
         if !used.is_empty() && !tools.is_empty() {
@@ -129,6 +134,9 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
             continue;
         }
         let mut t = turn(store, m, model, n == question, added, apart)?;
+        if m.written_by.as_deref() == Some(ANSWERS) {
+            t.text.push_str(&clicked(&std::mem::take(&mut said)));
+        }
         if !m.brings.is_empty() {
             // the newest results in full as far as they fit, the older ones only so that they are not forgotten
             let room = if n == question { results } else { told::OLDER * m.brings.len() };
@@ -167,7 +175,7 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
     let facts = recall::add(&mut system.text, store, project.as_ref().map(|p| p.id.as_str()), model, memory, tools)?;
     let files = project.as_ref().map(|p| project::Files::read(store, p, model)).transpose()?.unwrap_or_default();
     // a short "and the other one?" only makes sense with the question before it
-    let asked: Vec<&str> = history.iter().rev().filter(|m| m.role == "user").take(2).map(|m| m.body.as_str()).collect();
+    let asked: Vec<&str> = history.iter().rev().filter(|m| m.role == "user" && m.written_by.as_deref() != Some(ANSWERS)).take(2).map(|m| m.body.as_str()).collect();
     let asked = asked.join(" ");
     let mut left = Left { facts, ..Left::default() };
 

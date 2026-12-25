@@ -1,0 +1,8 @@
+/* A file of the project under an answer, with the way back when it was changed. */
+.file-card { display: flex; align-items: center; gap: 10px; }
+.file-card .card { flex: 1; min-width: 0; }
+.file-card .card:disabled { opacity: 1; background: none; }
+.file-card .card:disabled b { font-weight: 400; color: var(--mu); }
+
+.open-file { flex: 1; min-width: 0; min-height: 2.25rem; display: flex; align-items: center; gap: 12px; }
+.open-file:hover span { text-decoration: underline; text-decoration-color: var(--off); text-underline-offset: 4px; }

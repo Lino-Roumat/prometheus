@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { FileRow } from '../files/Files'
 import { Repository } from '../github/Repository'
 import { openProject } from '../store'
 import { text } from '../text'
@@ -32,7 +33,7 @@ function Instructions({ project: p }: { project: Project }) {
   )
 }
 
-function Files({ project: p }: { project: Project }) {
+function Files({ project: p, onOpen }: { project: Project; onOpen: (file: string) => void }) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(0)
   const [over, setOver] = useState(false)
@@ -56,7 +57,7 @@ function Files({ project: p }: { project: Project }) {
       <ul>
         {p.files.map((f) => (
           <li key={f.id} title={f.name}>
-            <Icon name="file" /><span>{f.name}</span>{f.inside && <small>{text.inside(f.inside)}</small>}
+            <FileRow file={f} onOpen={() => onOpen(f.id)} />
             <IconButton icon="close" size={14} label={t.removeFile(f.name)} onClick={() => setRemoving(f)} />
           </li>
         ))}
@@ -69,23 +70,23 @@ function Files({ project: p }: { project: Project }) {
 }
 
 /** What the models get to know in this project, and where they work. */
-export const ProjectAbout = ({ project: p }: { project: Project }) => (
+export const ProjectAbout = ({ project: p, onOpen }: { project: Project; onOpen: (file: string) => void }) => (
   <>
     <Instructions project={p} />
-    <Files project={p} />
+    <Files project={p} onOpen={onOpen} />
     <Folder project={p} />
     <Repository key={p.id} project={p} />
   </>
 )
 
 /** The same in the panel beside a conversation, with the way to the page of the project. */
-export const ProjectSide = ({ project: p }: { project: Project }) => (
+export const ProjectSide = ({ project: p, onOpen }: { project: Project; onOpen: (file: string) => void }) => (
   <div className="panel-all about" tabIndex={-1}>
     <button type="button" className="to-project" title={text.panel.toProject} onClick={() => openProject(p.id)}>
       <Tile icon={p.icon} colour={p.colour} />
       <span><b>{p.name}</b><small>{text.panel.toProject}</small></span>
       <Icon name="right" size={16} />
     </button>
-    <ProjectAbout key={p.id} project={p} />
+    <ProjectAbout key={p.id} project={p} onOpen={onOpen} />
   </div>
 )

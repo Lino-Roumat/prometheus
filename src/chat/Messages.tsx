@@ -7,6 +7,7 @@ import { AskCard } from '../agent/AskCard'
 import { Changed } from '../agent/Changed'
 import { Asking, isAsking, Quizzes, Said } from '../cards/Cards'
 import { ASK } from '../cards/shapes'
+import { Files } from '../files/Files'
 import { Sent } from '../github/Sent'
 import { Did } from '../inside/Did'
 import { Played } from '../play/Apps'
@@ -72,8 +73,8 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
 
   // Prometheus asked by itself, when the threads were done
   if (m.writtenBy === 'results') return <div className="question by-itself" data-message={m.id}><Back brings={m.brings} /></div>
-  // it goes on with the answers to its questions, which stand above
-  if (m.writtenBy === 'answers') return <div className="question by-itself" data-message={m.id}><small className="muted">{text.cards.ask.goesOn}</small></div>
+  // what the person clicked stands at the end of the answer above
+  if (m.writtenBy === 'answers') return null
   const said = readParts(m.body)
   const files = m.files.length + said.parts.length > 0 && (
     <div className="chips">
@@ -194,9 +195,11 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
       {m.filesLeft && <p className="note">{text.projects.left(m.filesLeft)}</p>}
       {m.factsLeft > 0 && <p className="note">{text.memory.left(m.factsLeft)}</p>}
       <WebNote m={m} />
-      <Said {...place} />
+      <Said {...place} above />
       {answer.trim() && <AnswerBody m={m} />}
-      <Asking {...place} closed={!open} />
+      <Files m={m} live={live} />
+      <Said {...place} />
+      <Asking {...place} />
       <Quizzes {...place} />
       {!live && answer.trim() && sources.length > 0 && <Sources list={sources} />}
       {problem && (
