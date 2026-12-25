@@ -45,13 +45,7 @@ async fn the_chat_is_named_by_its_question_then_by_a_local_model() {
     let t = Trial::new(&["ollama"]).await;
     let id = t.ask(None, GEMMA, "Why do my waves look flat?").await;
     assert_eq!(t.chat(&id).await["chat"]["title"], "Why do my waves look flat?");
-    for _ in 0..200 {
-        if t.chat(&id).await["chat"]["title"] == "Softer water waves" {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    panic!("no better name");
+    wait_for("a better name", async || t.chat(&id).await["chat"]["title"] == "Softer water waves").await;
 }
 
 #[tokio::test]
@@ -66,8 +60,7 @@ async fn stopping_keeps_what_was_written() {
     assert_eq!(m["usage"], Value::Null, "what a broken off answer took is not known");
     assert!(m["body"].as_str().unwrap().starts_with("word1 word2 word3") && !m["body"].as_str().unwrap().contains("word60"));
     // the model app was told too, it is not still writing for nobody
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    assert_eq!(t.world.state.writing.lock().unwrap().0, 0);
+    wait_for("the model app to stop", async || t.world.state.writing.lock().unwrap().0 == 0).await;
 }
 
 #[tokio::test]
@@ -177,7 +170,7 @@ async fn two_chats_answer_at_once_or_take_turns() {
     assert_eq!(t.world.state.writing.lock().unwrap().0, 2, "different apps write together");
 
     let c = t.ask(None, GEMMA, "third").await;
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    wait_for("its place in the line", async || !t.chat(&c).await["running"]["phase"].is_null()).await;
     let waiting = t.chat(&c).await;
     assert_eq!((waiting["running"]["phase"].as_str(), waiting["running"]["behind"].as_str()), (Some("waiting"), Some(a.as_str())));
     t.call("stop", json!({ "id": a })).await;

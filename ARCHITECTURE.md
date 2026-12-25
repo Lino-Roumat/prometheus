@@ -107,6 +107,12 @@ cargo test -p prometheus-core -p prometheus-line -p prometheus-phone -p promethe
 npm run screens                      # the real screens, with pretend models
 ```
 
+A release stops when one test fails, and GitHub's computers are slow now and then. So a test never counts on something being quick:
+
+- It waits until it is so (`wait_for` and `until` in `trial/tests/common`), and not for a fixed time.
+- When it checks what goes on right now, it first waits for that very thing, not for what comes before it.
+- What a screen test looks for stays there for more than a second. Playwright looks only once a second in the end.
+
 ## The phone app
 
 ```

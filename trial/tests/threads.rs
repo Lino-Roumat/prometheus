@@ -3,6 +3,7 @@
 mod common;
 use common::game::*;
 use common::*;
+use prometheus_core::events::{Event, Phase};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -118,12 +119,15 @@ async fn the_person_goes_first_and_hears_what_is_done() {
     let g = Game::new().await;
     let jobs = [("Act one", "Write this: The hero leaves home."), ("Act two", "slowly"), ("Act three", "slowly")];
     let main = g.share(&jobs, json!({ "yes": true })).await;
-    // it says that they started before the first of them begins
-    g.t.until(&main, |m, _| m["steps"][0]["state"] == "done").await;
-    assert_eq!(g.t.chat(&g.id("Act one").await).await["messages"][1]["state"], "waiting");
     g.t.done(&main).await;
-    g.t.done(&g.id("Act one").await).await;
+    let first = g.id("Act one").await;
+    g.t.done(&first).await;
+    // it said that they started before the first of them began
+    let place = |ok: &dyn Fn(&Event) -> bool| g.t.events.lock().unwrap().iter().position(ok).unwrap();
+    let said = place(&|e| matches!(e, Event::Finished { chat_id, .. } if *chat_id == main));
+    assert!(said < place(&|e| matches!(e, Event::Phase { chat_id, phase, .. } if *chat_id == first && *phase != Phase::Waiting)));
     // act two is being written, act three waits, and this passes it
+    g.t.until(&g.id("Act two").await, |m, _| m["body"].as_str().unwrap().contains("word2")).await;
     let third = json!(g.id("Act three").await);
     let now = g.t.call("start", json!({})).await;
     assert!(now["busy"].as_array().unwrap().contains(&third) && now["waiting"] == json!([third]), "{now}");

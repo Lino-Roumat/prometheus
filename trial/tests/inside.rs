@@ -208,13 +208,7 @@ async fn the_person_decides_what_goes() {
     let (chat, step) = i.asks("remove_from_prometheus", json!({ "what": "conversation", "names": ["this"], "how": "delete" })).await;
     assert_eq!(step["shown"]["ask"]["here"], true);
     i.0.call("reply", json!({ "id": step["id"], "yes": true })).await;
-    for _ in 0..500 {
-        if i.0.try_call("chat", json!({ "id": chat })).await.is_err() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("still there");
+    wait_for("the end of it", async || i.0.try_call("chat", json!({ "id": chat })).await.is_err()).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -124,8 +124,8 @@ async fn a_server_runs_until_it_is_closed() {
     assert_eq!(w.now(&other).await, Value::Null);
     assert_eq!(w.t.call("apps", json!({ "id": w.project })).await.as_array().unwrap().len(), 2, "each app once, as it was offered last");
     w.t.app.close().await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(!up(port), "closing Prometheus closes it");
+    // closing Prometheus closes it
+    wait_for("its end", async || !up(port)).await;
 }
 
 #[tokio::test]
@@ -133,12 +133,7 @@ async fn an_app_that_breaks_says_why() {
     let w = Work::new(&[("game.js", "throw new Error('no wind')"), ("long.js", "console.log('sailing'); setTimeout(() => {}, 60000)")]).await;
     let step = w.offer(json!({ "name": "Race", "command": "node game.js" })).await;
     w.play(&step).await.unwrap();
-    for _ in 0..600 {
-        if w.now(&step).await["now"] == "closed" {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    wait_for("its end", async || w.now(&step).await["now"] == "closed").await;
     let now = w.now(&step).await;
     assert!(now["trouble"].as_str().unwrap().contains("no wind"), "{now}");
     w.t.call("close_app", json!({ "id": step["id"] })).await;
@@ -149,6 +144,8 @@ async fn an_app_that_breaks_says_why() {
     assert_eq!(w.play(&fine).await.unwrap(), Some(Shows::Own));
     assert_eq!(w.now(&fine).await["now"], "open");
     w.t.call("close_app", json!({ "id": fine["id"] })).await;
+    // the end the person wanted is no trouble, also a moment later
+    wait_for("its end", async || w.now(&fine).await == Value::Null).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(w.now(&fine).await, Value::Null, "the end the person wanted is no trouble");
+    assert_eq!(w.now(&fine).await, Value::Null);
 }
