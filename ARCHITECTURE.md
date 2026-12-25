@@ -52,6 +52,11 @@
   - What only the person at the PC can do (signing in, choosing a folder, programs, phones) gets a button that leads there. A new version is got for them (`newest.rs`), and the button that restarts into it stands under the answer: a restart would cut off the very answer that began it.
   - A cloud model doesn't hear of conversations a local model wrote in, and not of memory unless the switch is on. The same rules as everywhere, so they are asked in the same places.
   - Something new that the person can do in the app belongs in here too: a setting is one line in `settings.rs`, anything else a field in `change.rs` or a word in `add.rs`. The words for the model are measured, on plain questions too.
+- **Questions and quizzes are cards** (`core/src/cards/`, `src/cards/`). The model hands over the whole card at once, and the core notes each click in its step, in order. So the question after the last answer is the one on every screen, and a click that comes twice changes nothing.
+  - `ask_person` waits in the middle of the answer. When Prometheus closes meanwhile the card stays, and once all is answered the chat goes on by itself. Pressing Stop ends the questions.
+  - `give_quiz` waits for nobody and is the last word of its answer (`Outcome::last`), so no words come in later and push the card away or give away what is right. The model hears how it went with the next question.
+  - A thread that works on a job doesn't ask, because everything else would wait. It hears what the person answered in the chat that gave it the job.
+  - When to ask is in `HINT` in `ask.rs`, and it is measured: only before larger work, never on "hi" or a plain question. Try any change on a real small model as well.
 - **Archived is out of sight, not gone.** Conversations and projects have a mark of their own, creations use the one that leaves them out of their page. Everything that lists things asks for those without it. The Archive page shows the rest, and brings it back or deletes it.
 - **The coding agent keeps to its rules.** They were agreed with the person this app is made for, and only they can loosen them. In the project's folder it reads, changes and creates files and runs programs by itself, and deletes what it made. It asks before it downloads, deletes what was there before, or opens a file with passwords; every time for anything outside the folder, the internet and publishing. Never: administrator rights, Windows settings, Prometheus's own data. Each tool in `core/src/agent/` asks through `At::ask`; the cards are in `src/agent/AskCard.tsx`.
 - **No change without a way back.** Every change goes through `Session::change`, which copies the project first (`core/src/agent/undo/`). What changed is worked out by looking at the whole folder again afterwards, so it also covers what programs did.
@@ -141,7 +146,7 @@ Every version comes with a little tour that shows what is new inside the app, al
 1. Put its words in `src/text/tour.ts`: for each stop a title and a sentence or two, about what the person can do now.
 2. Add the version at the top of `src/tour/tours.ts`, with one to five stops, the most important first. Each stop needs one of these:
    - `at` points at a part of the app that everybody has. Give that part `data-tour="name"`, and name the page it is on in `go`.
-   - `picture` is for what isn't there for everybody, such as an answer or a card that asks. Make it from the app's own parts with sample words, as in `src/tour/doing.tsx`, so it always looks like the real thing. It can't be clicked.
+   - `picture` is for what isn't there for everybody, such as an answer or a card that asks. Make it from the app's own parts with sample words, as in `src/tour/asking.tsx`, so it always looks like the real thing. It can't be clicked.
 3. Take the oldest tour away when there are more than three, with its words and pictures.
 4. Look at every stop in light, in dark, in a small window and on a phone.
 

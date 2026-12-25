@@ -1,11 +1,12 @@
 //! Sharing work out. The model writes the list, the person starts it.
 
 use super::by_name;
+use crate::cards;
 use crate::chat::{cut, Answers};
 use crate::events::Event;
 use crate::models::{Model, Place};
 use crate::problem::Result;
-use crate::store::{Chat, NewAnswer, NewChat, NewQuestion, JOB, RESULTS};
+use crate::store::{Chat, Message, NewAnswer, NewChat, NewQuestion, ANSWERS, JOB, RESULTS};
 use crate::tools::{At, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -28,7 +29,7 @@ const OWN: &str = "The work of this chat you do yourself, right here, also when 
 const GIVEN: &str = "Do all of the job of this chat yourself, right here, also when it has several parts. Call start_threads only when the job or the person says in so many words to use threads or agents: then one thread for each part, all in one call. The person sees that list and decides, and if they say no, you do all of it here.";
 
 /// Small models would rather guess than ask, and a guess costs the work of every thread.
-const UNKNOWN: &str = " This project is new and says nothing yet about what it is. When the person wants work on something of theirs and doesn't say what it is about, start nothing and write no draft: ask them in one short question first.";
+const UNKNOWN: &str = " This project is new and says nothing yet about what it is. When the person wants work on something of theirs and doesn't say what it is about, start nothing and write no draft: ask them first, with ask_person.";
 
 pub struct Give {
     pub all: Answers,
@@ -125,7 +126,7 @@ impl Give {
     fn said(&self, answer: &str) -> Result<Said> {
         let mut out = Said::default();
         let before = self.all.store.messages_before(answer)?;
-        let own: Vec<_> = before.iter().filter(|m| m.role == "user" && m.written_by.as_deref() != Some(RESULTS)).collect();
+        let own: Vec<_> = before.iter().filter(|m| m.role == "user" && ![Some(RESULTS), Some(ANSWERS)].contains(&m.written_by.as_deref())).collect();
         for m in &own[own.len().saturating_sub(SAID)..] {
             if m.written_by.as_deref() == Some(JOB) {
                 out.words.extend(m.said.iter().cloned());
@@ -139,6 +140,11 @@ impl Give {
             }
         }
         out.words.drain(..out.words.len().saturating_sub(SAID));
+        // what they answered to questions, also in the answer that is being written. A model online gets none that a
+        // model on this PC asked.
+        let stays = |m: &Message| self.model.place == Place::Cloud && m.place == Some(Place::Local);
+        let asked: Vec<String> = before.iter().filter(|m| !stays(m)).flat_map(|m| cards::said(&m.steps)).chain(cards::said(&self.all.store.message(answer)?.steps)).collect();
+        out.words.extend(asked[asked.len().saturating_sub(SAID)..].iter().cloned());
         Ok(out)
     }
 

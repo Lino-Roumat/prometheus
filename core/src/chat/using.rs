@@ -24,8 +24,8 @@ enum Ready {
 }
 
 impl Job {
-    /// Uses the tools and returns the results, in the order they were asked for.
-    pub async fn use_tools(&self, tools: &Tools, calls: &[ToolCall], round: i64, before: &[Turn], draft: &Mutex<Draft>, desk: &mut Desk) -> Result<Vec<Turn>> {
+    /// Uses the tools and returns the results, in the order they were asked for, and whether that was the last word.
+    pub async fn use_tools(&self, tools: &Tools, calls: &[ToolCall], round: i64, before: &[Turn], draft: &Mutex<Draft>, desk: &mut Desk) -> Result<(Vec<Turn>, bool)> {
         // a crash while a tool runs must not lose what came before it
         self.save(draft)?;
         let (body_at, thinking_at) = { let d = held(draft); (js_len(&d.body) as i64, js_len(&d.thinking) as i64) };
@@ -63,23 +63,28 @@ impl Job {
                 }
             }
         }
-        let said = match done {
+        // what goes wrong is still to be said or tried again
+        let over = |all: &[Outcome]| all.iter().any(|o| o.last) && all.iter().all(|o| o.state == StepState::Done);
+        let ended = match done {
             Some(r) => r?,
             None => {
-                let said = work.await?;
-                *desk = self.sit_down().await?;
-                said
+                let ended = work.await?;
+                if !over(&ended) {
+                    *desk = self.sit_down().await?;
+                }
+                ended
             }
         };
-        Ok(calls.iter().zip(said).map(|(c, s)| Turn { of: Some(c.clone()), ..Turn::new("tool", s) }).collect())
+        let over = over(&ended);
+        Ok((calls.iter().zip(ended).map(|(c, o)| Turn { of: Some(c.clone()), ..Turn::new("tool", o.said) }).collect(), over))
     }
 
     fn tell_step(&self, step: &Step) {
         (self.all.tell)(Event::Step { chat_id: self.chat.clone(), message_id: self.answer.clone(), step: step.clone() });
     }
 
-    /// One step, from its start to its end. Returns what the model is told.
-    async fn step(&self, ready: Ready, step: Step, room: usize) -> Result<String> {
+    /// One step, from its start to its end.
+    async fn step(&self, ready: Ready, step: Step, room: usize) -> Result<Outcome> {
         let store = &self.all.store;
         let started = Instant::now();
         let step = Mutex::new(step);
@@ -103,7 +108,15 @@ impl Job {
                         let question = self.all.asking.open(&self.chat, &id);
                         let _ = change(&|s| (s.state, s.shown) = (StepState::Asking, shown.clone()), None);
                         let reply = question.wait().await;
-                        let _ = change(&|s| s.state = StepState::Running, None);
+                        let _ = change(
+                            &|s| {
+                                s.state = StepState::Running;
+                                if let Some(shown) = &reply.shown {
+                                    s.shown = shown.clone();
+                                }
+                            },
+                            None,
+                        );
                         reply
                     })
                 };
@@ -120,7 +133,7 @@ impl Job {
             s.total_ms = Some(started.elapsed().as_millis() as i64);
         };
         change(&ended, Some(end.later.as_ref().unwrap_or(&end.said)))?;
-        Ok(end.said)
+        Ok(end)
     }
 }
 

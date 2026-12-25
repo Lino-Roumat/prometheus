@@ -1,5 +1,6 @@
 //! Everything in one zip: pages anyone can read, the attached files, and one complete file for other programs.
 
+use crate::cards;
 use crate::problem::{Problem, Result};
 use crate::store::{Kind, Memory, Message, Project, Store, JOB};
 use crate::web;
@@ -45,6 +46,7 @@ fn page(title: &str, giver: &str, messages: &[Message]) -> String {
         for f in &m.files {
             out.push_str(&format!("*Attached: {}*\n\n", f.name));
         }
+        out.push_str(&cards::page(&m.steps));
         out.push_str(m.body.trim());
         out.push('\n');
         let sources = web::under(&m.steps, &m.body, &mut known);

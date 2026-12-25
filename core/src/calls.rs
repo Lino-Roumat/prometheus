@@ -231,6 +231,7 @@ impl App {
                 let r: Replied = given(args)?;
                 answer(self.answers.reply(&r.id, r.reply)?)
             }
+            "answer_card" => self.answer_card(given(args)?),
             "undo_step" => {
                 crate::inside::undo(&self.answers, &given::<Id>(args)?.id).await?;
                 Ok(Value::Null)

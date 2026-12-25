@@ -80,6 +80,9 @@ pub struct Reply {
     /// The ones they chose, counted from 0, when the question was a list. None means all of it.
     #[serde(default)]
     pub picked: Option<Vec<usize>>,
+    /// What the step shows now, when the answer changed that.
+    #[serde(skip)]
+    pub shown: Option<Value>,
 }
 
 impl At<'_> {
@@ -104,11 +107,13 @@ pub struct Outcome {
     pub shown: Value,
     /// What later questions tell the model instead of `said`, for results that are long and soon useless.
     pub later: Option<String>,
+    /// What it put on the screen is the answer. The model says nothing more, and nobody waits for that.
+    pub last: bool,
 }
 
 impl Outcome {
     pub fn done(said: impl Into<String>, shown: Value) -> Outcome {
-        Outcome { state: StepState::Done, said: said.into(), shown, later: None }
+        Outcome { state: StepState::Done, said: said.into(), shown, later: None, last: false }
     }
     /// The model is told and goes on.
     pub fn failed(said: impl Into<String>, shown: Value) -> Outcome {
@@ -129,6 +134,10 @@ impl Outcome {
     }
     pub fn later(mut self, said: impl Into<String>) -> Outcome {
         self.later = Some(said.into());
+        self
+    }
+    pub fn last(mut self, is: bool) -> Outcome {
+        self.last = is;
         self
     }
 }

@@ -7,10 +7,12 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 /// Who wrote a question, when it was not the person: a chat for one of its threads, or Prometheus when it brings
-/// results to the chat that gave the jobs, or a model that began a chat because the person asked for it.
+/// results to the chat that gave the jobs, or a model that began a chat because the person asked for it, or when the
+/// person answered questions that outlived their answer.
 pub const JOB: &str = "job";
 pub const RESULTS: &str = "results";
 pub const ASKED: &str = "asked";
+pub const ANSWERS: &str = "answers";
 
 /// A thread that comes back with a question to the chat that gave it a job. What it found stays in the thread.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

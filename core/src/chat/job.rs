@@ -1,13 +1,15 @@
 //! One answer, from waiting for its turn to its last word. How it is written is in `rounds.rs`.
 
 use super::draft::{held, js_len, Draft};
+use super::rounds::Written;
 use super::{gate, Answers};
 use crate::events::{Event, Phase};
 use crate::models::{Model, Place, Route};
 use crate::problem::{Problem, Result};
 use crate::store::{Finish, State};
 use crate::tools::Tools;
-use crate::{inside, threads};
+use crate::{cards, inside, threads};
+use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -66,10 +68,10 @@ impl Job {
             (d.body.clone(), d.thinking.clone(), d.thinking_ms, d.usage.clone())
         };
         let (state, problem, written) = match end {
-            None => (State::Stopped, None, None),
+            None => (if self.all.closing.load(Ordering::SeqCst) { State::Interrupted } else { State::Stopped }, None, None),
             Some(Err(p)) => (State::Failed, Some(p), None),
-            Some(Ok(_)) if body.trim().is_empty() => (State::Failed, Some(Problem::new("empty_answer").app(&self.model.source_name)), None),
-            Some(Ok(w)) => (State::Done, w.0.cut_short.then(|| Problem::new("cut_short")), Some(w)),
+            Some(Ok(w)) if body.trim().is_empty() && !w.on_screen => (State::Failed, Some(Problem::new("empty_answer").app(&self.model.source_name)), None),
+            Some(Ok(w)) => (State::Done, w.cut_short.then(|| Problem::new("cut_short")), Some(w)),
         };
         // what a round took is only known at its end, so an answer that broke off has no true count
         let usage = (state == State::Done).then_some(&usage);
@@ -81,7 +83,7 @@ impl Job {
         (self.all.tell)(Event::Finished { chat_id: self.chat.clone(), message_id: self.answer.clone() });
         self.all.share(&self.chat);
         // Never a cloud model: that would use up the person's free requests for something they did not ask.
-        if let Some((_, desk)) = written.filter(|_| self.model.place == Place::Local) {
+        if let Some(Written { desk, .. }) = written.filter(|_| self.model.place == Place::Local) {
             let stop = CancellationToken::new();
             self.all.extras.lock().unwrap().insert(self.model.source.clone(), stop.clone());
             if !self.all.gate.someone_waits(&self.model.source) {
@@ -112,11 +114,12 @@ impl Job {
     }
 
     fn offered(&self) -> Result<Tools> {
-        if self.all.no_tools.lock().unwrap().contains(&self.model.key) {
+        if !self.model.tools || self.all.no_tools.lock().unwrap().contains(&self.model.key) {
             return Ok(vec![]);
         }
         let chat = self.all.store.chat(&self.chat)?;
         let mut tools = self.all.toolbox.offered(&chat, &self.model)?;
+        tools.extend(cards::offered(&self.all, &self.answer)?);
         tools.extend(threads::offered(&self.all, &chat, &self.model, &self.effort)?);
         tools.extend(inside::offered(&self.all, &chat, &self.model, &self.effort, &self.answer)?);
         Ok(tools)

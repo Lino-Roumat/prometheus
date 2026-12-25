@@ -129,6 +129,12 @@ impl Store {
         Ok(())
     }
 
+    /// Saves what a card shows after the person answered on it. Its state stays: the answer it is in may end just now.
+    pub fn save_shown(&self, step: &Step, result: &str) -> Result<()> {
+        self.db().execute("UPDATE steps SET shown = ?2, result = ?3 WHERE id = ?1", params![step.id, step.shown.to_string(), result])?;
+        Ok(())
+    }
+
     /// One step, and the answer it is in.
     pub fn step(&self, id: &str) -> Result<(String, Step)> {
         let sql = "SELECT id, round, tool, state, shown, body_at, thinking_at, total_ms, message_id FROM steps WHERE id = ?1";
@@ -153,7 +159,7 @@ impl Store {
             .prepare_cached("SELECT id, round, tool, inputs, result, state, body_at FROM steps WHERE message_id = ?1 ORDER BY position")?
             .query_map([message_id], |r| {
                 let (result, state): (String, String) = (r.get(4)?, r.get(5)?);
-                let result = if state == "stopped" { "This was stopped before it finished.".into() } else { result };
+                let result = if state == "stopped" && result.is_empty() { "This was stopped before it finished.".into() } else { result };
                 Ok(Used { id: r.get(0)?, round: r.get(1)?, tool: r.get(2)?, inputs: r.get(3)?, result, body_at: r.get(6)? })
             })?
             .collect::<rusqlite::Result<_>>()?)

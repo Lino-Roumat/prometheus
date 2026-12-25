@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod backup;
 mod calls;
+mod cards;
 mod chat;
 mod creations;
 pub mod events;

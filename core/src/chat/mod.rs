@@ -35,6 +35,7 @@ use gate::Gate;
 use job::Job;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -57,6 +58,8 @@ pub struct Answers {
     running: Arc<Mutex<HashMap<String, Running>>>,
     /// The small things a model app does after an answer. A question is worth more, so it can stop them.
     extras: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    /// Prometheus closes. An answer that ends now was not stopped by the person.
+    closing: Arc<AtomicBool>,
 }
 
 struct Running {
@@ -82,7 +85,7 @@ pub struct Progress {
 
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell, toolbox: Toolbox) -> Answers {
-        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), creations: Arc::default(), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default() }
+        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), creations: Arc::default(), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default(), closing: Arc::default() }
     }
 
     /// Models that turned out not to accept tools say so from then on.
@@ -124,6 +127,7 @@ impl Answers {
     }
 
     pub async fn stop_all(&self) {
+        self.closing.store(true, Ordering::SeqCst);
         let chats: Vec<String> = self.running.lock().unwrap().keys().cloned().collect();
         for c in &chats {
             self.stop(c);

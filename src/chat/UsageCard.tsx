@@ -45,7 +45,7 @@ export function UsageCard({ m }: { m: Message }) {
   const total = input + output
   const rate = speed == null ? null : (outputGuessed ? '≈' : '') + speed.toFixed(1)
   return (
-    <div className="speed" onMouseEnter={() => show(true)} onMouseLeave={() => !onPhone && show(false)}
+    <div className="speed" onMouseMove={() => show(true)} onMouseLeave={() => !onPhone && show(false)}
       onFocus={() => show(true)} onBlur={() => show(false)} onKeyDown={e => e.key === 'Escape' && show(false)}>
       <button type="button" className="quiet" aria-describedby={shown ? id : undefined} onClick={() => show(true)}>
         {rate ? t.speed(rate) : t.title}
