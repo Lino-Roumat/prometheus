@@ -4,7 +4,7 @@ import { text } from '../text'
 import { Icon } from '../ui/Icon'
 import { Button } from '../ui/parts'
 import { VersionLine } from '../updates/VersionLine'
-import { Asks } from './doing'
+import { Asks } from './sample'
 
 const t = text.tour.updating
 

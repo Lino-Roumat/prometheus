@@ -46,8 +46,16 @@ fn is_lost(turns: &[Turn], calls: &[ToolCall], tools: &Tools) -> bool {
     !may && same + 1 >= LOST
 }
 
+/// How an answer came to its end.
+pub struct Written {
+    pub cut_short: bool,
+    /// It ended with something on the screen, so it may be without words.
+    pub on_screen: bool,
+    pub desk: Desk,
+}
+
 impl Job {
-    pub async fn write(&self, draft: &Mutex<Draft>, mut tools: Tools) -> Result<(Ended, Desk)> {
+    pub async fn write(&self, draft: &Mutex<Draft>, mut tools: Tools) -> Result<Written> {
         let mut count = Count::default();
         let mut desk = self.sit_down().await?;
         make_room(&mut tools, desk.route.memory);
@@ -106,7 +114,7 @@ impl Job {
                 let cut = end.cut_short && !last && cuts < CUTS && (round > 0 || end.during.is_some());
                 let nothing = !end.cut_short && round > 0 && wrote.text.is_empty() && silent < 2;
                 if !cut && !nothing {
-                    return Ok((end, desk));
+                    return Ok(Written { cut_short: end.cut_short, on_screen: false, desk });
                 }
                 if cut {
                     cuts += 1;
@@ -124,7 +132,10 @@ impl Job {
             }
             (round, silent) = (round + 1, 0);
             lost = is_lost(&turns, &wrote.calls, &tools);
-            let results = self.use_tools(&tools, &wrote.calls, round as i64, &turns, draft, &mut desk).await?;
+            let (results, over) = self.use_tools(&tools, &wrote.calls, round as i64, &turns, draft, &mut desk).await?;
+            if over {
+                return Ok(Written { cut_short: false, on_screen: true, desk });
+            }
             turns.push(Turn { calls: wrote.calls, thinking: wrote.thinking, sealed: wrote.sealed, ..Turn::new("assistant", wrote.text) });
             turns.extend(results);
             if round >= limit {

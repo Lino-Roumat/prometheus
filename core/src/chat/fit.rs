@@ -37,11 +37,11 @@ pub(super) fn described(tools: &Tools) -> u64 {
     tools.iter().map(|t| t.spec()).map(|s| tokens(&s.about) + tokens(&s.inputs.to_string()) + 20).sum()
 }
 
-/// With little memory, the work in a folder goes before what can be done in Prometheus itself. The conversation needs
-/// room for what was read and done there.
+/// With little memory, the work in a folder goes before quizzes and what can be done in Prometheus itself. The
+/// conversation needs room for what was read and done there.
 pub(super) fn make_room(tools: &mut Tools, memory: Option<u64>) {
     if memory.is_some_and(|m| described(tools) > m / 3) {
-        tools.retain(|t| !t.spec().name.ends_with(crate::inside::NAMED));
+        tools.retain(|t| !t.spec().name.ends_with(crate::inside::NAMED) && t.spec().name != crate::cards::QUIZ);
     }
 }
 
@@ -103,7 +103,9 @@ impl Pile<'_> {
                     continue;
                 }
                 if found {
-                    t.text = cut(&t.text, SHORT);
+                    // what the person said is worth more than what can be looked up again
+                    let asked = t.of.as_ref().is_some_and(|c| c.name == crate::cards::ASK);
+                    t.text = cut(&t.text, if asked { SHORT * 5 } else { SHORT });
                 } else if t.sealed.is_empty() {
                     // sealed thinking belongs to its calls as they were written
                     t.thinking.clear();

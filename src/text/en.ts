@@ -2,6 +2,7 @@
 
 import { agent } from './agent'
 import { archive } from './archive'
+import { cards } from './cards'
 import { creations } from './creations'
 import { github } from './github'
 import { inside as insideWords } from './inside'
@@ -29,6 +30,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export const en = {
   agent,
   archive,
+  cards,
   creations,
   github,
   did: insideWords,

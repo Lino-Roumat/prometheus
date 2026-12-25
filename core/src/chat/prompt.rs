@@ -7,7 +7,7 @@ use super::parts::whole;
 use super::{project, recall};
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
-use crate::store::{FilesLeft, Message, Store, Used, JOB, RESULTS};
+use crate::store::{FilesLeft, Message, State, Store, Used, ANSWERS, JOB, RESULTS};
 use crate::threads::told;
 use crate::tools::Tools;
 use crate::wire::{call_id, Picture, ToolCall, Turn};
@@ -19,6 +19,9 @@ const CHANGES: &str = "To change an earlier file, don't write all of it again. W
 
 /// In a chat without anything to change yet. "hi" gets a title and a speech more often when this is left out.
 const WHOLE: &str = "To change an earlier file, write all of it again under the same name.";
+
+/// When the questions of a model outlived its answer, and the person answered them later.
+const ANSWERED: &str = "I have answered your questions now, as you see above. Go on with what I asked for.";
 
 /// Kept short on purpose: small local models pay for every extra word in speed and attention.
 fn instructions(files: bool, history: &[Message]) -> String {
@@ -51,6 +54,9 @@ fn turn(store: &Store, m: &Message, model: &Model, is_question: bool, added: &At
     if m.written_by.as_deref() == Some(JOB) {
         text.push_str(&told::job(&store.chat(&m.chat_id)?.title, &m.said));
     }
+    if m.written_by.as_deref() == Some(ANSWERS) {
+        text.push_str(ANSWERED);
+    }
     text.push_str(&m.body);
     Ok(Turn { pictures, ..Turn::new(if m.role == "user" { "user" } else { "assistant" }, text) })
 }
@@ -69,7 +75,8 @@ fn with_calls(m: &Message, used: &[Used]) -> Vec<Turn> {
     }
     let rest = m.body[from..].trim();
     // some models refuse a question right after a result
-    out.push(Turn::new("assistant", if rest.is_empty() { "I stopped here." } else { rest }));
+    let last = if !rest.is_empty() { rest } else if m.state == State::Done { "Here you go." } else { "I stopped here." };
+    out.push(Turn::new("assistant", last));
     out
 }
 

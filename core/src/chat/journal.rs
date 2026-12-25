@@ -2,6 +2,7 @@
 //! the rounds themselves and not by a model, so that nothing in it is invented.
 
 use super::fit::{cut, tokens};
+use crate::cards::ASK;
 use crate::wire::{ToolCall, Turn};
 use serde_json::Value;
 
@@ -22,9 +23,14 @@ fn about(call: &ToolCall) -> String {
     format!("{} {}", call.name, first_line(words.unwrap_or(""), 120)).trim().into()
 }
 
+/// What the person said to a question is worth more than the first line.
+fn found(call: &ToolCall, text: &str) -> String {
+    if call.name == ASK { first_line(&text.split_whitespace().collect::<Vec<_>>().join(" "), 600) } else { first_line(text, 120) }
+}
+
 /// Notes one round with the question it was for. The oldest lines go when they cost more than `most`.
 pub fn add(question: &mut String, round: &[Turn], most: u64) {
-    let did: Vec<String> = round.iter().filter_map(|t| t.of.as_ref().map(|c| format!("{}: {}", about(c), first_line(&t.text, 120)))).collect();
+    let did: Vec<String> = round.iter().filter_map(|t| t.of.as_ref().map(|c| format!("{}: {}", about(c), found(c, &t.text)))).collect();
     let said = first_line(&round[0].text, 160);
     let line = format!("\n- {said}{}{}", if said.is_empty() { "" } else { " " }, did.join("; "));
     let from = question.rfind(BEGIN).filter(|_| question.ends_with(END));

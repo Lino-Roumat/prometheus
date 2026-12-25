@@ -41,8 +41,8 @@ impl Answers {
     }
 
     fn try_share(&self, chat: &str) -> Result<()> {
-        // whoever pressed Stop wants quiet: what is there comes with their next question
-        if self.store.chat(chat)?.last == Some(State::Stopped) || self.go_on(chat)? {
+        // whoever pressed Stop or closes Prometheus wants quiet: what is there comes with their next question
+        if matches!(self.store.chat(chat)?.last, Some(State::Stopped | State::Interrupted)) || self.go_on(chat)? {
             return Ok(());
         }
         let mut next = vec![chat.to_string()];

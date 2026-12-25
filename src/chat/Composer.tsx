@@ -3,6 +3,7 @@ import { call } from '../host'
 import { Attach } from '../phone/Attach'
 import { ModelButton } from '../phone/ModelButton'
 import { onPhone } from '../phone/on'
+import { answerCard, askedBy } from '../cards/state'
 import { chosenModel } from '../chosen'
 import { attempt, get, notify, useApp } from '../store'
 import { text } from '../text'
@@ -58,11 +59,12 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
   const over = useDrop(attach)
 
   const question = useApp((s) => s.asking.find((q) => q.chat === chatId))
-  /** While a step waits for a yes, what is typed is the answer to it. */
+  const asks = useApp((s) => askedBy(s, question?.step))
+  /** While a step waits for a yes or for an answer, what is typed is that. */
   const instead = async (step: string) => {
     if (sending || !draft.words.trim()) return
     setSending(true)
-    const said = await attempt(call('reply', { id: step, yes: false, words: draft.words }).then(() => true))
+    const said = asks ? await answerCard(asks, { words: draft.words }) : await attempt(call('reply', { id: step, yes: false, words: draft.words }).then(() => true))
     if (said) change((d) => ({ ...d, words: '' }))
     setSending(false)
   }
@@ -95,7 +97,7 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
       )}
       {cannot && <p className="cannot">{cannot(model.name)}</p>}
       <textarea
-        ref={area} disabled={opening} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : question ? text.agent.ask.instead : placeholder} value={draft.words}
+        ref={area} disabled={opening} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : asks ? text.cards.ask.instead : question ? text.agent.ask.instead : placeholder} value={draft.words}
         onChange={(e) => { const words = e.target.value; change((d) => ({ ...d, words })) }}
         onKeyDown={(e) => {
           // while composing accents or Chinese characters, Enter belongs to the keyboard, and on a phone always

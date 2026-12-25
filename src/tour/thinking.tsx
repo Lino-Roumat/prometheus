@@ -4,7 +4,7 @@ import { Steps } from '../steps/Steps'
 import { text } from '../text'
 import { Icon } from '../ui/Icon'
 import { Nano } from '../ui/Nano'
-import { answer, Asks, step } from './doing'
+import { answer, Asks, step } from './sample'
 
 const t = text.tour.thinking
 const [first, second] = t.thoughts

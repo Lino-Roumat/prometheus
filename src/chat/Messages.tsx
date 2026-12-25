@@ -5,6 +5,8 @@ import { answered, attempt, get, goTo, useApp } from '../store'
 import { explain, inSettings, text } from '../text'
 import { AskCard } from '../agent/AskCard'
 import { Changed } from '../agent/Changed'
+import { Asking, isAsking, Quizzes, Said } from '../cards/Cards'
+import { ASK } from '../cards/shapes'
 import { Sent } from '../github/Sent'
 import { Did } from '../inside/Did'
 import { Played } from '../play/Apps'
@@ -69,6 +71,8 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
 
   // Prometheus asked by itself, when the threads were done
   if (m.writtenBy === 'results') return <div className="question by-itself" data-message={m.id}><Back brings={m.brings} /></div>
+  // it goes on with the answers to its questions, which stand above
+  if (m.writtenBy === 'answers') return <div className="question by-itself" data-message={m.id}><small className="muted">{text.cards.ask.goesOn}</small></div>
   const said = readParts(m.body)
   const files = m.files.length + said.parts.length > 0 && (
     <div className="chips">
@@ -126,9 +130,10 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
   )
 }
 
-function useStatus(m: Message, running: Progress | null): { mood: Mood; words: string } {
+function useStatus(m: Message, running: Progress | null, asks: boolean): { mood: Mood; words: string } {
   const saved = useJustSaved(m.id)
   const behind = useApp((s) => s.chats.find((c) => c.id === running?.behind)?.title)
+  if (asks) return { mood: 'ask', words: text.cards.ask.label }
   if (running) {
     if (m.steps.some((s) => s.state === 'asking')) return { mood: 'ask', words: text.agent.ask.label }
     const step = m.steps.find((s) => s.state === 'running')
@@ -156,7 +161,8 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
   const [choice, setOpen] = useState<boolean>()
   const open = choice ?? (!!running && expand)
   const alias = useApp(s => m.model && s.settings.aliases?.[m.model])
-  const status = useStatus(m, running)
+  const place = { m, last, busy }
+  const status = useStatus(m, running, isAsking(place))
   const live = !!running
   const steps = !!m.thinking.trim() || m.steps.length > 0
   const answer = told(m).answer
@@ -180,13 +186,16 @@ export function Answer({ m, running, last, busy }: { m: Message; running: Progre
           : <span data-live={live}>{status.words}</span>}
       </div>
       {steps && open && <Steps m={m} live={live} thinking={live && status.words === t.thinking} />}
-      {live && m.steps.filter((s) => s.state === 'asking').map((s) => <AskCard key={s.id} step={s} m={m} />)}
+      {live && m.steps.filter((s) => s.state === 'asking' && s.tool !== ASK).map((s) => <AskCard key={s.id} step={s} m={m} />)}
       {m.memory && <MemoryNote m={m} step={m.memory} />}
       {m.leftOut > 0 && <p className="note">{t.leftOut(m.leftOut)}</p>}
       {m.filesLeft && <p className="note">{text.projects.left(m.filesLeft)}</p>}
       {m.factsLeft > 0 && <p className="note">{text.memory.left(m.factsLeft)}</p>}
       <WebNote m={m} />
+      <Said {...place} />
       {answer.trim() && <AnswerBody m={m} />}
+      <Asking {...place} closed={!open} />
+      <Quizzes {...place} />
       {!live && answer.trim() && sources.length > 0 && <Sources list={sources} />}
       {problem && (
         <div className="problem" role="alert">

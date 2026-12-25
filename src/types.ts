@@ -208,7 +208,7 @@ export interface Message {
   copied: boolean
   /** Who wrote a question when it was not the person: the main chat gave a job, Prometheus brings results, or a model
    *  began this chat because the person asked for it in another one. */
-  writtenBy: 'job' | 'results' | 'asked' | null
+  writtenBy: 'job' | 'results' | 'asked' | 'answers' | null
   /** The threads whose results come with this question. */
   brings: Brought[]
 }

@@ -101,7 +101,7 @@ pub struct Message {
     pub versions: Vec<String>,
     /// It came along when this chat was branched off.
     pub copied: bool,
-    /// Who wrote a question when it was not the person: `JOB` or `RESULTS`.
+    /// Who wrote a question when it was not the person, such as `JOB`. See threads.rs.
     pub written_by: Option<String>,
     /// The threads whose results come with this question.
     pub brings: Vec<Brought>,

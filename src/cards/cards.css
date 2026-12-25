@@ -1,0 +1,55 @@
+/* Cards the person answers with a click: questions with choices, and quizzes. */
+.asking { display: flex; flex-direction: column; gap: 14px; }
+.asking > p { margin: 0; user-select: text; }
+.question-card { outline: 0; }
+.question-card, .quiz-card { scroll-margin: 16px; }
+.card-head { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 16px; }
+.ask-card .card-head p { grid-column: 1 / -1; margin: 0; padding: 0; }
+.question-card h2, .quiz-card h2 { display: block; }
+
+.choices { display: flex; flex-direction: column; gap: 6px; }
+.choice { min-height: 3rem; padding: 10px 14px; display: flex; align-items: center; gap: 12px; border-radius: 8px; background: var(--act); font-size: .9375rem; line-height: 1.45; }
+.choice:hover:enabled { background: var(--soft2); }
+.choice:disabled { opacity: 1; }
+.choice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.choice small { display: block; font-size: .875rem; color: var(--mu); }
+.choice em { flex: none; padding: 2px 8px; border-radius: 6px; background: var(--card); font-style: normal; font-size: .8125rem; color: var(--mu); }
+.choice[aria-pressed='true'] { background: var(--soft2); }
+.choice.own { background: none; border: 1px dashed var(--line2); color: var(--mu); }
+.choice.own:hover { color: var(--tx); background: none; border-color: var(--off); }
+form.choice.own { border-style: solid; padding-block: 0; color: var(--tx); }
+.choice.own input { flex: 1; min-width: 0; height: 2.875rem; border: 0; outline: 0; background: transparent; }
+.tick { width: 18px; height: 18px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 5px; border: 1.5px solid var(--off); }
+[aria-pressed='true'] > .tick { border-color: var(--pri); background: var(--pri); color: var(--prit); }
+
+.answered { margin: 0; padding: 4px 20px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); font-size: .875rem; line-height: 1.5; user-select: text; }
+.answered > div { display: flex; gap: 16px; padding: 10px 0; }
+.answered > div + div { border-top: 1px solid var(--line); }
+.answered dt { flex: 1; min-width: 0; color: var(--mu); overflow-wrap: anywhere; }
+.answered dd { flex: 1; min-width: 0; margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.answered dd .muted { font-weight: 400; }
+
+.quiz-top { display: flex; align-items: center; gap: 14px; font-size: .875rem; }
+.quiz-top > b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.quiz-top small { margin-left: auto; flex: none; }
+.squares { display: flex; flex-wrap: wrap; gap: 3px; }
+.squares i { width: 9px; height: 9px; background: var(--soft2); }
+.squares i[data-now='true'] { background: var(--tx); }
+.squares i[data-went='right'] { background: var(--add); }
+.squares i[data-went='wrong'] { background: var(--bad); }
+.letter { width: 18px; flex: none; display: flex; justify-content: center; font-style: normal; font-weight: 500; color: var(--mu); }
+.choice[data-went='right'] { background: color-mix(in srgb, var(--add) 14%, transparent); }
+.choice[data-went='wrong'] { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.choice[data-went='other'] { color: var(--mu); }
+[data-went='right'] > .letter, b[data-went='right'], .quiz-all i[data-went='right'] { color: var(--add); }
+[data-went='wrong'] > .letter, b[data-went='wrong'], .quiz-all i[data-went='wrong'] { color: var(--bad); }
+.quiz-why { display: flex; align-items: flex-end; gap: 20px; }
+.ask-card .quiz-why p { flex: 1; margin: 0; padding: 2px 0 0; user-select: text; }
+.ask-card .score { font-size: 2rem; letter-spacing: -.02em; }
+.ask-card .score + p { padding: 0; }
+.quiz-all { list-style: none; margin: 0; padding: 0; font-size: .875rem; border-bottom: 1px solid var(--line); }
+.quiz-all li { border-top: 1px solid var(--line); }
+.quiz-all button { width: 100%; min-height: 2.75rem; padding: 6px 0; display: flex; align-items: center; gap: 12px; }
+.quiz-all button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.quiz-all button > svg { color: var(--mu); }
+.ask-card .quiz-all p { margin: 0; padding: 0 0 12px 28px; font-size: .875rem; display: flex; flex-direction: column; gap: 2px; user-select: text; }
