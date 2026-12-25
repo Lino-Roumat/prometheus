@@ -45,7 +45,8 @@ function Question({ q, last, count, onOwn, onAnswer, onBack }: { q: Asked; last:
   const [sent, setSent] = useState(false)
   const calm = useCalm() && !sent
   const [picked, setPicked] = useState<number[]>([])
-  const [own, setOwn] = useState<string | null>(null)
+  // without choices there are only their own words
+  const [own, setOwn] = useState<string | null>(q.choices.length ? null : '')
   const words = own?.trim()
   const write = (words: string | null) => (setOwn(words), onOwn(words !== null))
   const go = async (what: () => Sent) => {
@@ -78,7 +79,7 @@ function Question({ q, last, count, onOwn, onAnswer, onBack }: { q: Asked; last:
           : (
             <form className="choice own" onSubmit={(e) => { e.preventDefault(); send() }}>
               <Icon name="pen" />
-              <input autoFocus aria-label={t.ownBox} placeholder={t.ownBox} value={own} onChange={(e) => setOwn(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') write(null) }} />
+              <input autoFocus={q.choices.length > 0} aria-label={t.ownBox} placeholder={t.ownBox} value={own} onChange={(e) => setOwn(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q.choices.length) write(null) }} />
             </form>
           )}
       </div>

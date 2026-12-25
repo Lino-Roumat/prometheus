@@ -127,8 +127,8 @@ impl Tool for Quiz {
             inputs: json!({ "type": "object", "properties": {
                 "title": { "type": "string", "description": "The subject, in one to four words" },
                 "questions": { "type": "array", "description": "Five, unless they want another number", "items": { "type": "object", "properties": {
-                    "question": { "type": "string" },
-                    "choices": { "type": "array", "items": { "type": "string" }, "description": "Four short ones, only one of them right" },
+                    "question": { "type": "string", "description": "In the language the person writes in" },
+                    "choices": { "type": "array", "items": { "type": "string" }, "description": "Four short, different ones. One is right, the others are clearly wrong." },
                     "right": { "type": "string", "description": "The right choice, word for word" },
                     "why": { "type": "string", "description": "Why it is right, in one sentence. Name no letters or numbers of choices: they are mixed." }
                 }, "required": ["question", "choices", "right", "why"] } }

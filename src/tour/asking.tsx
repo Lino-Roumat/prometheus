@@ -3,17 +3,13 @@
 import { QuestionCard } from '../cards/QuestionCard'
 import { QuizCard } from '../cards/QuizCard'
 import { text } from '../text'
-import { Asks } from './sample'
 
 const t = text.tour.asking
 const no = async () => false
 
-export const Question = () => (
-  <>
-    <Asks words={t.game} />
-    <QuestionCard questions={[{ question: t.which, suggest: 0, choices: t.games.map(([name, about]) => ({ name, about })) }]} answers={[]} onAnswer={no} onBack={no} />
-  </>
-)
+const game = { question: t.which, suggest: 0, choices: t.games.map(([name, about]) => ({ name, about })) }
+
+export const Question = () => <QuestionCard questions={[game]} answers={[]} onAnswer={no} onBack={no} />
 
 const { question, choices, right, why } = t.river
 const river = { question, choices: [...choices], right, why }

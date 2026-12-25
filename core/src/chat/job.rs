@@ -114,7 +114,7 @@ impl Job {
     }
 
     fn offered(&self) -> Result<Tools> {
-        if self.all.no_tools.lock().unwrap().contains(&self.model.key) {
+        if !self.model.tools || self.all.no_tools.lock().unwrap().contains(&self.model.key) {
             return Ok(vec![]);
         }
         let chat = self.all.store.chat(&self.chat)?;

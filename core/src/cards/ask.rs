@@ -15,7 +15,7 @@ const MOST: usize = 6;
 const CHOICES: usize = 8;
 
 /// When to ask. Try any change on a real small model, on plain questions too: it must not ask before every answer.
-const HINT: &str = "Before a larger piece of work, such as a plan, a project, an app or a long text, check whether something is missing that only the person can tell you and that would change the result, such as what they like, need, have or know. Then call ask_person first, with everything you need in one call. The same when there are different ways to go and the choice is theirs. Small requests and questions you answer right away, without asking.";
+const HINT: &str = "Before you make a plan, a project, an app, a speech or another larger piece of work, think of what only the person can tell you: what they like, need, have or know. If that would change the result, call ask_person first, with all your questions in one call. When there are ideas or ways to choose from, offer them with ask_person as well, so that they can click one. Never write questions or a list of ideas as text. Answer small requests and plain questions right away, without asking.";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Choice {
@@ -53,26 +53,37 @@ pub struct Asked {
     pub answers: Vec<Given>,
 }
 
+fn is_one_of(all: &[&str], name: &str) -> bool {
+    let name = name.to_lowercase();
+    all.iter().any(|o| name == *o || name.strip_prefix(o).is_some_and(|r| r.starts_with([' ', '.', ',', ':', '…', '('])))
+}
+
 /// The screen has a place for their own words under every question.
 fn is_other(name: &str) -> bool {
-    let name = name.to_lowercase();
-    ["other", "something else", "none of these", "none of the above"].iter().any(|o| name == *o || name.strip_prefix(o).is_some_and(|r| r.starts_with([' ', '.', ',', ':', '…', '('])))
+    is_one_of(&["other", "something else", "none of these", "none of the above"], name)
+}
+
+/// Then more than one makes sense, and they can choose all of them by themselves.
+fn is_all(name: &str) -> bool {
+    is_one_of(&["all of these", "all of the above", "all of them"], name)
 }
 
 fn read_one(v: &Value) -> Option<Question> {
     let question = words(v, &QUESTION);
     let mut all: Vec<Choice> = vec![];
+    let mut several = v["several"] == true || v["several"] == "true";
     for c in choices(v) {
         let name = text(&c).unwrap_or_else(|| words(&c, &["name", "label", "title", "choice", "value"]));
         let name = bare(&name).to_string();
-        if !name.is_empty() && !is_other(&name) && !all.iter().any(|a| a.name == name) {
+        several |= is_all(&name);
+        if !name.is_empty() && !is_other(&name) && !is_all(&name) && !all.iter().any(|a| a.name == name) {
             all.push(Choice { name, about: words(&c, &["about", "description", "detail"]) });
         }
     }
     all.truncate(CHOICES);
     let names: Vec<String> = all.iter().map(|c| c.name.clone()).collect();
     let suggest = text(&v["suggest"]).and_then(|s| which(&names, &s)).filter(|_| all.len() > 1);
-    let several = (v["several"] == true || v["several"] == "true") && all.len() > 1;
+    several &= all.len() > 1;
     Some(Question { question, choices: all, several, suggest: suggest.filter(|_| !several) }).filter(|q| !q.question.is_empty())
 }
 
@@ -133,14 +144,14 @@ impl Tool for Ask {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: ASK,
-            about: "Asks the person one to four short questions. They see the choices as buttons, and can always write their own answer or leave it to you, so don't offer \"other\". You get their answers right here and go on.".into(),
+            about: "Shows the person one to four short questions, or ideas to choose from, as buttons. Use it whenever you would ask them something or give them ideas or options to pick from: they click, instead of reading a list and typing. They can always write their own answer or leave it to you, so don't offer \"other\". You get their answers right here and go on.".into(),
             inputs: json!({ "type": "object", "properties": { "questions": { "type": "array", "items": { "type": "object", "properties": {
                 "question": { "type": "string", "description": "Short and plain" },
-                "choices": { "type": "array", "description": "Two to five that really differ", "items": { "type": "object", "properties": {
+                "choices": { "type": "array", "description": "Two to five different answers to click, not things to fill in. Empty when only they know the answer, such as a name.", "items": { "type": "object", "properties": {
                     "name": { "type": "string", "description": "One to five words" },
                     "about": { "type": "string", "description": "What it means for them, in one short sentence, when the name doesn't say it" }
                 }, "required": ["name"] } },
-                "several": { "type": "boolean", "description": "true when more than one can be chosen" },
+                "several": { "type": "boolean", "description": "true for things that go together, such as interests. Not when they have to decide for one." },
                 "suggest": { "type": "string", "description": "The name of the choice you would take, when you have a good reason" }
             }, "required": ["question", "choices"] } } }, "required": ["questions"] }),
         }
@@ -183,6 +194,8 @@ mod tests {
         ] }));
         assert_eq!(odd[0].choices.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Red", "Blue"]);
         assert!(odd[0].several && odd[0].suggest.is_none() && odd[1].choices.is_empty() && odd.len() == 2);
+        let both = read(&json!({ "question": "What do you like?", "choices": ["Food", "Art", "All of the above"], "suggest": "Art" }));
+        assert!(both[0].several && both[0].choices.len() == 2 && both[0].suggest.is_none(), "{both:?}");
         assert!(read(&json!({})).is_empty() && read(&json!({ "questions": "soon" })).is_empty());
         assert!(is_other("Other…") && is_other("Something else") && !is_other("Otherworldly"));
     }
