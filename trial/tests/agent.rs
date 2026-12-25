@@ -265,3 +265,32 @@ async fn it_looks_something_up_and_works_in_the_same_answer() {
     let told = w.t.world.state.questions("strata")[0]["messages"][0]["content"].to_string();
     assert!(told.contains("You can search the web") && told.contains("in the folder of the person's project"), "{told}");
 }
+
+#[tokio::test]
+async fn online_project_lookup_keeps_the_pc_path_local() {
+    let w = Work::new(&[]).await;
+    w.t.connect_online().await;
+    let text = r#"Use: look_in_prometheus {"what":"projects","words":"Boat"}"#;
+    let path = w.at.to_string_lossy();
+    let local = w.t.ask(None, QWEN, text).await;
+    assert!(w.t.done(&local).await["body"].as_str().unwrap().contains(path.as_ref()));
+    let model = "openrouter::google/gemma-4-31b:free";
+    let chat = w.t.call("ask", json!({ "projectId": w.project, "text": text, "model": model, "effort": "off" })).await;
+    let message = w.t.done(chat["chat"]["id"].as_str().unwrap()).await;
+    let said = message["body"].as_str().unwrap();
+    assert!(said.contains("Folder on this PC: connected") && !said.contains(path.as_ref()), "{said}");
+    let other = w.t.ask(None, model, text).await;
+    let message = w.t.done(&other).await;
+    let said = message["body"].as_str().unwrap();
+    assert!(said.contains("Open it for its details") && !said.contains("Folder on this PC"), "{said}");
+}
+
+#[tokio::test]
+async fn read_file_can_continue_inside_the_last_line() {
+    let text = format!("first\n{}THE END", "b".repeat(90_000));
+    let w = Work::new(&[("a.txt", &text)]).await;
+    let first = w.all(&[("read_file", json!({ "path": "a.txt", "from_line": 2 }))]).await;
+    assert!(first["body"].as_str().unwrap().contains("[Read on with from_line 2, from_char "));
+    let last = w.all(&[("read_file", json!({ "path": "a.txt", "from_line": 2, "from_char": "90001" }))]).await;
+    assert!(last["body"].as_str().unwrap().trim_end().ends_with("THE END"));
+}

@@ -129,3 +129,34 @@ test('a change to something that isn’t here is shown as it is', () => {
   expect(findItems([m], null)).toMatchObject({ items: [] })
   expect(findItems([m], null).answers.get(m.id)).toMatchObject([{ type: 'text', text: m.body }])
 })
+
+test('the preview resolves scripts and styles from the page folder regardless of listing order', () => {
+  const html = '<!doctype html>\n<link rel="stylesheet" href="../styles/main.css?v=2">\n<script src="./js/../app.js#start"></script>'
+  const index = file('shop/index.html', html, 'html')
+  const shop = file('shop/app.js', 'startShop()\nready()')
+  const admin = file('admin/app.js', 'startAdmin()\nready()')
+  for (const pair of [[admin, shop], [shop, admin]]) {
+    const found = items(index, ...pair, file('admin/main.css', 'p {\ncolor: red}', 'css'), file('styles/main.css', 'p {\ncolor: blue}', 'css'))
+    const preview = wholePage(found, found[0]!, 0).html
+    expect(preview).toContain('startShop()')
+    expect(preview).toContain('color: blue')
+    expect(preview).not.toMatch(/startAdmin|color: red/)
+  }
+})
+
+test('old pages never borrow scripts from another folder or a future version', () => {
+  const html = '<!doctype html>\n<script src="./app.js"></script>\n<script src="/shared.js"></script>'
+  const found = items(file('shop/index.html', html, 'html'), file('admin/app.js', 'wrong()\nready()'), file('shared.js', 'shared()\nready()'),
+    file('shop/index.html', html + '\n<p>New</p>', 'html'), file('shop/app.js', 'right()\nready()'))
+  const old = wholePage(found, found[0]!, 0).html
+  expect(old).toContain('shared()')
+  expect(old).not.toMatch(/wrong\(\)|right\(\)/)
+  expect(wholePage(found, found[0]!, 1).html).toContain('right()')
+})
+
+test('ambiguous and remote references do not run a local script', () => {
+  const html = '<!doctype html>\n<script src="app.js"></script>\n<script src="https://example.org/lib.js"></script>'
+  const found = items(file('index.html', html, 'html'), file('app.js', 'first()\nready()'), file('js/../app.js', 'second()\nready()'),
+    file('lib.js', 'localLib()\nready()'))
+  expect(wholePage(found, found[0]!, 0).html).not.toMatch(/first\(\)|second\(\)|localLib\(\)/)
+})

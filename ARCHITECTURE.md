@@ -159,7 +159,7 @@ Every version comes with a little tour that shows what is new inside the app, al
 1. Put its words in `src/text/tour.ts`: for each stop a title and a sentence or two, about what the person can do now.
 2. Add the version at the top of `src/tour/tours.ts`, with one to five stops, the most important first. Each stop needs one of these:
    - `at` points at a part of the app that everybody has. Give that part `data-tour="name"`, and name the page it is on in `go`.
-   - `picture` is for what isn't there for everybody, such as an answer or a card that asks. Make it from the app's own parts with sample words, as in `src/tour/asking.tsx`, so it always looks like the real thing. It can't be clicked.
+   - `picture` is for what isn't there for everybody, such as an answer or a card that asks. Make it from the app's own parts with sample words, as in `src/tour/filing.tsx`, so it always looks like the real thing. It can't be clicked.
 3. Take the oldest tour away when there are more than three, with its words and pictures.
 4. Look at every stop in light, in dark, in a small window and on a phone.
 

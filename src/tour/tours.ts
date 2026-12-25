@@ -3,7 +3,6 @@
 import type { ComponentType } from 'react'
 import type { View } from '../store'
 import { text } from '../text'
-import { Question, Quiz } from './asking'
 import { Busy, Levels, Tried } from './max'
 import { Changed, Continued, Listed } from './filing'
 
@@ -26,6 +25,9 @@ export interface Tour {
 }
 
 export const tours: Tour[] = [
+  { version: '1.21.1', stops: [
+    { words: t.files.read, picture: Listed },
+  ] },
   { version: '1.21.0', stops: [
     { words: t.max.more, picture: Levels },
     { words: t.max.tries, picture: Tried },
@@ -35,9 +37,5 @@ export const tours: Tour[] = [
     { words: t.filing.ask, picture: Changed },
     { words: t.filing.open, picture: Listed },
     { words: t.filing.anew, picture: Continued },
-  ] },
-  { version: '1.19.0', stops: [
-    { words: t.asking.ask, picture: Question },
-    { words: t.asking.quiz, picture: Quiz },
   ] },
 ]

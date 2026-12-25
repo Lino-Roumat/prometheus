@@ -141,6 +141,7 @@ impl Tool for ReadFile {
         let inputs = json!({
             "path": { "type": "string", "description": "The file, from the project's folder" },
             "from_line": { "type": "integer", "description": "The first line to read, for long files" },
+            "from_char": { "type": "integer", "minimum": 1, "description": "First character on from_line, starting at 1. Use the continuation given for a long line." },
             "lines": { "type": "integer", "description": "How many lines to read" },
         });
         spec("read_file", "Reads a text file. Long files come in parts.", inputs, &["path"])
@@ -168,7 +169,7 @@ impl Tool for ReadFile {
         if place.inside {
             Session::remember(&mut self.0.state(), &place, &words);
         }
-        let Some(p) = part(&place.name, &words, number(&inputs, "from_line"), number(&inputs, "lines"), at.room) else {
+        let Some(p) = part(&place.name, &words, number(&inputs, "from_line"), number(&inputs, "from_char"), number(&inputs, "lines"), at.room) else {
             return Outcome::done(format!("{} is empty.", place.name), shown);
         };
         (shown["from"], shown["to"], shown["of"]) = (json!(p.from), json!(p.to), json!(p.of));
