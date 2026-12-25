@@ -93,6 +93,35 @@ pub fn why(name: &str, e: &io::Error) -> String {
     }
 }
 
+/// As many whole lines as there is room for, from this one on, with how to read on. `most` is the most lines.
+pub struct Part {
+    pub said: String,
+    pub from: usize,
+    pub to: usize,
+    /// How many lines there are in all.
+    pub of: usize,
+}
+
+pub fn part(name: &str, words: &str, from: Option<usize>, most: Option<usize>, room: usize) -> Option<Part> {
+    let lines: Vec<&str> = words.lines().collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let from = from.unwrap_or(1).clamp(1, lines.len());
+    let most = most.filter(|n| *n > 0).unwrap_or(usize::MAX);
+    let mut size = 0;
+    let part: Vec<&str> = lines[from - 1..].iter().take(most).take_while(|l| { let first = size == 0; size += l.len() + 1; first || size <= room }).copied().collect();
+    let to = from + part.len() - 1;
+    let mut text = part.join("\n");
+    if text.len() > room * 2 {
+        text = text.chars().take(room).collect::<String>() + " [... this line goes on]";
+    }
+    let whole = from == 1 && to == lines.len();
+    let head = if whole { name.to_string() } else { format!("{name}, lines {from} to {to} of {}", lines.len()) };
+    let more = if to < lines.len() { format!("\n[Read on with from_line {}]", to + 1) } else { String::new() };
+    Some(Part { said: format!("{head}:\n{text}{more}"), from, to, of: lines.len() })
+}
+
 /// Puts `new` in place of `old`. When `old` is not there letter by letter, the space at the start and end of
 /// lines may differ, because models often get it wrong. The error is for the model.
 pub fn replace(words: &str, old: &str, new: &str, every: bool) -> Result<(String, usize), String> {

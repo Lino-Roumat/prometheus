@@ -14,7 +14,7 @@ mod back;
 mod change;
 pub(crate) mod creations;
 mod look;
-mod names;
+pub(crate) mod names;
 mod newest;
 mod remove;
 mod settings;
@@ -62,7 +62,7 @@ pub(crate) fn offered(all: &Answers, chat: &Chat, model: &Model, effort: &str, a
     Ok(vec![Arc::new(look::Look(me.clone())), Arc::new(add::Add(me.clone())), Arc::new(change::Change(me.clone())), Arc::new(remove::Remove(me))])
 }
 
-pub(crate) use back::undo;
+pub(crate) use back::{undo, Back};
 
 /// Words for the model, and what the screen shows. The first is what went wrong when it is an `Err`.
 type Did = std::result::Result<(String, Value), String>;

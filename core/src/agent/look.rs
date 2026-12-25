@@ -2,7 +2,7 @@
 
 use super::place::{is_secret, slashes};
 use super::session::Session;
-use super::text::{Text, BIGGEST};
+use super::text::{part, Text, BIGGEST};
 use crate::tools::{At, Outcome, Tool, ToolSpec};
 use async_trait::async_trait;
 use ignore::WalkBuilder;
@@ -168,24 +168,11 @@ impl Tool for ReadFile {
         if place.inside {
             Session::remember(&mut self.0.state(), &place, &words);
         }
-        let lines: Vec<&str> = words.lines().collect();
-        if lines.is_empty() {
+        let Some(p) = part(&place.name, &words, number(&inputs, "from_line"), number(&inputs, "lines"), at.room) else {
             return Outcome::done(format!("{} is empty.", place.name), shown);
-        }
-        let from = number(&inputs, "from_line").unwrap_or(1).clamp(1, lines.len());
-        let most = number(&inputs, "lines").filter(|n| *n > 0).unwrap_or(usize::MAX);
-        let mut size = 0;
-        let part: Vec<&str> = lines[from - 1..].iter().take(most).take_while(|l| { let first = size == 0; size += l.len() + 1; first || size <= at.room }).copied().collect();
-        let to = from + part.len() - 1;
-        let mut text = part.join("\n");
-        if text.len() > at.room * 2 {
-            text = text.chars().take(at.room).collect::<String>() + " [... this line goes on]";
-        }
-        (shown["from"], shown["to"], shown["of"]) = (json!(from), json!(to), json!(lines.len()));
-        let whole = from == 1 && to == lines.len();
-        let head = if whole { place.name.clone() } else { format!("{}, lines {from} to {to} of {}", place.name, lines.len()) };
-        let more = if to < lines.len() { format!("\n[Read on with from_line {}]", to + 1) } else { String::new() };
-        Outcome::done(format!("{head}:\n{text}{more}"), shown)
+        };
+        (shown["from"], shown["to"], shown["of"]) = (json!(p.from), json!(p.to), json!(p.of));
+        Outcome::done(p.said, shown)
     }
 }
 

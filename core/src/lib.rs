@@ -8,6 +8,7 @@ mod chat;
 mod creations;
 pub mod events;
 mod export;
+mod files;
 mod inside;
 pub mod github;
 pub mod models;

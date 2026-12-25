@@ -8,7 +8,7 @@ use crate::models::{Model, Place, Route};
 use crate::problem::{Problem, Result};
 use crate::store::{Finish, NewAnswer, NewQuestion, State, ANSWERS};
 use crate::tools::{Next, Tools};
-use crate::{cards, inside, threads};
+use crate::{cards, files, inside, threads};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -157,6 +157,7 @@ impl Job {
         let chat = self.all.store.chat(&self.chat)?;
         let mut tools = self.all.toolbox.offered(&chat, &self.model)?;
         tools.extend(cards::offered(&self.all, &self.answer)?);
+        tools.extend(files::offered(&self.all, &chat)?);
         tools.extend(threads::offered(&self.all, &chat, &self.model, &self.effort)?);
         tools.extend(inside::offered(&self.all, &chat, &self.model, &self.effort, &self.answer)?);
         Ok(tools)
