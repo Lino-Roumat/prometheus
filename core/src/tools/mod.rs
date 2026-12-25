@@ -1,7 +1,7 @@
 //! What a model can do besides writing. A tool is one file that implements `Tool`, one line in
 //! `Toolbox::offered`, and the words for its steps in `src/steps/kinds.tsx`.
 
-mod calculate;
+pub(crate) mod calculate;
 
 pub use crate::store::StepState;
 pub use calculate::{Calculate, CALCULATE};

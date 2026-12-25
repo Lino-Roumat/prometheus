@@ -7,6 +7,7 @@
 //! - `mod.rs`: the course of it, and one pass.
 //! - `judge.rs`: choosing between answers, looking for mistakes, and repairing them.
 //! - `open.rs`: opening the pages it made, to see whether they work.
+//! - `ran.rs`: running the small programs in an answer, to see what they really print.
 //! - `work.rs`: the same for work in a project's folder, which can't be done many times over: it is looked over.
 //! - `words.rs`: what the model is told.
 //!
@@ -15,6 +16,7 @@
 
 mod judge;
 mod open;
+mod ran;
 mod words;
 mod work;
 
@@ -63,6 +65,8 @@ pub struct Max<'a> {
     /// What went wrong in the answers that were opened. None for those with nothing to open after all.
     opened: HashMap<String, Option<Vec<String>>>,
     no_screen: bool,
+    /// What the programs in an answer print.
+    ran: HashMap<String, Option<String>>,
 }
 
 impl Job {
@@ -82,7 +86,7 @@ impl Job {
         let own: Tools = if tools.is_empty() { vec![] } else { vec![Arc::new(Calculate)] };
         tools.extend(own.clone());
         held(draft).trying = true;
-        let mut max = Max { job: self, draft, bench, tools: own, found: String::new(), passes: 1, cuts: 0, opened: HashMap::new(), no_screen: false };
+        let mut max = Max { job: self, draft, bench, tools: own, found: String::new(), passes: 1, cuts: 0, opened: HashMap::new(), no_screen: false, ran: HashMap::new() };
         let (text, next) = max.answer(tools).await?;
         let mut d = held(draft);
         d.trying = false;

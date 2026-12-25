@@ -1,7 +1,7 @@
 //! Opening what was made. Whether a page or a game works can't be seen from reading it, so a screen opens each one
 //! where nobody sees it, presses its buttons and keys, and says what went wrong. See src/panel/tryOut.ts.
 
-use super::{words, Max};
+use super::{ran, words, Max};
 use crate::events::Event;
 use crate::problem::Result;
 use serde_json::json;
@@ -18,8 +18,15 @@ fn holds(answer: &str) -> bool {
 }
 
 impl Max<'_> {
-    /// Opens those of these answers that were not opened before.
+    /// Opens those of these answers that were not opened before, and runs the programs in them.
     pub(super) async fn open(&mut self, answers: &[String]) -> Result<()> {
+        for a in answers {
+            if !self.ran.contains_key(a) {
+                let one = a.clone();
+                let said = tokio::task::spawn_blocking(move || ran::ran(&one)).await.unwrap_or(None);
+                self.ran.insert(a.clone(), said);
+            }
+        }
         let new: BTreeSet<&String> = answers.iter().filter(|a| holds(a) && !self.opened.contains_key(*a)).collect();
         if new.is_empty() || self.no_screen {
             return Ok(());
@@ -51,7 +58,9 @@ impl Max<'_> {
 
     /// What is known about it, for whoever judges it.
     pub(super) fn known(&self, answer: &str) -> Option<String> {
-        self.opened.get(answer)?.as_deref().map(words::opened)
+        let opened = self.opened.get(answer).and_then(|o| o.as_deref()).map(words::opened);
+        let ran = self.ran.get(answer).cloned().flatten();
+        Some(opened.into_iter().chain(ran).collect::<Vec<_>>().join("\n")).filter(|k| !k.is_empty())
     }
 }
 

@@ -71,6 +71,13 @@ fn forgets_the_months(code: &str) -> bool {
     code.contains("getMonth()") && !code.contains("getMonth()+1") && !code.contains("[")
 }
 
+/// A small model that reads "4" takes it for any day.
+fn day_in(code: &str, said: &str) -> Option<String> {
+    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    let day = DAYS.get(said.trim().parse::<usize>().ok()?)?;
+    code.contains("getDay()").then(|| format!("(getDay() is {} on a {day}.)", said.trim()))
+}
+
 fn is_python(code: &str) -> bool {
     code.lines().map(str::trim).any(|l| {
         ["import ", "from ", "def ", "print(f\"", "print(f'"].iter().any(|w| l.starts_with(w)) || (["for ", "if ", "while ", "else", "elif "].iter().any(|w| l.starts_with(w)) && l.ends_with(':'))
@@ -111,12 +118,19 @@ impl Tool for Calculate {
             return Outcome::failed("Nothing was calculated: \"javascript\" was empty.", shown);
         }
         let (python, months) = (is_python(&code), forgets_the_months(&code));
-        let done = tokio::task::spawn_blocking(move || run(&code)).await.unwrap_or_else(|e| Err(e.to_string()));
+        let (done, day) = tokio::task::spawn_blocking(move || {
+            let done = run(&code);
+            let day = done.as_ref().ok().and_then(|said| day_in(&code, said));
+            (done, day)
+        })
+        .await
+        .unwrap_or_else(|e| (Err(e.to_string()), None));
         let (Ok(said) | Err(said)) = &done;
         let said = crate::chat::cut(said, LONGEST.min(at.room));
         shown["result"] = json!(said);
         match done {
             Ok(_) if said.is_empty() => Outcome::done("It ran, but printed nothing. Use console.log to see a result.", shown),
+            Ok(_) if day.is_some() => Outcome::done(format!("{said}\n{}", day.unwrap_or_default()), shown),
             Ok(_) if months => Outcome::done(format!("{said}\n{MONTHS}"), shown),
             Ok(_) => Outcome::done(said, shown),
             Err(_) if python => Outcome::failed(PYTHON, shown),
@@ -152,6 +166,8 @@ mod tests {
         is("(new Date(2025, 2, 31) - new Date(2025, 2, 29)) / 864e5", "2");
         is("[new Date() instanceof Date, typeof Date(), new Date('no') + '', Date.UTC(1970, 0, 2)]", r#"[true,"string","Invalid Date",86400000]"#);
         is("JSON.stringify({ d: new Date(2024, 0, 1) })", r#"{"d":"2024-01-01T00:00:00.000Z"}"#);
+        assert_eq!(day_in("new Date(2019, 2, 14).getDay()", "4").as_deref(), Some("(getDay() is 4 on a Thursday.)"));
+        assert_eq!((day_in("2 + 2", "4"), day_in("d.getDay()", "9")), (None, None));
         assert!(forgets_the_months("d.getMonth() + '-'") && !forgets_the_months("d.getMonth() + 1"));
     }
 
