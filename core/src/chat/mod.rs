@@ -63,6 +63,8 @@ pub struct Answers {
     /// Models that turned out not to accept tools, by key.
     no_tools: Arc<Mutex<HashSet<String>>>,
     running: Arc<Mutex<HashMap<String, Running>>>,
+    /// Chats that are being deleted.
+    pub(crate) leaving: Arc<Mutex<HashSet<String>>>,
     /// The small things a model app does after an answer. A question is worth more, so it can stop them.
     extras: Arc<Mutex<HashMap<String, CancellationToken>>>,
     /// Prometheus closes. An answer that ends now was not stopped by the person.
@@ -92,7 +94,7 @@ pub struct Progress {
 
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell, toolbox: Toolbox) -> Answers {
-        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), creations: Arc::default(), opened: Arc::default(), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), extras: Arc::default(), closing: Arc::default() }
+        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), creations: Arc::default(), opened: Arc::default(), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), leaving: Arc::default(), extras: Arc::default(), closing: Arc::default() }
     }
 
     /// Models that turned out not to accept tools say so from then on.

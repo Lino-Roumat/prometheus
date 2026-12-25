@@ -24,7 +24,7 @@ use super::draft::{held, js_len, Draft};
 use super::fit::{cut, fit, Hold};
 use super::job::Job;
 use super::prompt;
-use super::rounds::{Bench, Said, Written};
+use super::rounds::{aside, Bench, Said, Written};
 use crate::events::Event;
 use crate::models::Place;
 use crate::problem::{Problem, Result};
@@ -145,13 +145,13 @@ impl Max<'_> {
     }
 
     async fn think(&mut self, first: Said) -> Result<String> {
+        let first = self.with_what_it_prints(first).await;
         self.found = looked_up(&first.turns, self.bench.desk.route.memory);
         let mut all: Vec<String> = vec![];
         // one that was cut off is better than none, but not better than a whole one
         let cut_off = if first.cut_short { first.whole() } else { all.push(first.whole()); String::new() };
         for n in 1..TRIES {
             let way = words::WAYS[(n - 1) % words::WAYS.len()];
-            let way = if self.tools.is_empty() && way.contains(CALCULATE) { words::BY_HEAD } else { way };
             let Some(said) = self.pass(json!({ "what": "try", "n": n + 1, "of": TRIES }), &words::again(way)).await? else { continue };
             if held(self.draft).best.is_empty() {
                 held(self.draft).best = said.clone();
@@ -189,6 +189,7 @@ impl Max<'_> {
             held(self.draft).end_round();
             match said {
                 Ok(s) => {
+                    let s = self.with_what_it_prints(s).await;
                     let whole = Some(s.whole()).filter(|t| !t.is_empty() && !s.cut_short);
                     if s.cut_short {
                         self.think_less();
@@ -212,6 +213,21 @@ impl Max<'_> {
             }
         }
         Err(Problem::new("connection_lost"))
+    }
+
+    /// A model that wrote a program and guessed what it prints says its answer again, with what it really prints.
+    async fn with_what_it_prints(&mut self, said: Said) -> Said {
+        let whole = if said.cut_short { String::new() } else { said.whole() };
+        let Ok(Some(prints)) = tokio::task::spawn_blocking(move || ran::unsaid(&whole)).await else { return said };
+        let mut turns = said.turns.clone();
+        turns.push(Turn::new("assistant", said.text.as_str()));
+        turns.push(aside(words::prints(&prints)));
+        let tools = self.tools.clone();
+        match self.go_on(&turns, &tools, 1).await {
+            Ok(again) if !again.cut_short && !again.text.trim().is_empty() => Said { turns: said.turns, ..again },
+            // the answer is still there
+            _ => said,
+        }
     }
 
     /// With little memory, thoughts can fill all of it before the first word.

@@ -7,9 +7,10 @@ use crate::problem::Result;
 use crate::store::{Brought, Chat, NewAnswer, NewQuestion, State, RESULTS};
 
 impl Answers {
-    /// More is to come of its last answer: it is being written, or it waits for threads of its own.
+    /// More is to come of its last answer: it is being written, or it waits for threads of its own. The same while
+    /// it is being deleted, so that nobody hears of a thread that is gone a moment later.
     pub(crate) fn unsettled(&self, c: &Chat) -> bool {
-        c.waits || self.busy(&c.id)
+        c.waits || self.busy(&c.id) || self.leaving.lock().unwrap().contains(&c.id)
     }
 
     /// The finished threads this chat has not heard of. With `all`, nothing before every one has ended, and
@@ -91,8 +92,11 @@ impl Answers {
             self.store.check_undo(id, expected)?;
         }
         let waited = self.store.givers(id)?;
+        self.leaving.lock().unwrap().insert(id.to_string());
         self.stop_and_wait(id).await;
-        self.store.delete_chat(id, original)?;
+        let gone = self.store.delete_chat(id, original);
+        self.leaving.lock().unwrap().remove(id);
+        gone?;
         self.toolbox.agent.zips.tidy(&self.store);
         // it may have been the last one another chat waited for
         waited.iter().for_each(|m| self.share(m));
