@@ -36,7 +36,7 @@ pub fn said(b: &Value, q: &str, state: &Shared) -> Option<String> {
     if q.contains("Don't answer this yourself now.") {
         let all: Vec<&str> = q.split("=== Answer ").skip(1).collect();
         let best = all.iter().position(|a| a.contains("right")).unwrap_or(0);
-        return Some(format!("I compared them.\nBest: {}", best + 1));
+        return Some(format!("I compared them.\nBest: {}", (b'A' + best as u8) as char));
     }
     if let (true, Some(answer)) = (q.contains("This answer is about to be given:"), between(q, "=== Answer ===", "=== End ===")) {
         return Some(if answer.contains("flaw") { "There is a flaw in it.\nVerdict: repair" } else { "I found nothing.\nVerdict: fine" }.into());

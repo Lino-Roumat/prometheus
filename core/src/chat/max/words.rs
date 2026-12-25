@@ -34,18 +34,23 @@ pub fn opened(trouble: &[String]) -> String {
     }
 }
 
+/// Answers are called by letters. With numbers, a small model that found "16" said that answer 16 is the best.
+fn letter(n: usize) -> char {
+    (b'A' + n as u8) as char
+}
+
 /// Several answers side by side, each with what is known about it.
 pub fn compare(answers: &[(&str, Option<String>)]) -> String {
-    let all: String = answers.iter().enumerate().map(|(n, (a, known))| format!("\n\n=== Answer {} ===\n{a}{}", n + 1, known.as_ref().map(|k| format!("\n(About answer {}: {k})", n + 1)).unwrap_or_default())).collect();
+    let all: String = answers.iter().enumerate().map(|(n, (a, known))| format!("\n\n=== Answer {} ===\n{a}{}", letter(n), known.as_ref().map(|k| format!("\n(About answer {}: {k})", letter(n))).unwrap_or_default())).collect();
     format!(
-        "\n\n[Don't answer this yourself now. Here are {} answers that were written to it, each without knowing the others.{all}\n\n=== End ===\n\nFind the best one. Any of them can be wrong, also when several say the same.\n1. Where do they differ in what they say or do? Work out yourself, step by step, who is right in each of these places.\n2. Which one does everything that was asked, in the way it was asked?\nEnd with a line that holds only \"Best:\" and its number.]",
+        "\n\n[Don't answer this yourself now. Here are {} answers that were written to it, each without knowing the others.{all}\n\n=== End ===\n\nFind the best one. Any of them can be wrong, also when several say the same.\n1. Where do they differ in what they say or do? Work out yourself, step by step, who is right in each of these places.\n2. Which one does everything that was asked, in the way it was asked?\nEnd with a line that holds only \"Best:\" and its letter.]",
         answers.len()
     )
 }
 
 /// What was said while comparing, for whoever repairs the best of them and doesn't see the others.
 pub fn judged(n: usize, said: &str) -> String {
-    format!("(It was compared with others. In these notes it is called Answer {}.)\n\n{said}", n + 1)
+    format!("(It was compared with others. In these notes it is called Answer {}.)\n\n{said}", letter(n))
 }
 
 /// Looking for mistakes, each time with other eyes.
@@ -82,13 +87,17 @@ pub fn is_talk(words: &str) -> String {
     format!("Somebody writes this in a chat: \"{words}\"\n\nIs it only a greeting, thanks, praise or small talk, with nothing to answer, find out or do? Reply with yes or no.")
 }
 
-/// The last number after "Best", or the last one in the last line.
+/// The first letter after the last "Best", or the last one in the last line.
 pub fn best_in(said: &str, of: usize) -> Option<usize> {
-    let number = |t: &str| t.split(|c: char| !c.is_ascii_digit()).find_map(|n| n.parse::<usize>().ok());
-    let low = said.to_lowercase();
-    let after = low.rmatch_indices("best").find_map(|(at, _)| number(low[at..].lines().next()?));
-    let last = low.lines().rev().find(|l| !l.trim().is_empty()).and_then(number);
-    after.or(last).filter(|n| (1..=of).contains(n)).map(|n| n - 1)
+    let lines: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty()).collect();
+    let name = |word: &&str| matches!(word.as_bytes(), [b'A'..=b'Z']);
+    let words = |t: &str| t.split(|c: char| !c.is_alphanumeric()).filter(name).map(|w| (w.as_bytes()[0] - b'A') as usize).collect::<Vec<_>>();
+    let after = lines.iter().rev().find_map(|l| {
+        let at = ["Best", "best", "BEST"].iter().filter_map(|w| l.rfind(w)).max()?;
+        words(&l[at..]).first().copied()
+    });
+    let last = lines.last().and_then(|l| words(l).pop());
+    after.or(last).filter(|n| *n < of)
 }
 
 /// What it found, when it says that there is something to repair.
@@ -116,10 +125,14 @@ mod tests {
 
     #[test]
     fn a_choice_is_found_however_it_is_written() {
-        assert_eq!(best_in("Answer 1 is wrong.\n\n**Best: 3**", 4), Some(2));
-        assert_eq!(best_in("The best is hard to say.\nBest: Answer 2", 4), Some(1));
-        assert_eq!(best_in("I take\n4", 4), Some(3));
-        assert_eq!(best_in("Best: 9", 4), None);
+        assert_eq!(best_in("Answer A is wrong.\n\n**Best: C**", 4), Some(2));
+        assert_eq!(best_in("The best is hard to say.\nBest: Answer B", 4), Some(1));
+        assert_eq!(best_in("Best: A\n\n", 4), Some(0));
+        assert_eq!(best_in("I take\nAnswer D", 4), Some(3));
+        assert_eq!(best_in("**BEST:** B.", 4), Some(1));
+        // the result, a letter that nobody has, and no choice at all
+        assert_eq!(best_in("Best: 3", 4), None);
+        assert_eq!(best_in("Best: K", 4), None);
         assert_eq!(best_in("None of them.", 4), None);
     }
 
