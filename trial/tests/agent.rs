@@ -323,3 +323,51 @@ async fn a_deleted_project_leaves_its_folder_and_no_copies() {
     assert_eq!((undone["is"].as_str(), elsewhere.path().join("c.txt").exists()), (Some("done"), false), "the other project can still be undone");
     assert!(!w.t.events.lock().unwrap().iter().any(|e| matches!(e, prometheus_core::events::Event::Problem { .. })));
 }
+
+#[tokio::test]
+async fn searches_show_the_match_and_resume_at_the_next_result() {
+    let source = (1..=450).map(|i| format!("{}reef{i:03}\n", "海".repeat(300))).collect::<String>();
+    let w = Work::new(&[("a.txt", &source), (".env", "reef_private")]).await;
+    let first = w.all(&[("find_text", json!({"text":"reef"}))]).await;
+    let shown = &first["steps"][0]["shown"];
+    let next = shown["to"].as_u64().unwrap() + 1;
+    assert_eq!(shown["count"], 450);
+    assert!(next > 1 && next <= 450);
+    let body = first["body"].as_str().unwrap();
+    assert!(body.contains("reef001") && body.contains(&format!("from_match {next}.")));
+    assert!(!body.contains("reef_private") && !body.contains(&format!("reef{next:03}")));
+    let second = w.all(&[("find_text", json!({"text":"reef","from_match":next}))]).await;
+    assert_eq!(second["steps"][0]["shown"]["from"], next);
+    assert!(second["body"].as_str().unwrap().contains(&format!("reef{next:03}")));
+    let last = w.all(&[("find_text", json!({"text":"reef","from_match":"450"}))]).await;
+    let end = last["body"].as_str().unwrap();
+    assert!(end.contains("reef450") && !end.contains("reef449") && !end.contains("from_match"));
+}
+
+#[tokio::test]
+async fn a_read_after_a_write_in_one_batch_sees_the_new_file() {
+    let w = Work::new(&[("mast.txt", "before")]).await;
+    let read = r#"read_file {"path":"mast.txt"}"#;
+    let write = r#"edit_file {"path":"mast.txt","old_text":"before","new_text":"after"}"#;
+    let id = w.say(&format!("Use: {read} + {read} + {write} + {read}")).await;
+    let m = w.t.done(&id).await;
+    assert_eq!(states(&m), ["done"; 4]);
+    assert_eq!(m["steps"][1]["shown"]["reused"], true);
+    assert!(m["steps"][3]["shown"]["reused"].is_null());
+    let body = m["body"].as_str().unwrap();
+    assert!(body.contains("before") && body.contains("after"), "{body}");
+    assert_eq!(w.read("mast.txt").unwrap(), "after");
+}
+
+#[tokio::test]
+async fn an_ambiguous_edit_gives_line_numbers_and_changes_nothing() {
+    let source = "first\nold\nsecond\nold\n";
+    let w = Work::new(&[("notes.md", source)]).await;
+    let m = w.all(&[("edit_file", json!({"path":"notes.md","old_text":"old","new_text":"new"}))]).await;
+    assert_eq!(states(&m), ["failed"]);
+    assert!(m["body"].as_str().unwrap().contains("2, 4"));
+    assert_eq!(w.read("notes.md").unwrap(), source);
+    let m = w.all(&[("edit_file", json!({"path":"notes.md","old_text":"second\nold","new_text":"second\nnew"}))]).await;
+    assert_eq!(states(&m), ["done"]);
+    assert_eq!(w.read("notes.md").unwrap(), "first\nold\nsecond\nnew\n");
+}

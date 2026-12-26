@@ -43,11 +43,36 @@ fn after_cut(during: Option<&str>) -> String {
     }
 }
 
+/// Detect short cycles of unchanged read calls such as list, search, list, search.
+/// Check whole rounds, stopping at a user message. A write or a status poll breaks the cycle.
+fn repeated_reads(turns: &[Turn], calls: &[ToolCall], tools: &Tools) -> bool {
+    let batches: Vec<_> = std::iter::once(calls).chain(turns.iter().rev().take_while(|t| t.role != "user")
+        .filter(|t| !t.calls.is_empty()).map(|t| t.calls.as_slice())).take(12).collect();
+    for width in 1..=4 {
+        if batches.len() < width * 3 || (width == 1 && calls.len() == 1) {
+            continue;
+        }
+        let same = |a: &[ToolCall], b: &[ToolCall]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| {
+            x.name == y.name && (x.inputs == y.inputs || x.read_inputs().is_some_and(|v| y.read_inputs() == Some(v)))
+        });
+        if (width..width * 3).all(|i| same(batches[i], batches[i % width]))
+            && batches[..width].iter().flat_map(|b| b.iter()).all(|c| tools.iter().any(|t| {
+                t.alongside() && !t.repeats() && t.deed() == crate::tools::Deed::Looked && t.spec().name == c.name
+            })) {
+            return true;
+        }
+    }
+    false
+}
+
 fn is_lost(turns: &[Turn], calls: &[ToolCall], tools: &Tools) -> bool {
+    if repeated_reads(turns, calls, tools) {
+        return true;
+    }
     let [call] = calls else { return false };
     let may = tools.iter().any(|t| t.repeats() && t.spec().name == call.name);
-    let before = || turns.iter().rev().filter_map(|t| t.of.as_ref().map(|c| (c, &t.text))).take_while(|(c, _)| c.name == call.name);
-    let same = before().take_while(|(c, _)| c.inputs == call.inputs).count();
+    let before = || turns.iter().rev().take_while(|t| t.role != "user").filter_map(|t| t.of.as_ref().map(|c| (c, &t.text))).take_while(|(c, _)| c.name == call.name);
+    let same = before().take_while(|(c, _)| c.inputs == call.inputs || call.read_inputs().is_some_and(|v| c.read_inputs() == Some(v))).count();
     // a small model writes the same mistake again and again in other words
     let stuck = call.name == CALCULATE && before().zip(before().skip(1)).take_while(|((_, a), (_, b))| a == b).count() + 1 >= LOST;
     !may && (same + 1 >= LOST || stuck)
@@ -197,7 +222,9 @@ impl Job {
             }
             turns.push(Turn { calls: wrote.calls, thinking: wrote.thinking, sealed: wrote.sealed, ..Turn::new("assistant", wrote.text) });
             turns.extend(results);
-            if round >= limit {
+            if lost {
+                turns.push(aside("These calls keep repeating. Stop here. Summarize the results, any failures and what remains unverified."));
+            } else if round >= limit {
                 turns.push(aside(NO_MORE));
             }
             fit(&mut turns, bench.hold.memory())?;

@@ -5,7 +5,7 @@ use super::job::{Desk, Job};
 use crate::events::Event;
 use crate::problem::Result;
 use crate::store::{NewStep, Step, StepState};
-use crate::tools::{At, Next, Outcome, Reply, Tool, Tools};
+use crate::tools::{At, Deed, Next, Outcome, Reply, Tool, Tools};
 use crate::wire::{ToolCall, Turn};
 use futures_util::future::{join_all, BoxFuture};
 use serde_json::Value;
@@ -16,11 +16,14 @@ use std::time::{Duration, Instant};
 const PATIENCE: Duration = Duration::from_secs(5);
 /// The same call this many times in a row is a model going round in circles.
 const CIRCLES: usize = 2;
+/// A model can ask for dozens of searches at once. Keep the disk and worker pool available.
+const PARALLEL: usize = 4;
 
 /// A call that was looked at, and is ready to be made or answered.
 enum Ready {
     Use(Arc<dyn Tool>, Value),
     Wrong(String),
+    Shared(usize),
 }
 
 impl Job {
@@ -30,6 +33,20 @@ impl Job {
         self.save(draft)?;
         let (body_at, thinking_at) = { let d = held(draft); (js_len(&d.body) as i64, js_len(&d.thinking) as i64) };
         let mut ready: Vec<Ready> = calls.iter().map(|c| look_at(tools, c, before)).collect();
+        // Reuse only identical, independent reads in this batch. Never cross an edit,
+        // an approval, a poll, a malformed call or even the end of one model round.
+        let mut reads = std::collections::HashMap::new();
+        for (i, request) in ready.iter_mut().enumerate() {
+            match request {
+                Ready::Use(t, args) if t.alongside() && t.deed() == Deed::Looked && !t.repeats() => {
+                    let first = *reads.entry((&calls[i].name, args.to_string())).or_insert(i);
+                    if first != i {
+                        *request = Ready::Shared(first);
+                    }
+                }
+                _ => reads.clear(),
+            }
+        }
         let new = calls.iter().zip(&ready).map(|(c, r)| NewStep {
             tool: c.name.clone(),
             inputs: c.tidy_inputs().to_string(),
@@ -43,8 +60,8 @@ impl Job {
         let work = async {
             let mut said = vec![];
             while !ready.is_empty() {
-                let beside = ready.iter().take_while(|r| matches!(r, Ready::Use(t, _) if t.alongside())).count().max(1);
-                let group = ready.drain(..beside).zip(steps.drain(..beside)).map(|(r, s)| self.step(r, s, room));
+                let beside = ready.iter().take(PARALLEL).take_while(|r| matches!(r, Ready::Use(t, _) if t.alongside())).count().max(1);
+                let group = ready.drain(..beside).zip(steps.drain(..beside)).map(|(r, s)| self.step(r, s, room, &said));
                 for result in join_all(group).await {
                     said.push(result?);
                 }
@@ -82,7 +99,7 @@ impl Job {
     }
 
     /// One step, from its start to its end.
-    async fn step(&self, ready: Ready, step: Step, room: usize) -> Result<Outcome> {
+    async fn step(&self, ready: Ready, step: Step, room: usize, earlier: &[Outcome]) -> Result<Outcome> {
         let store = &self.all.store;
         let started = Instant::now();
         let step = Mutex::new(step);
@@ -95,6 +112,16 @@ impl Job {
         };
         change(&|s| s.state = StepState::Running, None)?;
         let end = match ready {
+            Ready::Shared(index) => {
+                let first = &earlier[index];
+                let mut shown = first.shown.clone();
+                if let Some(fields) = shown.as_object_mut() {
+                    fields.insert("reused".into(), Value::Bool(true));
+                }
+                // Every call still gets its own result and id, without repeating a whole file in context.
+                let said = format!("Same request as call {} in this group. Use its result above, including any error.", index + 1);
+                Outcome { state: first.state, shown, said, later: None, next: first.next }
+            }
             Ready::Wrong(why) => Outcome::failed(why, Value::Null),
             Ready::Use(tool, inputs) => {
                 let id = step.lock().unwrap().id.clone();
@@ -155,7 +182,7 @@ fn look_at(tools: &Tools, call: &ToolCall, before: &[Turn]) -> Ready {
     let Some(inputs) = call.read_inputs() else {
         return Ready::Wrong("The inputs were not a complete JSON object, so nothing was done. Write the call again.".into());
     };
-    let same = before.iter().rev().filter_map(|t| t.of.as_ref()).take_while(|c| c.name == call.name && c.inputs == call.inputs).count();
+    let same = before.iter().rev().take_while(|t| t.role != "user").filter_map(|t| t.of.as_ref()).take_while(|c| c.name == call.name && c.read_inputs().as_ref() == Some(&inputs)).count();
     if same >= CIRCLES && !tool.repeats() {
         return Ready::Wrong("You already asked for exactly this, and the result above is still right. Use it, or do something else.".into());
     }

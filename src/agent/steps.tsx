@@ -84,7 +84,11 @@ export const agentKinds: Record<string, Kind> = {
     now: (s) => t.finding(field(s, 'text') ?? ''),
     line: line((s) => t.found(field(s, 'text') ?? '')),
     together: (all) => t.foundTimes(all.length),
-    more: more((s) => value(s, 'count') !== undefined && t.places(number(s, 'count'), number(s, 'files'))),
+    more: more((s) => {
+      const [from, to, count] = ['from', 'to', 'count'].map((key) => number(s, key)) as [number, number, number]
+      if (from && (from > 1 || to < count)) return t.matches(from, to, count)
+      return value(s, 'count') !== undefined && t.places(count, number(s, 'files'))
+    }),
   },
   edit_file: files(t.changing, (s) => t.changed(path(s)), t.changedAll),
   write_file: { ...files(t.writing, wrote, t.madeAll), together: (all) => (all.every((s) => field(s, 'kind') === 'new') ? t.madeAll : t.changedAll)(paths(all)) },

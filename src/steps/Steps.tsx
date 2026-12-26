@@ -37,7 +37,8 @@ function Group({ steps, wrote }: { steps: Step[]; wrote?: string }) {
   const words = s.state === 'running' ? doing : s.state === 'stopped' ? `${doing}, ${t.stopped}` : steps.length > 1 ? kind.together!(steps) : kind.line(s)
   const inside = steps.length > 1 ? steps.map((one) => <Group key={one.id} steps={[one]} />) : kind.more?.(s)
   const more = wrote ? <>{inside}<Thoughts words={wrote} now={false} /></> : inside
-  return <Row icon={icon} words={words} more={more} />
+  const reused = steps.filter((one) => value(one, 'reused') === true).length
+  return <Row icon={icon} words={reused ? <>{words} · {t.reused(reused)}</> : words} more={more} />
 }
 
 interface Part {
