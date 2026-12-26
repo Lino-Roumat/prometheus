@@ -154,7 +154,8 @@ pub fn replace(words: &str, old: &str, new: &str, every: bool) -> Result<(String
         return Ok((words.replace(&old, &new), found));
     }
     if found > 1 {
-        return Err(format!("old_text is there {found} times. Give more of the lines around it so only one fits, or set every to true."));
+        let lines = words.match_indices(&old).take(6).map(|(at, _)| words[..at].matches('\n').count() + 1);
+        return Err(ambiguous(found, lines));
     }
     loosely(words, &old, &new)
 }
@@ -184,6 +185,12 @@ fn places(lines: &[&str], wanted: &[&str]) -> Vec<usize> {
     (0..(lines.len() + 1).saturating_sub(wanted.len())).filter(|at| wanted.iter().zip(&lines[*at..]).all(|(w, l)| w.trim() == l.trim())).collect()
 }
 
+/// Give the model precise places to inspect. Never choose between ambiguous edits for it.
+fn ambiguous(count: usize, lines: impl Iterator<Item = usize>) -> String {
+    let first = lines.take(6).map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
+    format!("old_text is there {count} times. Matching lines include {first}. Read the surrounding lines with read_file and include enough in old_text to identify one match. Nothing changed.")
+}
+
 fn loosely(words: &str, old: &str, new: &str) -> Result<(String, usize), String> {
     let lines: Vec<&str> = words.split('\n').collect();
     let wanted: Vec<&str> = old.trim_matches('\n').split('\n').collect();
@@ -199,7 +206,7 @@ fn loosely(words: &str, old: &str, new: &str) -> Result<(String, usize), String>
             Ok((out.join("\n"), 1))
         }
         [] => Err(format!("old_text is not in the file.{}", closest(&lines, &wanted))),
-        _ => Err(format!("old_text fits {} places. Give more of the lines around it so only one fits.", places.len())),
+        _ => Err(ambiguous(places.len(), places.iter().map(|n| n + 1))),
     }
 }
 

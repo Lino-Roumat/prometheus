@@ -164,3 +164,61 @@ async fn a_slow_tool_lets_others_use_the_model() {
     assert_eq!(states(&t.chat(&slow).await["messages"][1]), [("slow", "running")]);
     assert_eq!(t.done(&slow).await["state"], "done");
 }
+
+#[tokio::test]
+async fn one_batch_reads_once_and_keeps_each_call_id() {
+    for (app, model) in [("strata", QWEN), ("ollama", SMALL)] {
+        let (t, tool) = trial(&[app]).await;
+        let batch = [r#"look_up {"word":"tides"}"#; 8].join(" + ");
+        let id = t.ask(None, model, &format!("Use: {batch}")).await;
+        let m = t.done(&id).await;
+        assert_eq!(tool.begun.load(SeqCst), 1);
+        assert_eq!(states(&m), [("tides", "done"); 8]);
+        assert_eq!(m["steps"][7]["shown"]["reused"], true);
+        let all = t.world.state.questions(app);
+        let messages = all.last().unwrap()["messages"].as_array().unwrap();
+        let results: Vec<_> = messages.iter().filter(|v| v["role"] == "tool").collect();
+        assert_eq!(results.len(), 8);
+        assert_eq!(results.iter().filter(|r| r["content"] == "all about tides").count(), 1);
+        if app == "strata" {
+            let calls = messages.iter().find_map(|m| m["tool_calls"].as_array()).unwrap();
+            assert_eq!(calls.len(), 8);
+            for (call, result) in calls.iter().zip(results) {
+                assert_eq!(call["id"], result["tool_call_id"]);
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn large_batches_keep_their_order_without_starting_everything_at_once() {
+    let (t, tool) = trial(&["strata"]).await;
+    let batch = (0..12).map(|i| format!(r#"look_up {{"word":"item{i}"}}"#)).collect::<Vec<_>>().join(" + ");
+    let id = t.ask(None, QWEN, &format!("Use: {batch}")).await;
+    let m = t.done(&id).await;
+    assert_eq!(tool.begun.load(SeqCst), 12);
+    assert_eq!(tool.most.load(SeqCst), 4);
+    for (n, (name, state)) in states(&m).iter().enumerate() {
+        assert_eq!((*name, *state), (format!("item{n}").as_str(), "done"));
+    }
+}
+
+#[tokio::test]
+async fn a_duplicate_failed_lookup_stays_failed_and_can_be_retried() {
+    let (t, tool) = trial(&["strata"]).await;
+    let id = t.ask(None, QWEN, r#"Use: look_up {"word":"missing"} + look_up { "word" : "missing" }"#).await;
+    assert_eq!(states(&t.done(&id).await), [("missing", "failed"); 2]);
+    assert_eq!(tool.begun.load(SeqCst), 1);
+    t.ask(Some(&id), QWEN, r#"Use: look_up {"word":"missing"}"#).await;
+    t.done(&id).await;
+    assert_eq!(tool.begun.load(SeqCst), 2);
+}
+
+#[tokio::test]
+async fn alternating_read_loops_stop_before_the_round_limit() {
+    let (t, tool) = trial(&["strata"]).await;
+    let pair = r#"look_up {"word":"sea"} then look_up {"word":"sky"}"#;
+    let id = t.ask(None, QWEN, &format!("Use: {}", [pair; 6].join(" then "))).await;
+    t.done(&id).await;
+    assert_eq!(tool.begun.load(SeqCst), 6);
+}

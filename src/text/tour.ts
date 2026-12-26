@@ -12,8 +12,10 @@ export const tour = {
   done: 'Done',
   notes: 'Read more',
 
-  max: {
-    units: ['Max checks the units', 'Max now keeps votes for 5 minutes separate from votes for 5 hours. Signs, percentages and comparison symbols also count.'],
+  agent: {
+    read: ['Fewer repeated reads', 'When a model asks for the same file twice in one batch, Prometheus reads it once. Open the steps under an answer to see which results it reused.'],
+    find: ['Pick up the search where it stopped', 'Your model can ask for the next set of matches in a big project. On long lines, it sees the part around the words it searched for.'],
+    sample: 'recipe',
   },
 
   links: {
@@ -27,12 +29,5 @@ export const tour = {
     all: ['Deleting a project deletes all of it', 'Its chats, creations, files, instructions and memory now go with it. Before you confirm, you see what goes. A linked folder on your PC always stays.'],
     /** The project in the picture. */
     sample: 'Old game',
-  },
-
-  files: {
-    online: ['Switching to an online model', 'After a local reply, online chat starts with your next message. You can still read earlier messages here. Include any details you want the new model to see.'],
-    history: ['Your export keeps more', 'When you export your data in Settings, the ZIP now includes earlier versions of project files and values saved inside interactive files.'],
-    /** What the picture shows. */
-    names: ['roadmap.html', 'Act 1.md', 'Act 2.md'],
   },
 } as const

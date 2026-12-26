@@ -177,6 +177,17 @@ impl Tool for ReadFile {
     }
 }
 
+/// Show the match itself, even in the middle of a long generated line.
+fn excerpt(line: &str, start: usize, end: usize) -> String {
+    let first = line[..start].char_indices().rev().nth(59).map_or(0, |(n, _)| n);
+    let at = line[first..].char_indices().nth(240).map_or(line.len(), |(n, _)| first + n);
+    let right = if end > at { line[start..].char_indices().nth(240).map_or(line.len(), |(n, _)| start + n) } else { at };
+    let left = if end > at { start } else { first };
+    let prefix = if left > 0 { "…" } else { "" };
+    let suffix = if right < line.len() { "…" } else { "" };
+    format!("{prefix}{}{suffix}", line[left..right].trim())
+}
+
 pub struct FindText(pub Arc<Session>);
 
 #[async_trait]
@@ -186,6 +197,7 @@ impl Tool for FindText {
             "text": { "type": "string", "description": "The words to look for" },
             "folder": { "type": "string", "description": "Where to look. Leave out for the whole project." },
             "pattern": { "type": "string", "description": "Only in files that fit, such as *.ts" },
+            "from_match": { "type": "integer", "minimum": 1, "description": "First matching line to return. Use the continuation from the preceding search." },
             "regex": { "type": "boolean", "description": "Set to true when text is a regular expression" },
         });
         spec("find_text", "Finds words in the files of the project, and gives the file, the line number and the line.", inputs, &["text"])
@@ -206,6 +218,7 @@ impl Tool for FindText {
         if asked.trim().is_empty() {
             return Outcome::failed("Give the text to look for.", shown);
         }
+        let start = number(&inputs, "from_match").unwrap_or(1).max(1);
         let as_regex = inputs["regex"] == true || inputs["regex"] == "true";
         let (wanted, room) = (word(&inputs, "pattern").to_string(), at.room);
         let (from, root) = (place.path.clone(), if place.inside { self.0.folder.root.clone() } else { place.path.clone() });
@@ -216,8 +229,13 @@ impl Tool for FindText {
             let same_case = source.chars().any(char::is_uppercase);
             let look = RegexBuilder::new(&source).case_insensitive(!same_case).size_limit(1 << 20).build().map_err(|e| format!("This is not a regular expression: {e}"))?;
             let (mut out, mut hits, mut files, mut secret) = (String::new(), 0, 0, vec![]);
-            let files_in = if from.is_file() { vec![(from.clone(), false)] } else { walk(&from, None).collect() };
-            for (path, _) in files_in.into_iter().filter(|(_, dir)| !dir) {
+            let mut shown = 0;
+            let files_in: Box<dyn Iterator<Item = (PathBuf, bool)>> = if from.is_file() {
+                Box::new(std::iter::once((from, false)))
+            } else {
+                Box::new(walk(&from, None))
+            };
+            for (path, _) in files_in.filter(|(_, dir)| !dir) {
                 let name = slashes(path.strip_prefix(&root).unwrap_or(&path));
                 if only.as_ref().is_some_and(|o| !o.matched(&name, false).is_whitelist()) || path.metadata().is_ok_and(|m| m.len() > BIGGEST / 4) {
                     continue;
@@ -228,26 +246,35 @@ impl Tool for FindText {
                 }
                 let Ok(text) = Text::read(&path, &name) else { continue };
                 let before = hits;
-                for (n, line) in text.words.lines().enumerate().filter(|(_, l)| look.is_match(l)) {
+                for (n, line) in text.words.lines().enumerate() {
+                    let Some(hit) = look.find(line) else { continue };
                     hits += 1;
-                    if out.len() < room {
-                        let short: String = line.trim().chars().take(240).collect();
+                    if hits >= start && out.len() < room {
+                        shown += 1;
+                        let short = excerpt(line, hit.start(), hit.end());
                         out.push_str(&format!("{name}:{}: {short}\n", n + 1));
                     }
                 }
                 files += (hits > before) as usize;
             }
-            Ok((out, hits, files, secret))
+            Ok((out, hits, files, secret, shown))
         });
-        let (mut out, hits, files, secret) = match found.await {
+        let (mut out, hits, files, secret, sent) = match found.await {
             Ok(f) => f,
             Err(e) => return Outcome::failed(e, shown),
         };
         (shown["count"], shown["files"]) = (json!(hits), json!(files));
         if hits == 0 {
             out = "Nothing was found.\n".into();
-        } else if out.lines().count() < hits {
-            out.push_str(&format!("[{hits} lines in {files} files fit. These are the first.]\n"));
+        } else if start > hits {
+            out = format!("[Only {hits} matching lines. Search again from_match 1.]\n");
+        } else {
+            let last = start - 1 + sent;
+            shown["from"] = json!(start);
+            shown["to"] = json!(last);
+            if last < hits {
+                out.push_str(&format!("[Matches {start} to {last} of {hits} in {files} files. Repeat this search with from_match {}.]\n", last + 1));
+            }
         }
         if !secret.is_empty() {
             out.push_str(&format!("[Not looked at, because they may hold passwords: {}]", secret.join(", ")));

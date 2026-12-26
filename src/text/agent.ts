@@ -24,6 +24,7 @@ export const agent = {
     finding: (words: string) => `Looking for “${words}”`,
     found: (words: string) => `Looked for “${words}”`,
     foundTimes: (n: number) => `Searched the project ${n} times`,
+    matches: (from: number, to: number, count: number) => `Matches ${from} to ${to} of ${count}`,
     places: (n: number, files: number) => (n ? `${count(n, 'place')} in ${count(files, 'file')}` : 'It is nowhere in the project'),
     changing: (path: string) => `Changing ${nameOf(path)}`,
     changed: (path: string) => `Changed ${nameOf(path)}`,

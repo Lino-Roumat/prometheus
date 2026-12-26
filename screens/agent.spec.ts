@@ -128,3 +128,14 @@ test('programs are run only after they were turned on', async ({ page, open }) =
   await row.click()
   await expect(row).not.toBeChecked()
 })
+
+test('the steps distinguish a reused read from a second disk read', async ({ page, open }) => {
+  await open('strata')
+  await boat(page)
+  const read: Use = ['read_file', { path: 'src/sail.js' }]
+  await ask(page, uses([read, read]))
+  await answer(page).getByRole('button', { name: /Worked for/ }).click()
+  const steps = answer(page).locator('.steps')
+  await steps.getByRole('button', { name: /Read sail.js · Reused one result/ }).click()
+  await expect(steps.locator('.step-more .step')).toHaveCount(2)
+})

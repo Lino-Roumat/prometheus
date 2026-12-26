@@ -60,7 +60,7 @@ fn bare(q: &str) -> &str {
 /// core/src/chat/prompt.rs. The question before it is still the one to answer.
 fn is_aside(m: &Value) -> bool {
     let said = bare(m["content"].as_str().unwrap_or(""));
-    ["Now answer my question", "Your call of ", "You were cut off", "That was the last step", "My answers:", "I have answered your questions"].iter().chain(&max::ASIDES).any(|a| said.starts_with(a))
+    ["Now answer my question", "Your call of ", "You were cut off", "That was the last step", "These calls keep repeating", "My answers:", "I have answered your questions"].iter().chain(&max::ASIDES).any(|a| said.starts_with(a))
 }
 
 /// More than a model with this memory can hold, counted less kindly than Prometheus does.

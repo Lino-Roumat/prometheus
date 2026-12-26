@@ -163,7 +163,7 @@ Every version comes with a little tour that shows what is new inside the app, al
 1. Put its words in `src/text/tour.ts`: for each stop a title and a sentence or two, about what the person can do now.
 2. Add the version at the top of `src/tour/tours.ts`, with one to five stops, the most important first. Each stop needs one of these:
    - `at` points at a part of the app that everybody has. Give that part `data-tour="name"`, and name the page it is on in `go`.
-   - `picture` is for what isn't there for everybody, such as an answer or a card that asks. Make it from the app's own parts with sample words, as in `src/tour/max.tsx`, so it always looks like the real thing. It can't be clicked.
+   - `picture` is for what isn't there for everybody, such as an answer or a card that asks. Make it from the app's own parts with sample words, as in `src/tour/agent.tsx`, so it always looks like the real thing. It can't be clicked.
 3. Take the oldest tour away when there are more than three, with its words and pictures.
 4. Look at every stop in light, in dark, in a small window and on a phone.
 
@@ -185,3 +185,7 @@ The installer never suggests to uninstall. `src-tauri/installer.nsh` makes it go
 `scripts/try-installer.ps1` tries all of that on a real Windows: over the version that is published, at a start, with the button, and asked for the way a phone does.
 
 An older version can't open data that a newer one upgraded. To go back, close Prometheus, keep the data folder somewhere else, put the copy made before the update in its place as `prometheus.db`, and install the older version. Turn "Update by itself" off, or it updates again.
+
+## Comparing coding agents
+
+The [local comparison guide](scripts/agent-bench.md) covers four repeatable maintenance tasks. Keep the model and permissions fixed. The scorer compares the resulting files and records elapsed time. The scripted regression tests in `trial/tests/tools.rs` and `trial/tests/agent.rs` separately measure tool execution and file handling with simulated providers.
