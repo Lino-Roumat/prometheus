@@ -56,6 +56,17 @@ impl Store {
         Ok(true)
     }
 
+    /// Stream previous contents oldest first, keeping just one version in memory.
+    pub(crate) fn export_versions(&self, file: &str, mut save: impl FnMut(&str, &str, i64, &str) -> Result<()>) -> Result<()> {
+        let db = self.db();
+        let mut q = db.prepare_cached("SELECT id, answer_id, created_at, text FROM file_versions WHERE file_id = ?1 ORDER BY rowid")?;
+        let mut rows = q.query([file])?;
+        while let Some(r) = rows.next()? {
+            save(&r.get::<_, String>(0)?, &r.get::<_, String>(1)?, r.get(2)?, &r.get::<_, String>(3)?)?;
+        }
+        Ok(())
+    }
+
     /// What a file said in an older version, counted from 0, the oldest.
     pub fn older_words(&self, file: &str, n: i64) -> Result<String> {
         Ok(self.db().query_row("SELECT text FROM file_versions WHERE file_id = ?1 ORDER BY rowid LIMIT 1 OFFSET ?2", params![file, n], |r| r.get(0))?)

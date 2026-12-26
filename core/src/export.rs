@@ -19,10 +19,16 @@ fn file_name(wanted: &str, ending: &str, used: &mut HashSet<String>) -> String {
         "" => "Untitled",
         c => c,
     };
-    let mut name = format!("{clean}{ending}");
+    let base = clean.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let device = matches!(base.as_str(), "CON" | "NUL" | "PRN" | "AUX" | "CONIN$" | "CONOUT$")
+        || base.strip_prefix("COM").or_else(|| base.strip_prefix("LPT")).is_some_and(|s| s.len() == 1 && s.as_bytes()[0].is_ascii_digit());
+    let prefix = if device { "_" } else { "" };
+    let ending: String = ending.chars().filter(|c| !c.is_control() && !r#"<>:"/\|?*"#.contains(*c)).take(40).collect();
+    let ending = ending.trim_end_matches(['.', ' ']);
+    let mut name = format!("{prefix}{clean}{ending}");
     let mut n = 2;
     while !used.insert(name.to_lowercase()) {
-        name = format!("{clean} ({n}){ending}");
+        name = format!("{prefix}{clean} ({n}){ending}");
         n += 1;
     }
     name
@@ -77,7 +83,7 @@ fn zip_error(e: impl std::fmt::Display) -> Problem {
 /// Returns how many chats were written.
 pub fn write(store: &Store, to: &Path) -> Result<usize> {
     let mut part = tempfile::NamedTempFile::new_in(to.parent().unwrap_or(Path::new(".")))?;
-    let count = write_all(store, part.as_file_mut())?;
+    let count = write_all(&store.snapshot()?, part.as_file_mut())?;
     part.as_file().sync_all()?;
     part.persist(to).map_err(|e| e.error)?;
     Ok(count)
@@ -111,10 +117,25 @@ fn write_all(store: &Store, to: &mut File) -> Result<usize> {
         }
         groups.push((format!("{folder}/Files"), p.files.clone()));
     }
+    let mut history = std::collections::BTreeMap::new();
+    let mut exported = HashSet::new();
     for (folder, files) in groups {
         let mut used = HashSet::new();
         for f in files {
             let file = store.file(&f.id)?;
+            if exported.insert(f.id.clone()) {
+                let kept = store.kept(&format!("file/{}", f.id))?;
+                let mut versions = vec![];
+                store.export_versions(&f.id, |id, answer, created, words| {
+                    let path = format!("FileHistory/{}/{}.txt", exported.len(), versions.len() + 1);
+                    add(path.clone(), words.as_bytes())?;
+                    versions.push(json!({ "id": id, "answerId": answer, "createdAt": created, "path": path }));
+                    Ok(())
+                })?;
+                if !versions.is_empty() || !kept.is_empty() {
+                    history.insert(f.id.clone(), json!({ "versions": versions, "kept": kept }));
+                }
+            }
             let (stem, ending) = f.name.rsplit_once('.').map_or((f.name.as_str(), String::new()), |(s, e)| (s, format!(".{e}")));
             // the words of a PDF or a zip are kept, not the PDF or the zip
             let ending = if file.zip.is_some() || file.text.is_some() && file.mime == "application/pdf" { format!("{ending}.txt") } else { ending };
@@ -127,7 +148,7 @@ fn write_all(store: &Store, to: &mut File) -> Result<usize> {
     if !memory.is_empty() {
         add("Memory.md".into(), facts(&memory, &projects).as_bytes())?;
     }
-    add("everything.json".into(), serde_json::to_string_pretty(&json!({ "format": 1, "chats": all, "projects": projects, "memory": memory, "creations": store.creations()?, "settings": store.settings()? }))?.as_bytes())?;
+    add("everything.json".into(), serde_json::to_string_pretty(&json!({ "format": 1, "fileHistory": history, "chats": all, "projects": projects, "memory": memory, "creations": store.creations()?, "settings": store.settings()? }))?.as_bytes())?;
     zip.finish().map_err(zip_error)?;
     Ok(chats.len())
 }
@@ -141,6 +162,8 @@ mod tests {
         let mut used = HashSet::new();
         assert_eq!(file_name("Why? a/b: \"c\"", ".md", &mut used), "Why a b c.md");
         assert_eq!(file_name("why a b c", ".md", &mut used), "why a b c (2).md");
+        assert_eq!(file_name("CON", ".md", &mut used), "_CON.md");
+        assert_eq!(file_name("lpt1", ".bad?", &mut used), "_lpt1.bad");
         assert_eq!(file_name("...", ".md", &mut used), "Untitled.md");
     }
 }

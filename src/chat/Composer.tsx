@@ -26,6 +26,7 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
   const [sending, setSending] = useState(false)
   const opening = useApp((s) => s.opening)
   const model = useApp(chosenModel)
+  const afterLocal = useApp((s) => !!chatId && s.open?.chat.id === chatId && s.open.messages.at(-1)?.place === 'local')
   const busy = useApp((s) => !!chatId && s.busy.includes(chatId))
   const folder = useApp((s) => projectOf(s, projectId ?? s.open?.chat.projectId)?.folder)
   const sharesOut = useApp((s) => main || !!(chatId && s.open?.chat.main))
@@ -95,6 +96,7 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
           {reading > 0 && <span className="muted">{text.box.reading}</span>}
         </div>
       )}
+      {afterLocal && model?.place === 'cloud' && !busy && <p className="cannot" role="status">{text.box.cloudStart}</p>}
       {cannot && <p className="cannot">{cannot(model.name)}</p>}
       <textarea
         ref={area} disabled={opening} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : asks ? text.cards.ask.instead : question ? text.agent.ask.instead : placeholder} value={draft.words}

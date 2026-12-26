@@ -73,7 +73,7 @@ impl Api {
         for page in 1.. {
             let size = most.min(PAGE);
             let v = self.get(&format!("{path}{sign}per_page={size}&page={page}")).await?;
-            let part = within.map_or(&v, |w| &v[w]).as_array().cloned().unwrap_or_default();
+            let part = within.map_or(&v, |w| &v[w]).as_array().cloned().ok_or_else(|| Problem::new("github_partial"))?;
             let last = part.len() < size;
             out.extend(part);
             if last || out.len() >= most {
@@ -82,6 +82,36 @@ impl Api {
         }
         out.truncate(most);
         Ok(out)
+    }
+
+    /// A partial list must never become a green check. Check the reported total on each page
+    /// and reject duplicate records when new results move the page boundary.
+    pub async fn checks(&self, path: &str, key: &str, identity: &str) -> Result<Vec<Value>> {
+        let partial = || Problem::new("github_partial");
+        let mut out = vec![];
+        let mut seen = std::collections::HashSet::new();
+        let mut expected = None;
+        for page in 1..=30 {
+            let mut v = self.get(&format!("{path}?per_page={PAGE}&page={page}")).await?;
+            let total = v["total_count"].as_u64().ok_or_else(partial)?;
+            if total > 30 * PAGE as u64 || expected.replace(total).is_some_and(|n| n != total) {
+                return Err(partial());
+            }
+            let rows = v[key].as_array_mut().ok_or_else(partial)?;
+            for item in rows.drain(..) {
+                if item[identity].is_null() || !seen.insert(item[identity].to_string()) {
+                    return Err(partial());
+                }
+                out.push(item);
+            }
+            if out.len() as u64 == total {
+                return Ok(out);
+            }
+            if out.len() != page * PAGE || out.len() as u64 > total {
+                return Err(partial());
+            }
+        }
+        Err(partial())
     }
 
     /// What a check wrote. GitHub answers with the address of a file somewhere else, which gets no key.

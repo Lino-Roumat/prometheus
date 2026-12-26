@@ -74,7 +74,7 @@ export const inside = {
       return how === 'archive'
         ? `Out of your lists, but not lost. You find ${it} in the archive, and can bring ${it} back at any time.`
         : ({
-            conversation: `Gone for good, with everything made in ${it}. ${is} in the daily copies of the last seven days.`,
+            conversation: `Gone for good, with everything made in ${it}. ${is} in any daily or pre-update backups made while it existed.`,
             project: 'The instructions, the files and what was remembered about it are gone for good. The chats stay in your list, and the folder on your PC is not touched.',
             creation: `Out of every list for good. The answer that made ${it} stays in its chat.`,
             file: `The project will no longer have ${it}. The original on your PC is not touched.`,
@@ -92,7 +92,7 @@ export const inside = {
     },
     no: (n: number) => (n === 1 ? 'Keep it' : 'Keep them'),
     toCloud: 'Go on with a cloud model?',
-    toCloudWhy: (model: string, service: string) => `${model} runs online. What is said in this chat then goes to ${service} and leaves your PC.`,
+    toCloudWhy: (model: string, service: string) => `${model} runs online. New messages, attachments and project files can go to ${service}. Local replies stay on this device.`,
     toCloudNew: (model: string, service: string) => `${model} runs online. This first message goes to ${service} and leaves your PC.`,
     model: 'Model',
     first: 'First message',

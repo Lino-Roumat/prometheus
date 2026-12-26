@@ -94,7 +94,7 @@ pub fn brought(store: &Store, m: &Message, cloud: bool, room: usize, job: bool) 
             None => "(This one did not finish. The person can go on with it.)".into(),
             Some(a) if stays_here(&a, cloud) => "(This was written by a model on the person's PC, and you run online, so you may not read it.)".into(),
             Some(a) => {
-                let mut chat = store.messages_before(&a.id)?;
+                let mut chat = store.history(&a.id, cloud)?;
                 chat.push(a);
                 result(&chat, (room / done).max(600))
             }

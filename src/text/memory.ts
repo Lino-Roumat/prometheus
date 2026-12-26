@@ -25,7 +25,7 @@ export const memory = {
   onAbout: 'It learns in chats with local models, tells you each time, and you can undo it.',
   offAbout: 'Off. What it already remembers is kept, but not used.',
   cloud: 'Share with cloud models',
-  cloudAbout: 'Off means your memory never leaves this PC.',
+  cloudAbout: 'When off, Prometheus stops adding saved memories to online requests. Previous online messages may still contain them.',
   cloudOnAbout: 'On. Cloud models receive what it remembers with each question.',
   list: 'What it remembers',
   facts: (n: number) => (n === 1 ? '1 fact' : `${n} facts`),
@@ -53,7 +53,7 @@ export const memory = {
   none: 'Nothing here.',
   empty: 'Nothing yet. Prometheus adds useful facts while you chat with a local model, and you can add some yourself.',
   removeAll: 'Delete everything',
-  removeAllAsk: 'Delete everything Prometheus remembers? The daily copies of the last seven days still have it.',
+  removeAllAsk: 'Delete everything Prometheus remembers? It may remain in daily and pre-update backups.',
   removeAllYes: 'Yes, delete it all',
   removed: 'Deleted from memory',
 }
