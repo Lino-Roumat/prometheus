@@ -50,6 +50,7 @@
 - **A long task never outgrows the model.** `core/src/chat/fit.rs` shortens what was found, then puts old rounds in one line each with the question (`journal.rs`), and learns from what the model app counts and refuses. `rounds.rs` keeps a model going that was cut off. Nothing here is written by a model, so nothing is invented.
 - **Max is many answers instead of one** (`core/src/chat/max/`). A model on this PC answers the question 8 times without knowing its other answers, compares them, improves the best one, and looks for mistakes until it finds none. That is up to 40 passes, and each is a step of its own.
   - A model sees mistakes where there are none, and repairing those makes a good answer worse. So a change is only taken when it wins twice against the answer before it, each time in another order (`judge.rs`).
+  - Answers whose last line says the same result are right or wrong together, so votes for them are counted together. On a small model that chose a right answer for one more question of seven than before.
   - Whether a page works can't be seen from reading it. A screen opens each one where nobody sees it, presses its buttons and keys, and says what went wrong (`open.rs`, `src/panel/tryOut.ts`, `core/src/tryout.js`). A page that works goes before one that doesn't.
   - Only the first answer is written with all tools. The others get what it found, and may only calculate, so nothing is sent or changed eight times. What a tool does to the world is its `Deed` in `core/src/tools/mod.rs`. Changes to a project's files, in its folder or in Prometheus, are made once and then looked over (`work.rs`).
   - `calculate` runs a little JavaScript in a closed place without files, programs or internet. It is there because small models get numbers and dates wrong in their head, and check their answers badly without it. Its days have no time zones, so none of them moves. Small JavaScript programs in an answer are run the same way (`max/ran.rs`), because a model guesses what its own program prints.
@@ -159,7 +160,7 @@ Every version comes with a little tour that shows what is new inside the app, al
 1. Put its words in `src/text/tour.ts`: for each stop a title and a sentence or two, about what the person can do now.
 2. Add the version at the top of `src/tour/tours.ts`, with one to five stops, the most important first. Each stop needs one of these:
    - `at` points at a part of the app that everybody has. Give that part `data-tour="name"`, and name the page it is on in `go`.
-   - `picture` is for what isn't there for everybody, such as an answer or a card that asks. Make it from the app's own parts with sample words, as in `src/tour/filing.tsx`, so it always looks like the real thing. It can't be clicked.
+   - `picture` is for what isn't there for everybody, such as an answer or a card that asks. Make it from the app's own parts with sample words, as in `src/tour/max.tsx`, so it always looks like the real thing. It can't be clicked.
 3. Take the oldest tour away when there are more than three, with its words and pictures.
 4. Look at every stop in light, in dark, in a small window and on a phone.
 

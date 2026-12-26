@@ -22,7 +22,6 @@ dialog.tour.lit::backdrop { background: none; }
 .tour-picture > * { flex: none; zoom: .8; }
 .tour-picture > .question { font-size: 1.125rem; line-height: 1.6; }
 .tour-picture button { opacity: 1; }
-.tour-says { display: flex; align-items: center; gap: 14px; font-size: 1.125rem; }
 .tour-window { --edge: 16px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); overflow: hidden; }
 .tour-window > .line { margin: 0; border: 0; }
 .tour-window section { padding: 14px 20px; }

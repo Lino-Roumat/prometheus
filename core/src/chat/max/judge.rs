@@ -81,8 +81,7 @@ impl Max<'_> {
                 break;
             }
         }
-        let count = |at: usize| votes.iter().filter(|(v, _)| *v == at).count();
-        let best = (0..all.len()).rev().max_by_key(|at| count(*at)).unwrap_or(0);
+        let best = elected(&all, &votes.iter().map(|(v, _)| *v).collect::<Vec<_>>());
         let notes = votes.iter().find(|(v, _)| *v == best).map(|(_, said)| said.clone()).unwrap_or_default();
         Ok((all[best].clone(), notes))
     }
@@ -92,7 +91,8 @@ impl Max<'_> {
         let order = order(all.len(), turn);
         let shown: Vec<(&str, Option<String>)> = order.iter().map(|n| (all[*n].as_str(), self.known(&all[*n]))).collect();
         let said = self.pass(json!({ "what": "compare", "n": turn + 1, "of": all.len() }), &words::compare(&shown)).await?;
-        Ok(said.and_then(|s| words::best_in(&s, all.len()).map(|n| (order[n], words::judged(n, &s)))))
+        let results: Vec<_> = shown.iter().map(|(a, _)| words::result(a)).collect();
+        Ok(said.and_then(|s| words::chosen(&s, &results).map(|n| (order[n], words::judged(n, &s)))))
     }
 
     /// Writes it again with these notes. It only counts when it wins against the one before.
@@ -151,6 +151,18 @@ impl Max<'_> {
     }
 }
 
+/// The answer with the most votes. Whoever took another one with the same result agrees. When that is even, the
+/// result that more of the answers have goes first.
+fn elected(all: &[String], votes: &[usize]) -> usize {
+    let results: Vec<_> = all.iter().map(|a| words::result(a)).collect();
+    let count = |at: usize| votes.iter().filter(|v| **v == at).count();
+    let worth = |at: usize| {
+        let agree: Vec<usize> = (0..all.len()).filter(|n| *n == at || results[at].is_some() && results[*n] == results[at]).collect();
+        (agree.iter().map(|n| count(*n)).sum::<usize>(), agree.len(), count(at))
+    };
+    (0..all.len()).rev().max_by_key(|at| worth(*at)).unwrap_or(0)
+}
+
 /// Models like the first one they read, so each time another one is the first, and the direction changes.
 fn order(count: usize, turn: usize) -> Vec<usize> {
     let all = (0..count).map(|n| (n + turn / 2 * count.div_ceil(2)) % count);
@@ -160,6 +172,22 @@ fn order(count: usize, turn: usize) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn votes_for_the_same_result_count_together() {
+        let all: Vec<String> = ["Answer: 14", "Answer: 16", "It is 16.\nAnswer: 16", "Answer: 7", "I counted.\nAnswer: 16"].map(String::from).into();
+        // three different ones, and two of them say 16
+        assert_eq!(elected(&all, &[0, 2, 4]), 2);
+        assert_eq!(elected(&all, &[2, 4, 4]), 4);
+        assert_eq!(elected(&all, &[0, 0, 4]), 0);
+        // nobody agrees with another, or nobody chose
+        assert_eq!(elected(&all, &[0, 3, 4]), 4);
+        assert_eq!(elected(&all, &[]), 1);
+        let texts: Vec<String> = ["One poem", "Another poem", "A third poem"].map(String::from).into();
+        assert_eq!(elected(&texts, &[2, 1, 2]), 2);
+        assert_eq!(elected(&texts, &[2, 1]), 1);
+        assert_eq!(elected(&texts, &[]), 0);
+    }
 
     #[test]
     fn every_order_holds_all_and_begins_with_another() {
