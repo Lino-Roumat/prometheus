@@ -172,10 +172,21 @@ impl GitHub {
         Ok((format!("{head}\n{OTHERS}\n\n{about}\n\n{talk}"), json!({ "title": it["title"], "url": it["html_url"], "pull": is_pull })))
     }
 
+    /// GitHub exposes at most 3,000 paths. Refuse an incomplete review, including when preparing a merge.
+    pub(super) async fn changed_files(&self, repo: &Repo, number: u64, p: &Value) -> Result<Vec<Value>> {
+        let count = p["changed_files"].as_u64().filter(|n| *n <= 3000).ok_or_else(|| Problem::new("github_partial"))?;
+        let files = self.api.list(&format!("/repos/{}/pulls/{number}/files", repo.name), None, 3000).await?;
+        let mut seen = std::collections::HashSet::new();
+        if files.len() as u64 != count || files.iter().any(|f| text(f, "filename").is_empty() || !seen.insert(text(f, "filename"))) {
+            return Err(Problem::new("github_partial"));
+        }
+        Ok(files)
+    }
+
     /// What a pull request changes, one file at a time when it is large.
     pub async fn changes(&self, repo: &Repo, number: u64, file: &str, room: usize) -> Looked {
         let p = self.api.get(&format!("/repos/{}/pulls/{number}", repo.name)).await?;
-        let files = self.api.list(&format!("/repos/{}/pulls/{number}/files", repo.name), None, 1000).await?;
+        let files = self.changed_files(repo, number, &p).await?;
         let shown = json!({ "title": p["title"], "url": p["html_url"], "pull": true, "count": files.len() });
         let line = |f: &Value| format!("{} ({}, +{} -{})", text(f, "filename"), text(f, "status"), f["additions"], f["deletions"]);
         let whole = |f: &Value| format!("{}\n{}", line(f), f["patch"].as_str().unwrap_or("[no text to show]"));
@@ -238,10 +249,10 @@ impl GitHub {
     /// How every test went on one version, and whether some ran more than once.
     pub(super) async fn runs(&self, repo: &Repo, sha: &str) -> Result<(Vec<Value>, bool)> {
         let base = format!("/repos/{}", repo.name);
-        let mut runs = self.api.list(&format!("{base}/commits/{sha}/check-runs"), Some("check_runs"), 100).await?;
+        let mut runs = self.api.checks(&format!("{base}/commits/{sha}/check-runs"), "check_runs", "id").await?;
         // older services report in another way
-        let old = self.api.get(&format!("{base}/commits/{sha}/status")).await?;
-        for s in old["statuses"].as_array().into_iter().flatten() {
+        let old = self.api.checks(&format!("{base}/commits/{sha}/status"), "statuses", "context").await?;
+        for s in &old {
             let end = match text(s, "state") {
                 "success" => json!("success"),
                 "pending" => Value::Null,
@@ -256,7 +267,7 @@ impl GitHub {
     /// Tests can run more than once on the same version, and only the last time counts. Two that have the same
     /// name may belong to different workflows, and then both count. Answers with whether any were taken out.
     async fn sort_out(&self, base: &str, sha: &str, runs: &mut Vec<Value>) -> bool {
-        let flows = self.api.list(&format!("{base}/actions/runs?head_sha={sha}"), Some("workflow_runs"), 100).await.unwrap_or_default();
+        let flows = self.api.list(&format!("{base}/actions/runs?head_sha={sha}"), Some("workflow_runs"), 1000).await.unwrap_or_default();
         let suite = |r: &Value| r["check_suite"]["id"].as_u64();
         let flow = |r: &Value| flows.iter().find(|f| f["check_suite_id"].as_u64() == suite(r))?["workflow_id"].as_u64();
         let all = runs.len();

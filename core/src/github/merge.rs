@@ -114,7 +114,7 @@ impl GitHub {
         if version.is_empty() {
             return Err(Problem::new("github_trouble"));
         }
-        let files = self.api.list(&format!("{base}/pulls/{number}/files"), None, MOST).await?;
+        let files = self.changed_files(repo, number, &p).await?;
         let (runs, _) = self.runs(repo, &version).await?;
         let about = self.api.get(&base).await?;
         let ways = [("allow_merge_commit", "merge"), ("allow_squash_merge", "squash"), ("allow_rebase_merge", "rebase")];
@@ -134,8 +134,8 @@ impl GitHub {
                 waiting: runs.iter().filter(|r| r["conclusion"].is_null()).count(),
                 failed: runs.iter().filter(|r| went_wrong(r)).map(|r| text(r, "name").into()).collect(),
             },
-            more: p["changed_files"].as_u64().unwrap_or(0).saturating_sub(files.len() as u64),
-            files: files.iter().map(one).collect(),
+            more: files.len().saturating_sub(MOST) as u64,
+            files: files.iter().take(MOST).map(one).collect(),
             version,
         })
     }

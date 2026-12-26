@@ -125,7 +125,7 @@ impl Give {
     /// A thread with a job passes on what came with that.
     fn said(&self, answer: &str) -> Result<Said> {
         let mut out = Said::default();
-        let before = self.all.store.messages_before(answer)?;
+        let before = self.all.store.history(answer, self.model.place == Place::Cloud)?;
         let own: Vec<_> = before.iter().filter(|m| m.role == "user" && ![Some(RESULTS), Some(ANSWERS)].contains(&m.written_by.as_deref())).collect();
         for m in &own[own.len().saturating_sub(SAID)..] {
             if m.written_by.as_deref() == Some(JOB) {

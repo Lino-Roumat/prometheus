@@ -54,7 +54,7 @@ struct Inside {
 /// None for work that a model gave out: only the person says what happens to their app.
 pub(crate) fn offered(all: &Answers, chat: &Chat, model: &Model, effort: &str, answer: &str) -> Result<Tools> {
     // a click on an answer says no more than the question it belongs to
-    let asked = all.store.messages_before(answer)?.into_iter().rfind(|m| m.role == "user" && m.written_by.as_deref() != Some(ANSWERS));
+    let asked = all.store.history(answer, model.place == Place::Cloud)?.into_iter().rfind(|m| m.role == "user" && m.written_by.as_deref() != Some(ANSWERS));
     if !model.tools || asked.is_none_or(|q| [Some(JOB), Some(ASKED)].contains(&q.written_by.as_deref())) {
         return Ok(vec![]);
     }
@@ -125,7 +125,7 @@ impl Inside {
         let before = all.len();
         if self.cloud() {
             let local: HashSet<String> = self.store().written_locally()?;
-            all.retain(|c| c.id == self.chat || !local.contains(&c.id));
+            all.retain(|c| !local.contains(&c.id));
         }
         let hidden = before - all.len();
         Ok((all, hidden))
@@ -135,7 +135,7 @@ impl Inside {
     fn chat(&self, name: &str) -> std::result::Result<Chat, String> {
         let (all, hidden) = self.chats().map_err(broke)?;
         if ["", "this", "this one", "this conversation", "this chat", "current"].contains(&plain(name).as_str()) {
-            return all.into_iter().find(|c| c.id == self.chat).ok_or_else(|| "This conversation was deleted.".into());
+            return all.into_iter().find(|c| c.id == self.chat).ok_or_else(|| "This conversation is unavailable to this model.".into());
         }
         let found = one_of("conversation", &self.but_this(all, name), name, |c| (&c.id, &c.title)).cloned();
         found.map_err(|e| if hidden == 0 { e } else { format!("{e} {}", look::hidden(hidden)) })

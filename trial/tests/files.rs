@@ -207,3 +207,27 @@ async fn one_long_project_line_can_be_read_to_its_end() {
     let (_, last) = s.does("show_project_file", json!({ "name": "one.txt", "from_line": 1, "from_char": 200001 })).await;
     assert!(last.ends_with("End of file"));
 }
+
+#[tokio::test]
+async fn export_preserves_file_history_without_the_editing_chat() {
+    use std::io::Read;
+    let s = Shelf::new(&[("game.html", "<p>before</p>")]).await;
+    let file = s.file("game.html").await["id"].as_str().unwrap().to_string();
+    s.t.call("creation_keep", json!({ "id": format!("file/{file}"), "changes": { "score": "42" } })).await;
+    s.does("change_project_file", json!({"name":"game.html","text":"<p>after</p>"})).await;
+    let chats = s.t.call("start", json!({})).await;
+    s.t.call("delete_chat", json!({"id":chats["chats"][0]["id"]})).await;
+    let to = s.t.folder.path().join("all.zip");
+    assert_eq!(s.t.app.export(&to).await.unwrap(), 0);
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&to).unwrap()).unwrap();
+    let mut read = |name: &str| {
+        let mut words = String::new();
+        zip.by_name(name).unwrap().read_to_string(&mut words).unwrap();
+        words
+    };
+    let manifest: Value = serde_json::from_str(&read("everything.json")).unwrap();
+    let history = &manifest["fileHistory"][&file];
+    assert_eq!(history["kept"], json!({ "score": "42" }));
+    assert_eq!(read(history["versions"][0]["path"].as_str().unwrap()), "<p>before</p>");
+    assert_eq!(read("Projects/Ship/Files/game.html"), "<p>after</p>");
+}

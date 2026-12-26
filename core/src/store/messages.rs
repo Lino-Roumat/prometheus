@@ -248,11 +248,20 @@ impl Store {
 
     /// The conversation that leads to a message, without the message itself.
     pub fn messages_before(&self, id: &str) -> Result<Vec<Message>> {
+        self.history(id, false)
+    }
+
+    /// Online requests start after the last local answer. Apply the boundary before
+    /// selecting attachments, replaying tools or handing a task to another chat.
+    pub fn history(&self, id: &str, online: bool) -> Result<Vec<Message>> {
         let db = self.db();
         let mut next = load(&db, id)?.parent_id;
         let mut out = vec![];
         while let Some(id) = next {
             let m = load(&db, &id)?;
+            if online && m.place == Some(Place::Local) {
+                break;
+            }
             next = m.parent_id.clone();
             out.push(m);
         }
