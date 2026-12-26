@@ -3,10 +3,11 @@
 
 import { useEffect, useState } from 'react'
 import { call } from '../host'
-import { findItems, type Item } from '../panel/items'
+import { findItems, type Item, type Version } from '../panel/items'
 import { titleOf, whatIs } from '../panel/Card'
 import { makers } from '../ears'
 import { attempt, useApp } from '../store'
+import type { Held, Wanted } from '../links/types'
 import type { Message } from '../types'
 
 export interface Creation {
@@ -23,20 +24,27 @@ interface Mark { id: string; pinned: boolean; hidden: boolean; deleted?: boolean
 type Change = Partial<Omit<Mark, 'id'>>
 interface Makers {
   /** `copied` is only there because a change needs it. It is listed in the chat it was copied from. */
-  chats: { chatId: string; answers: (Pick<Message, 'id' | 'body' | 'createdAt' | 'steps'> & { copied: boolean; ended: boolean })[] }[]
+  chats: { chatId: string; answers: (Pick<Message, 'id' | 'body' | 'createdAt' | 'steps'> & { copied: boolean; ended: boolean })[]; versions: Held[] }[]
   marked: Mark[]
   next: number | null
 }
 
-/** Code is for reading in its chat. This page is for what can be used or looked at. */
+/** Code is for reading in its chat. The page of creations is for what can be used or looked at. */
 const isShown = (item: Item) => item.kind !== 'code'
+/** What a model or a link can be pointed to. Code without a name of its own is only an example now and then. */
+const canLink = (item: Item) => isShown(item) || (item.named && !!item.name)
 
 function inChats(chats: Makers['chats']): Made[] {
-  return chats.flatMap(({ chatId, answers }) => {
+  return chats.flatMap(({ chatId, answers, versions }) => {
     const when = new Map(answers.map((a) => [a.id, a.createdAt]))
-    const { items } = findItems(answers.map((a) => ({ ...a, role: 'assistant', state: a.ended ? 'done' : 'stopped' }) as unknown as Message), null)
+    const { items } = findItems(answers.map((a) => ({ ...a, role: 'assistant', state: a.ended ? 'done' : 'stopped' }) as unknown as Message), null, versions)
     const own = new Set(answers.filter((a) => !a.copied).map((a) => a.id))
-    return items.filter((item) => isShown(item) && item.versions.some((v) => own.has(v.messageId))).map((item) => ({ item, chatId, at: when.get(item.versions.at(-1)!.messageId)! }))
+    // what came from another chat is listed there, as long as that exists
+    const isHere = ({ held, messageId }: Version) => (held ? held.gone && held.changed && !!held.message : own.has(messageId))
+    return items.filter((item) => canLink(item) && item.versions.some(isHere)).map((item) => {
+      const last = item.versions.at(-1)!
+      return { item, chatId, at: last.held?.at ?? when.get(last.messageId)! }
+    })
   })
 }
 
@@ -57,14 +65,19 @@ async function find(projectId: string, shown: (known: Known, last: boolean) => b
   }
 }
 
+/** Several chats have the same one when the chat it was made in is gone. */
+const newest = (c: Made, n: number, all: Made[]) => !all.some((o, m) => o.item.id === c.item.id && (o.at > c.at || (o.at === c.at && m < n)))
+
 /** Those that were not deleted, the pinned and the newest first. */
 const all = ({ found, marks }: Known): Creation[] =>
   found
+    .filter(newest)
     .filter((c) => !marks.get(c.item.id)?.deleted)
     .map((c) => ({ ...c, pinned: !!marks.get(c.item.id)?.pinned, archived: !!marks.get(c.item.id)?.hidden }))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.at - a.at)
 
-export function useCreations(projectId = '') {
+/** `code` for the code with a name as well. */
+export function useCreations(projectId = '', code = false) {
   const [, draw] = useState(0)
   const [looking, setLooking] = useState(true)
   // a chat that was answered, renamed or deleted
@@ -92,16 +105,20 @@ export function useCreations(projectId = '') {
     for (const { marks } of before.values()) marks.set(id, { ...(marks.get(id) ?? { id, pinned: false, hidden: false }), ...change })
     draw((n) => n + 1)
   }
-  const there = known ? all(known) : []
+  const there = known ? all(known).filter((c) => code || isShown(c.item)) : []
   return { all: there.filter((c) => !c.archived), archived: there.filter((c) => c.archived), looking: looking && !known?.found.length, mark }
 }
 
 /** Tells the core what there is, for a model that looks for something. */
 export function useAnswering() {
   useEffect(() => {
-    const answer = (ask: string) => {
-      const look = find('', (known, last) => {
-        if (last) void attempt(call('creations_found', { ask, all: all(known).map((c) => ({ id: c.item.id, name: titleOf(c.item), kind: whatIs(c.item), chatId: c.chatId, at: c.at, pinned: c.pinned, archived: c.archived })) }))
+    const answer = ({ ask, projectId, whole }: Wanted) => {
+      const about = ({ item, chatId, at, pinned, archived }: Creation) => ({
+        id: item.id, name: titleOf(item), kind: whatIs(item), is: item.kind, language: item.language, chatId, at, pinned, archived,
+        shared: item.versions.some((v) => v.held), content: item.id === whole ? item.versions.at(-1)!.content : null,
+      })
+      const look = find(projectId ?? '', (known, last) => {
+        if (last) void attempt(call('creations_found', { ask, all: all(known).filter((c) => projectId || isShown(c.item)).map(about) }))
         return true
       })
       void attempt(look)
@@ -110,3 +127,6 @@ export function useAnswering() {
     return () => void makers.delete(answer)
   }, [])
 }
+
+/** What a creation says now, as the core keeps it. */
+export const copyOf = ({ item }: Creation) => ({ id: item.id, name: titleOf(item), kind: item.kind, language: item.language, content: item.versions.at(-1)!.content })

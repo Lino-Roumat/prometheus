@@ -212,7 +212,7 @@ try {
   })
 
   await step('opens the pictures of the phone, and goes on without one', async () => {
-    await button(page, 'Add files').click()
+    await button(page, 'Add to your message').click()
     await page.getByRole('dialog').getByRole('button', { name: 'Choose pictures' }).click()
     await until('the pictures are there', () => !inFront().startsWith(APP))
     press('BACK')

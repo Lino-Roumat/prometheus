@@ -5,6 +5,7 @@ import { archive } from './archive'
 import { cards } from './cards'
 import { creations } from './creations'
 import { files } from './files'
+import { links } from './links'
 import { github } from './github'
 import { inside as insideWords } from './inside'
 import { max } from './max'
@@ -36,6 +37,7 @@ export const en = {
   cards,
   creations,
   files,
+  links,
   github,
   did: insideWords,
   max,
@@ -100,7 +102,6 @@ export const en = {
     cloudStart: 'The online model starts here. It can see your new message, new attachments and project files. Earlier messages stay on this device.',
     placeholder: 'Reply',
     label: 'Your message',
-    attach: 'Add files',
     send: 'Send',
     stop: 'Stop',
     remove: (name: string) => `Remove ${name}`,

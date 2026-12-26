@@ -1,5 +1,7 @@
 // The shapes the core sends. They mirror the Rust ones in core/src.
 
+import type { Held, Link, Wanted } from './links/types'
+
 export type Place = 'local' | 'cloud'
 export type Effort = 'off' | 'on' | 'low' | 'medium' | 'high' | 'max'
 
@@ -62,6 +64,7 @@ export interface FileInfo {
   versions?: number
   /** When its words were last changed. Other than before means that there is something new to read. */
   changedAt?: number
+  link?: Link
 }
 
 /** What was found in a zip. Of the last two only the names are kept. */
@@ -98,38 +101,6 @@ export interface Repo {
   archived: boolean
   /** The pull request the folder was last on. */
   pull: { number: number; title: string; branch: string } | null
-}
-
-/** One the person let Prometheus use. */
-export interface RepoOffer {
-  name: string
-  about: string
-  private: boolean
-}
-
-/** How a project's folder stands. Without a repository only `found`: the one it seems to be a copy of. */
-export interface RepoState {
-  branch?: string | null
-  changed?: number
-  unsent?: number
-  found?: string | null
-}
-
-/** What would go to GitHub with a new repository. */
-export interface NewRepoLook {
-  /** The project's folder becomes its copy. */
-  joins: boolean
-  files: object[]
-  kept: string[]
-  mark: string | null
-}
-
-export interface GitHubStatus {
-  /** Null when not connected. */
-  login: string | null
-  web: string
-  /** The page where the person chooses repositories. */
-  choose: string
 }
 
 export interface Memory {
@@ -230,6 +201,8 @@ export interface OpenChat {
   chat: Chat
   messages: Message[]
   running: Progress | null
+  /** What it holds of creations besides its own words, oldest first. */
+  versions: Held[]
 }
 
 export interface Model {
@@ -385,7 +358,8 @@ export type CoreEvent =
   | { type: 'download'; projectId: string; percent: number }
   | { type: 'app'; step: string; now: Apps[string]['now']; trouble: string | null }
   | { type: 'elsewhere' }
-  | { type: 'creations'; ask: string }
+  | ({ type: 'creations' } & Wanted)
+  | { type: 'versions'; chats: string[] }
   | ({ type: 'tryout' } & TryOut)
   | { type: 'phones' }
   | { type: 'update'; update: Update }

@@ -185,7 +185,7 @@ impl Tool for Give {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "start_threads",
-            about: "Shares work out: starts one thread for each job. Threads work by themselves and their results come back to this chat. A thread knows the project's instructions and files and what the person last said here, but none of your answers. The person sees the list first and can say no.".into(),
+            about: "Shares work out: starts one thread for each job. Threads work by themselves and their results come back to this chat. A thread knows the project's instructions and files and what the person last said here. It can open and change what was made in this chat, by its name, but it sees nothing else of your answers. The person sees the list first and can say no.".into(),
             inputs: json!({ "type": "object", "properties": { "threads": { "type": "array", "items": { "type": "object", "properties": {
                 "name": { "type": "string", "description": "Two to five words. The name of a thread that is already there gives that one more to do." },
                 "job": { "type": "string", "description": "Everything it needs: what to do, what was decided here that matters for it, and what its result must hold and how long it should be. Give the job, don't do it here." }

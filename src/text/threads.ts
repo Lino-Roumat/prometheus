@@ -9,7 +9,7 @@ export const threads = {
   unfold: (project: string) => `Show the conversations in ${project}`,
   fold: (project: string) => `Hide the conversations in ${project}`,
   newTitle: 'What should this thread be about?',
-  newAbout: 'It knows the instructions and files of the project, but not what you said in the main chat.',
+  newAbout: 'It knows the instructions and files of the project and what was made in it, but not what you said in the main chat.',
   newPlaceholder: 'Ask anything',
   none: 'Nothing yet. Ask in the message box to begin the main chat, or start a thread for one subject.',
   all: (n: number) => `Show all ${n}`,

@@ -21,7 +21,8 @@ pub struct Attached {
 impl Attached {
     pub fn read(store: &Store, history: &[Message]) -> Result<Attached> {
         let mut out = Attached { files: HashMap::new(), order: vec![], own: false };
-        for m in history {
+        // what an answer opened stands in its steps
+        for m in history.iter().filter(|m| m.role == "user") {
             out.own = false;
             for f in &m.files {
                 let file = store.file(&f.id)?;

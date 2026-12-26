@@ -71,9 +71,9 @@ async function openPage(page: Page): Promise<string[]> {
 
 /** Null when there is nothing to open in it. */
 async function tryOut({ chatId, messageId, body }: TryOut): Promise<string[] | null> {
-  const { messages } = await call<OpenChat>('chat', { id: chatId })
+  const { messages, versions } = await call<OpenChat>('chat', { id: chatId })
   const all = messages.map((m): Message => (m.id === messageId ? { ...m, body, steps: [], state: 'done', problem: null } : m))
-  const { items, places } = findItems(all, null)
+  const { items, places } = findItems(all, null, versions)
   const missed = [...places].some(([ref, p]) => ref.startsWith(messageId) && p.change === 'missed')
   const made = items.filter((i) => (i.kind === 'web' || i.kind === 'diagram') && i.versions.at(-1)!.messageId === messageId).slice(0, PAGES)
   if (!made.length) return missed ? [t.missed] : null

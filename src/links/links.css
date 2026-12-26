@@ -1,0 +1,8 @@
+/* The + of the message box, and the list to choose from. */
+.menu.plus-menu { left: 0; right: auto; width: 19rem; }
+.plus-menu .way { min-height: 3.25rem; }
+.plus-menu .way small { display: block; }
+.link-list h3 { padding: 12px 1.5rem 6px; font-size: .8125rem; font-weight: 400; color: var(--mu); }
+.link-list .item > :is(svg, small) { flex: none; }
+.link-list .item .name { overflow-wrap: anywhere; }
+[data-on='phone'] .link-list h3 { padding-inline: var(--edge); }

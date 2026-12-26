@@ -22,6 +22,8 @@ pub enum Back {
     NewFile { project: String, file: String },
     /// Everything one answer changed in a file, so several steps may hold the same.
     File { file: String, version: String },
+    /// Everything one answer changed in a creation from another chat. This is the file with that version.
+    Version { version: String },
     /// A fact that was added, changed or forgotten.
     Facts { before: Vec<Memory>, now: Option<Memory> },
     Creation { id: String, before: CreationMark, now: CreationMark },
@@ -141,6 +143,11 @@ async fn take(all: &Answers, back: Back) -> Result<()> {
         }
         Back::File { file, version } => {
             if !store.take_back_file(&file, &version)? {
+                return Err(late());
+            }
+        }
+        Back::Version { version } => {
+            if !store.take_back_version(&version)? {
                 return Err(late());
             }
         }

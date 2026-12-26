@@ -5,6 +5,7 @@ mod changes;
 mod chats;
 mod creations;
 mod files;
+mod links;
 mod memory;
 mod messages;
 mod projects;
@@ -19,6 +20,7 @@ mod zipped;
 pub use chats::{Chat, ChatChange, NewChat};
 pub use creations::CreationMark;
 pub use files::{FileInfo, NewFile, StoredFile};
+pub use links::{Act, Copy, Link};
 pub use memory::{Fact, Kind, Lesson, Memory, MemoryStep};
 pub use messages::{FilesLeft, Finish, Message, NewAnswer, NewQuestion, State, Usage};
 pub use projects::{Project, ProjectChange, Pull, Repo};
@@ -34,7 +36,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Each entry upgrades the data by one version. Only ever add to the end.
-const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql"), include_str!("steps.sql"), include_str!("web.sql"), include_str!("agent.sql"), include_str!("github.sql"), include_str!("usage.sql"), include_str!("creations.sql"), include_str!("threads.sql"), include_str!("archive.sql"), include_str!("files.sql")];
+const UPGRADES: &[&str] = &[include_str!("schema.sql"), include_str!("projects.sql"), include_str!("memory.sql"), include_str!("steps.sql"), include_str!("web.sql"), include_str!("agent.sql"), include_str!("github.sql"), include_str!("usage.sql"), include_str!("creations.sql"), include_str!("threads.sql"), include_str!("archive.sql"), include_str!("files.sql"), include_str!("links.sql")];
 
 /// Settings the app keeps for itself, such as the models last seen in a closed app.
 pub const PRIVATE: &str = "seen:";
@@ -148,6 +150,7 @@ fn validate(db: &Connection) -> Result<()> {
         "SELECT chats.main, chats.branch_of, messages.copy_of, messages.brings, messages.said, jobs.brought FROM chats, messages, jobs",
         "SELECT chats.archived, projects.archived, creations.deleted FROM chats, projects, creations",
         "SELECT files.changed_at, file_versions.text, file_kept.value FROM files, file_versions, file_kept",
+        "SELECT creation_id, chat_id, answer_id, act FROM links",
     ];
     for sql in required.iter().take(have as usize) {
         if let Err(e) = db.prepare(sql) {

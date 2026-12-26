@@ -1,3 +1,4 @@
+use super::links::{self, Link};
 use super::zipped::{Zip, ZIP};
 use super::{new_id, Store};
 use crate::problem::{Problem, Result};
@@ -24,6 +25,9 @@ pub struct FileInfo {
     /// When its words were last changed. Other than before means that there is something new to read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changed_at: Option<i64>,
+    /// Where it came from, when it was not from the person's PC.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<Link>,
 }
 
 fn is_none(n: &i64) -> bool {
@@ -96,9 +100,10 @@ impl Store {
     }
 
     pub fn file(&self, id: &str) -> Result<StoredFile> {
-        let mut file = self.db().query_row("SELECT id, name, kind, size, mime, text, data, changed_at, (SELECT count(*) FROM file_versions WHERE file_id = files.id) FROM files WHERE id = ?1", [id], |r| {
+        let sql = format!("SELECT f.id, f.name, f.kind, f.size, f.mime, f.text, f.data, f.changed_at, (SELECT count(*) FROM file_versions WHERE file_id = f.id), {} FROM files f LEFT JOIN links l ON l.file_id = f.id WHERE f.id = ?1", links::COLUMNS);
+        let mut file = self.db().query_row(&sql, [id], |r| {
             Ok(StoredFile {
-                info: FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: None, changed_at: r.get(7)?, versions: r.get(8)? },
+                info: FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: None, changed_at: r.get(7)?, versions: r.get(8)?, link: links::read(r, 9)? },
                 mime: r.get(4)?,
                 text: r.get(5)?,
                 data: r.get(6)?,
@@ -140,12 +145,13 @@ const ABOUT: &str = "f.id, f.name, f.kind, f.size,
 
 fn info(r: &Row) -> rusqlite::Result<FileInfo> {
     let (read, left): (Option<i64>, Option<i64>) = (r.get(4)?, r.get(5)?);
-    Ok(FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: read.zip(left).map(|(read, left)| (read, read + left)), versions: r.get(6)?, changed_at: r.get(7)? })
+    Ok(FileInfo { id: r.get(0)?, name: r.get(1)?, kind: r.get(2)?, size: r.get(3)?, inside: read.zip(left).map(|(read, left)| (read, read + left)), versions: r.get(6)?, changed_at: r.get(7)?, link: links::read(r, 8)? })
 }
 
 pub(super) fn of_message(db: &Connection, message_id: &str) -> Result<Vec<FileInfo>> {
     let mut q = db.prepare_cached(&format!(
-        "SELECT {ABOUT} FROM message_files m JOIN files f ON f.id = m.file_id WHERE m.message_id = ?1 ORDER BY m.position",
+        "SELECT {ABOUT}, {} FROM message_files m JOIN files f ON f.id = m.file_id LEFT JOIN links l ON l.file_id = f.id WHERE m.message_id = ?1 ORDER BY m.position",
+        links::COLUMNS,
     ))?;
     let rows = q.query_map([message_id], info)?.collect::<rusqlite::Result<_>>()?;
     Ok(rows)
@@ -153,7 +159,8 @@ pub(super) fn of_message(db: &Connection, message_id: &str) -> Result<Vec<FileIn
 
 pub(super) fn of_project(db: &Connection, project_id: &str) -> Result<Vec<FileInfo>> {
     let mut q = db.prepare_cached(&format!(
-        "SELECT {ABOUT} FROM project_files p JOIN files f ON f.id = p.file_id WHERE p.project_id = ?1 ORDER BY p.created_at, p.rowid",
+        "SELECT {ABOUT}, {} FROM project_files p JOIN files f ON f.id = p.file_id LEFT JOIN links l ON l.file_id = f.id WHERE p.project_id = ?1 ORDER BY p.created_at, p.rowid",
+        links::COLUMNS,
     ))?;
     let rows = q.query_map([project_id], info)?.collect::<rusqlite::Result<_>>()?;
     Ok(rows)
@@ -161,7 +168,8 @@ pub(super) fn of_project(db: &Connection, project_id: &str) -> Result<Vec<FileIn
 
 pub(super) fn of_chat(db: &Connection, chat_id: &str) -> Result<Vec<String>> {
     let mut q = db.prepare("SELECT DISTINCT f.file_id FROM message_files f JOIN messages m ON m.id = f.message_id WHERE m.chat_id = ?1")?;
-    let rows = q.query_map([chat_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let mut rows = q.query_map([chat_id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    rows.extend(links::of_chat(db, chat_id)?);
     Ok(rows)
 }
 
@@ -172,7 +180,9 @@ pub(super) fn attach(db: &Connection, message_id: &str, files: &[String]) -> Res
     Ok(())
 }
 
-const UNUSED: &str = "id NOT IN (SELECT file_id FROM message_files) AND id NOT IN (SELECT file_id FROM project_files)";
+/// A change to a creation stays with it when the chat that made the change is gone.
+const UNUSED: &str = "id NOT IN (SELECT file_id FROM message_files) AND id NOT IN (SELECT file_id FROM project_files)
+    AND id NOT IN (SELECT l.file_id FROM links l JOIN messages m ON m.id = l.answer_id WHERE l.act = 'changed')";
 
 /// Drops those of these files that nothing needs any more. Others may be waiting in a message box.
 pub(super) fn drop_unused(db: &Connection, these: &[String]) -> Result<()> {

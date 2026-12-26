@@ -50,9 +50,15 @@ impl Job {
     pub async fn run(self, stop: CancellationToken, draft: &Mutex<Draft>) {
         let started = Instant::now();
         let mut tools = vec![];
-        let end = match self.offered() {
-            Err(p) => Some(Err(p)),
-            Ok(offered) => {
+        let offered = tokio::select! {
+            biased;
+            _ = stop.cancelled() => None,
+            o = self.offered() => Some(o),
+        };
+        let end = match offered {
+            None => None,
+            Some(Err(p)) => Some(Err(p)),
+            Some(Ok(offered)) => {
                 tools = offered;
                 tokio::select! {
                     biased;
@@ -152,14 +158,14 @@ impl Job {
         Ok(Desk { route, key, turn: Some(turn) })
     }
 
-    fn offered(&self) -> Result<Tools> {
+    async fn offered(&self) -> Result<Tools> {
         if !self.model.tools || self.all.no_tools.lock().unwrap().contains(&self.model.key) {
             return Ok(vec![]);
         }
         let chat = self.all.store.chat(&self.chat)?;
         let mut tools = self.all.toolbox.offered(&chat, &self.model)?;
         tools.extend(cards::offered(&self.all, &self.answer)?);
-        tools.extend(files::offered(&self.all, &chat)?);
+        tools.extend(files::offered(&self.all, &chat, &self.model).await?);
         tools.extend(threads::offered(&self.all, &chat, &self.model, &self.effort)?);
         tools.extend(inside::offered(&self.all, &chat, &self.model, &self.effort, &self.answer)?);
         Ok(tools)

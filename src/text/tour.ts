@@ -14,7 +14,13 @@ export const tour = {
 
   max: {
     units: ['Max checks the units', 'Max now keeps votes for 5 minutes separate from votes for 5 hours. Signs, percentages and comparison symbols also count.'],
-    agree: ['Max chooses better', 'When several of its 8 answers come to the same result, Max now counts them together. So a right answer is lost less often.'],
+  },
+
+  links: {
+    shared: ['What one chat made, all can use', 'Every chat and thread of a project can now open what was made in the others, and change it. The change is there in all of them, with Undo.'],
+    plus: ['Link creations and chats with +', 'The + in the message box now also links a creation or a whole conversation, from any project or from none.'],
+    /** What the picture shows. */
+    page: 'Harbour map',
   },
 
   projects: {

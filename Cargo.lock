@@ -4275,7 +4275,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus"
-version = "1.22.0"
+version = "1.23.0"
 dependencies = [
  "async-trait",
  "keyring",
@@ -4296,7 +4296,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-app"
-version = "1.22.0"
+version = "1.23.0"
 dependencies = [
  "iroh",
  "jni 0.21.1",
@@ -4306,7 +4306,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-core"
-version = "1.22.0"
+version = "1.23.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4334,7 +4334,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-fence"
-version = "1.22.0"
+version = "1.23.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4344,7 +4344,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-line"
-version = "1.22.0"
+version = "1.23.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4355,7 +4355,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-phone"
-version = "1.22.0"
+version = "1.23.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -4378,7 +4378,7 @@ dependencies = [
 
 [[package]]
 name = "prometheus-trial"
-version = "1.22.0"
+version = "1.23.0"
 dependencies = [
  "async-trait",
  "axum",

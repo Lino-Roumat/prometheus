@@ -313,6 +313,7 @@ impl App {
                 answer(())
             }
             "seen_update" => answer(self.updates().seen()),
+            "link_creation" | "link_chat" => self.link_call(name, args),
             _ if name.starts_with("creation") => self.creation_call(name, args),
             _ => self.github_call(name, args).await,
         }

@@ -47,7 +47,10 @@ pub enum Event {
     /// The person changed something on another screen, a phone or the PC, so this one should ask again.
     Elsewhere,
     /// A model looks for something models made, which only a screen can find. It answers with `creations_found`.
-    Creations { ask: String },
+    /// With a project only what was made there, its code too, and of `whole` also what it says.
+    Creations { ask: String, project_id: Option<String>, whole: Option<String> },
+    /// These chats hold another version of a creation now, so a screen that shows one reads it again.
+    Versions { chats: Vec<String> },
     /// Max wants to know whether the pages in this answer work. A screen opens them and answers with `creation_tried`.
     TryOut { ask: String, chat_id: String, message_id: String, body: String },
     /// Something about the phones that may come in changed. Only the PC hears this.
