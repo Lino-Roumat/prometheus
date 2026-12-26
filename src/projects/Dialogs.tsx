@@ -4,11 +4,17 @@ import { openProject, useApp } from '../store'
 import { text } from '../text'
 import type { Chat, Project } from '../types'
 import { Icon } from '../ui/Icon'
-import { Button, Dialog } from '../ui/parts'
+import { Ask, Button, Dialog } from '../ui/parts'
 import { COLOURS, LookPicker, Picture, Tile, type Look } from './Picture'
-import { byName, saveProject } from './state'
+import { byName, deleteProject, saveProject } from './state'
 
 const t = text.projects
+
+/** Says all that goes with a project before it does. */
+export function DeleteProject({ project: p, onClose }: { project: Project; onClose: () => void }) {
+  const chats = useApp((s) => s.chats.filter((c) => c.projectId === p.id).length)
+  return <Ask title={t.removeAsk} about={t.removeAbout(p, chats)} yes={t.remove} onYes={() => void deleteProject(p.id)} onClose={onClose} />
+}
 
 /** Makes a project, or changes its name, the line under it and its picture. */
 export function ProjectDialog({ old, onClose }: { old?: Project; onClose: () => void }) {

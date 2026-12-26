@@ -84,6 +84,10 @@ fn load(db: &Connection, id: &str) -> Result<Project> {
     Ok(p)
 }
 
+fn chats_of(db: &Connection, id: &str) -> Result<Vec<String>> {
+    Ok(db.prepare_cached("SELECT id FROM chats WHERE project_id = ?1 ORDER BY id")?.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+}
+
 fn name(c: &ProjectChange) -> Option<&str> {
     c.name.as_deref().map(str::trim).filter(|n| !n.is_empty())
 }
@@ -137,12 +141,23 @@ impl Store {
         load(&db, id)
     }
 
-    /// Its instructions and files go. Its chats stay, each one as an ordinary chat.
-    pub fn delete_project(&self, id: &str) -> Result<()> {
+    /// The chats in it, the archived ones too.
+    pub fn chats_of(&self, id: &str) -> Result<Vec<String>> {
+        chats_of(&self.db(), id)
+    }
+
+    /// Everything in it goes with it: all of it, or nothing when one part fails. Only if these are the chats it
+    /// has, because nobody agreed to lose another one that came in meanwhile.
+    pub fn delete_project(&self, id: &str, chats: &[String]) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
-        let had: Vec<String> = files::of_project(&tx, id)?.into_iter().map(|f| f.id).collect();
-        tx.execute("UPDATE chats SET main = 0 WHERE project_id = ?1", [id])?;
+        if chats_of(&tx, id)? != chats {
+            return Err(Problem::new("undo_late"));
+        }
+        let mut had: Vec<String> = files::of_project(&tx, id)?.into_iter().map(|f| f.id).collect();
+        for chat in chats {
+            had.extend(Self::drop_chat(&tx, chat)?);
+        }
         tx.execute("DELETE FROM projects WHERE id = ?1", [id])?;
         files::drop_unused(&tx, &had)?;
         tx.commit()?;
@@ -182,5 +197,32 @@ impl Store {
         let p = load(&tx, id)?;
         tx.commit()?;
         Ok(p)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_goes_whole_or_not_at_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("a.db")).unwrap();
+        let p = store.new_project(&ProjectChange { name: Some("Sea".into()), ..ProjectChange::default() }).unwrap().id;
+        store.db().execute_batch(&format!("INSERT INTO chats(id,title,effort,created_at,updated_at,project_id)
+            VALUES ('a','A','off',1,1,'{p}'),('b','B','off',2,2,'{p}'),('c','C','off',3,3,NULL);
+            INSERT INTO words(body,chat_id,message_id) VALUES('tide','a','1'),('tide','c','2');
+            CREATE TRIGGER stop BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT,'stop'); END;")).unwrap();
+        let chats = store.chats_of(&p).unwrap();
+        assert_eq!(chats, ["a", "b"]);
+        assert!(store.delete_project(&p, &chats).is_err());
+        assert_eq!((store.chats().unwrap().len(), store.search("tide").unwrap().len()), (3, 2));
+        store.db().execute_batch("DROP TRIGGER stop").unwrap();
+        // one came in that nobody agreed to lose
+        assert_eq!(store.delete_project(&p, &chats[..1]).unwrap_err().code, "undo_late");
+        assert_eq!(store.chats().unwrap().len(), 3);
+        store.delete_project(&p, &chats).unwrap();
+        assert_eq!(store.chats().unwrap().iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["c"]);
+        assert_eq!(store.search("tide").unwrap().len(), 1);
     }
 }

@@ -6,8 +6,8 @@ import { endMain } from '../threads/state'
 import type { Project } from '../types'
 import { Icon } from '../ui/Icon'
 import { Ask, IconButton, Popover } from '../ui/parts'
-import { ProjectDialog } from './Dialogs'
-import { deleteProject, mainOf, saveProject } from './state'
+import { DeleteProject, ProjectDialog } from './Dialogs'
+import { mainOf, saveProject } from './state'
 
 const t = text.projects
 
@@ -30,7 +30,7 @@ export function ProjectMenu({ project: p }: { project: Project }) {
       </Popover>
       {open === 'name' && <ProjectDialog old={p} onClose={() => setOpen(null)} />}
       {open === 'main' && <Ask title={text.threads.freshAsk} about={text.threads.freshAbout} yes={text.threads.freshYes} onYes={() => void endMain(p.id)} onClose={() => setOpen(null)} />}
-      {open === 'delete' && <Ask title={t.removeAsk} about={t.removeAbout(p.name)} yes={t.remove} onYes={() => void deleteProject(p.id)} onClose={() => setOpen(null)} />}
+      {open === 'delete' && <DeleteProject project={p} onClose={() => setOpen(null)} />}
     </>
   )
 }

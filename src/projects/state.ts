@@ -1,8 +1,9 @@
 // The projects on screen, and what can be done with them.
 
 import { call } from '../host'
+import { drafts } from '../chat/drafts'
 import { addFile } from '../chat/files'
-import { attempt, get, goTo, notify, refreshChats, set, type State } from '../store'
+import { attempt, get, goTo, leave, notify, refreshChats, set, type State } from '../store'
 import type { Chat, Project } from '../types'
 
 export type ProjectChange = Partial<Pick<Project, 'name' | 'about' | 'instructions' | 'icon' | 'colour' | 'pinned' | 'archived'>>
@@ -19,9 +20,14 @@ export async function saveProject(id: string | null, change: ProjectChange): Pro
 }
 
 export async function deleteProject(id: string) {
-  if ((await attempt(call('delete_project', { id }).then(() => true))) === null) return
-  set({ projects: get().projects.filter((p) => p.id !== id) })
-  if (get().projectId === id) goTo('projects')
+  const inside = get().chats.filter((c) => c.projectId === id).map((c) => c.id)
+  // off the screen first, because the answers in its chats are stopped
+  leave((o) => o.chat.projectId === id)
+  if (get().projectId === id || (get().view === 'chat' && !get().open)) goTo('projects')
+  if ((await attempt(call('delete_project', { id }).then(() => true))) !== null) {
+    set({ projects: get().projects.filter((p) => p.id !== id), busy: get().busy.filter((c) => !inside.includes(c)) })
+    for (const words of [id, `new:${id}`, ...inside]) drafts.delete(words)
+  }
   await refreshChats()
 }
 

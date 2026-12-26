@@ -264,7 +264,8 @@ async fn a_project_goes_with_its_main_conversation() {
     let (chat, step) = i.asks("remove_from_prometheus", json!({ "what": "project", "names": ["Boat"], "how": "delete" })).await;
     i.reply(&chat, &step, json!({ "yes": true })).await;
     assert!(i.projects().await.is_empty());
-    assert_eq!(i.0.chat(&main).await["chat"]["projectId"], Value::Null, "its conversations stay");
+    assert_eq!(i.0.code("chat", json!({ "id": main })).await, "not_found", "its conversations go too");
+    assert_eq!(i.0.chat(&chat).await["messages"][1]["steps"][0]["state"], "done");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -75,14 +75,14 @@ export const inside = {
         ? `Out of your lists, but not lost. You find ${it} in the archive, and can bring ${it} back at any time.`
         : ({
             conversation: `Gone for good, with everything made in ${it}. ${is} in the daily copies of the last seven days.`,
-            project: 'The instructions, the files and what was remembered about it are gone for good. The chats stay in your list, and the folder on your PC is not touched.',
+            project: `Gone for good, with all chats in ${it}, everything made in them, the files, the instructions and what was remembered about ${it}. A folder on your PC and a repository on GitHub stay as they are.`,
             creation: `Out of every list for good. The answer that made ${it} stays in its chat.`,
             file: `The project will no longer have ${it}. The original on your PC is not touched.`,
             memory: 'Prometheus will no longer know this. You can still take it back below the answer.',
             connector: 'The sign-in or key is removed from this PC. Your chats stay.',
           })[what] ?? ''
     },
-    here: 'You are in one of these chats now. It closes when it is deleted.',
+    here: (what: string) => (what === 'project' ? 'The chat you are in now belongs to it, and closes when it is deleted.' : 'You are in one of these chats now. It closes when it is deleted.'),
     take: (name: string) => `Include ${name}`,
     about: (a: { at?: number; chats?: number; files?: number; kind?: string; project?: string } | null): string =>
       a ? [a.kind, a.project, a.chats !== undefined && count(a.chats, 'chat'), a.files ? count(a.files, 'file') : '', a.at && when(a.at)].filter(Boolean).join(', ') : '',

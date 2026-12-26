@@ -84,6 +84,19 @@ async fn a_page_opens_and_closes() {
 }
 
 #[tokio::test]
+async fn what_is_open_closes_with_its_project() {
+    let w = Work::new(&[("index.html", "<h1>Boat</h1>")]).await;
+    let step = w.offer(json!({ "name": "Boat race", "page": "index.html" })).await;
+    // another project with the same folder keeps the folder in use
+    let other = w.t.call("save_project", json!({ "name": "Same boat" })).await["id"].clone();
+    w.t.app.set_folder(other.as_str().unwrap(), &w.at).unwrap();
+    w.play(&step).await.unwrap();
+    w.t.call("delete_project", json!({ "id": w.project })).await;
+    assert_eq!(w.told(&step).last().unwrap(), "Closed");
+    assert!(w.at.join("index.html").exists());
+}
+
+#[tokio::test]
 async fn only_what_belongs_to_the_project_can_be_offered() {
     let w = Work::new(&[("index.html", "<script src='https://cdn.example.com/a.js'></script>"), ("game.js", "")]).await;
     fs::write(w.at.join("../away.html"), "").unwrap();

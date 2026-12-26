@@ -52,7 +52,11 @@ export const projects = {
   unpin: 'Unpin',
   remove: 'Delete',
   removeAsk: 'Delete this project?',
-  removeAbout: (name: string) => `“${name}” loses its instructions, its files and what was remembered about it for good. Its chats stay in your list.`,
+  removeAbout: (p: { name: string; folder: string | null; repo: object | null }, chats: number) => [
+    `“${p.name}” will be gone for good, with ${chats ? `${chats === 1 ? 'its chat' : `its ${chats} chats`}, everything made in ${chats === 1 ? 'it' : 'them'}, ` : ''}its files, its instructions and what was remembered about it.`,
+    'It can remain in the daily copies and those made before an update.',
+    p.folder && (p.repo ? 'The folder on your PC and the repository on GitHub stay as they are.' : 'The folder on your PC stays as it is.'),
+  ].filter(Boolean).join(' '),
   move: 'Move to a project',
   moveTitle: 'Move this chat',
   noProject: 'No project',

@@ -47,7 +47,7 @@ export function RemoveCard({ step }: { step: Step }) {
           </li>
         ))}
       </ul>
-      {here && how === 'delete' && <p className="muted">{t.here}</p>}
+      {here && how === 'delete' && <p className="muted">{t.here(what)}</p>}
       <div className="actions">
         <Button kind={how === 'archive' ? 'main' : 'danger'} disabled={!calm || sent || !picked.length} onClick={() => void reply(true)}>{t.yes(what, how, picked.length, items.length)}</Button>
         <Button disabled={!calm || sent} onClick={() => void reply(false)}>{t.no(items.length)}</Button>

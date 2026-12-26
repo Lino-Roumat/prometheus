@@ -6,6 +6,7 @@ mod see;
 mod snapshot;
 #[cfg(test)]
 mod tests;
+mod unused;
 
 pub use restore::{Edited, Report};
 pub use snapshot::Why;

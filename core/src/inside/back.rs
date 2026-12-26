@@ -125,11 +125,12 @@ async fn take(all: &Answers, back: Back) -> Result<()> {
         }
         Back::NewProject { id, now } => {
             let p = store.project(&id)?;
-            let used = !p.files.is_empty() || p.folder.is_some() || store.chats()?.iter().any(|c| c.project_id.as_ref() == Some(&id));
+            let used = !p.files.is_empty() || p.folder.is_some();
             if used || project_as(&p, &now) != now {
                 return Err(late());
             }
-            store.delete_project(&id)?;
+            // refuses when there is a chat in it
+            store.delete_project(&id, &[])?;
         }
         Back::NewFile { project, file } => {
             // it was changed since

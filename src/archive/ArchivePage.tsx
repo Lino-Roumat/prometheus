@@ -54,7 +54,7 @@ export function ArchivePage() {
   const all: [string, Line[]][] = [
     [t.groups.projects, projects.filter((p) => p.archived).sort(byName).map((p) => ({
       id: p.id, name: p.name, about: own.has(chats.filter((c) => c.projectId === p.id).length, p.files.length), icon: <Picture icon={p.icon} colour={p.colour} />,
-      open: () => openProject(p.id), back: () => void archiveProject(p, false), remove: { title: own.removeAsk, about: own.removeAbout(p.name), do: () => void deleteProject(p.id) },
+      open: () => openProject(p.id), back: () => void archiveProject(p, false), remove: { title: own.removeAsk, about: own.removeAbout(p, chats.filter((c) => c.projectId === p.id).length), do: () => void deleteProject(p.id) },
     }))],
     [t.groups.chats, chats.filter((c) => c.archived).map((c) => ({
       id: c.id, name: c.title, about: [inProject(c.projectId), own.when(c.updatedAt)].filter(Boolean).join(', '), icon: <Icon name="speech" />,

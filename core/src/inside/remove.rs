@@ -3,6 +3,7 @@
 use super::back::{bring, Back};
 use super::names::{all_of, mark, one_of, plain};
 use super::{broke, finish, kind, with, Inside};
+use crate::events::Event;
 use crate::problem::Result;
 use crate::store::{Chat, ChatChange, CreationMark, Memory, Project, ProjectChange};
 use crate::tools::{At, Outcome, Tool, ToolSpec};
@@ -131,26 +132,35 @@ impl Remove {
         Ok((found, wrong))
     }
 
+    /// Whether this very conversation goes when that does.
+    fn holds_me(&self, what: &str, line: &Line) -> bool {
+        let me = &self.0;
+        match what {
+            "conversation" => line.id == me.chat,
+            "project" => me.store().chat(&me.chat).is_ok_and(|c| c.project_id.as_ref() == Some(&line.id)),
+            _ => false,
+        }
+    }
+
     /// Does it to one of them.
     async fn one(&self, what: &str, how: How, line: &Line) -> Result<()> {
         let (me, store) = (&self.0, self.0.store());
         let away = how == How::Archive;
         match what {
             "conversation" if away => store.change_chat(&line.id, &ChatChange { archived: Some(true), ..ChatChange::default() }).map(drop),
-            "conversation" if line.id == me.chat => {
+            "conversation" | "project" if !away && self.holds_me(what, line) => {
                 // this very answer is in it, so it goes once the answer has said so
-                let (all, id) = (me.all.clone(), line.id.clone());
+                let (all, id, project) = (me.all.clone(), line.id.clone(), what == "project");
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(300)).await;
-                    if all.delete_chat(&id).await.is_ok() {
-                        (all.tell)(crate::events::Event::Elsewhere);
-                    }
+                    let gone = if project { all.delete_project(&id).await } else { all.delete_chat(&id).await };
+                    (all.tell)(gone.map_or_else(|problem| Event::Problem { problem }, |()| Event::Elsewhere));
                 });
                 Ok(())
             }
             "conversation" => me.all.delete_chat(&line.id).await,
             "project" if away => store.change_project(&line.id, &ProjectChange { archived: Some(true), ..ProjectChange::default() }).map(drop),
-            "project" => me.all.toolbox.agent.delete_project(&line.id),
+            "project" => me.all.delete_project(&line.id).await,
             "creation" => store.mark_creation(&line.id, &if away { CreationMark { hidden: Some(true), ..CreationMark::default() } } else { CreationMark { deleted: Some(true), ..CreationMark::default() } }),
             "file" => store.remove_project_file(line.about["in"].as_str().unwrap_or_default(), &line.id).map(drop),
             "memory" => store.delete_facts(Some(&line.id)).map(drop),
@@ -211,7 +221,7 @@ impl Tool for Remove {
         if how != How::BringBack {
             let mut question = shown.clone();
             let items: Vec<Value> = lines.iter().map(|l| json!({ "name": l.name, "about": l.about, "mark": mark(&l.id) })).collect();
-            question["ask"] = json!({ "what": "remove", "items": items, "here": lines.iter().any(|l| l.id == me.chat) });
+            question["ask"] = json!({ "what": "remove", "items": items, "here": lines.iter().any(|l| self.holds_me(what, l)) });
             let reply = at.ask(question).await;
             if !reply.yes {
                 return Outcome::refused(&reply, shown);
@@ -235,6 +245,8 @@ impl Tool for Remove {
             }
             done = lines;
         } else {
+            // the one that ends this answer goes last
+            lines.sort_by_key(|l| self.holds_me(what, l));
             for l in lines {
                 match self.one(what, how, &l).await {
                     Ok(()) => done.push(l),
@@ -249,7 +261,7 @@ impl Tool for Remove {
         }
         me.tell();
         if what == "connector" {
-            (me.all.tell)(crate::events::Event::Models);
+            (me.all.tell)(Event::Models);
         }
         let mut shown = with(&shown, json!({ "names": done.iter().map(|l| &l.name).collect::<Vec<_>>() }));
         if let (How::BringBack, [one]) = (how, &done[..]) {

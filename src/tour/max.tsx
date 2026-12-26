@@ -1,6 +1,5 @@
-// Pictures for the tour of 1.21.0: Max among the efforts, and what it does. They are the real lists, with sample steps.
+// The picture for the tour of 1.21.2: what Max does. It is the real list, with sample steps.
 
-import { Levels as List } from '../chat/EffortMenu'
 import { runs } from '../steps/max'
 import { kindOf } from '../steps/kinds'
 import { Steps } from '../steps/Steps'
@@ -9,8 +8,6 @@ import type { Message, Step } from '../types'
 import { Nano } from '../ui/Nano'
 
 const HALF_AN_HOUR = 31 * 60_000
-
-export const Levels = () => <div className="tour-window effort-menu"><List all={['off', 'low', 'medium', 'high', 'max']} chosen="max" onPick={() => {}} /></div>
 
 /** An answer that is being written, or was. */
 function Working({ shown }: { shown: [Step['state'], object][] }) {
@@ -33,5 +30,3 @@ export const Tried = () => <Working shown={[
   ['done', { what: 'improve' }],
   ['done', { what: 'check', n: 1 }],
 ]} />
-
-export const Busy = () => <Working shown={[['done', { what: 'try', n: 1, of: 8 }], ['done', { what: 'try', n: 2, of: 8 }], ['running', { what: 'try', n: 3, of: 8 }]]} />

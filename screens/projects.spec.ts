@@ -66,7 +66,7 @@ test('its look, name and place in the list are chosen', async ({ page, open }) =
   await expect(page.locator('.project-cells > button')).toHaveCount(1)
 })
 
-test('chats move into a project, and stay when it is deleted', async ({ page, open }) => {
+test('chats move into a project, and go with it when it is deleted', async ({ page, open }) => {
   await open('ollama')
   await make(page, 'Sea')
   await side(page).getByRole('button', { name: 'New chat' }).click()
@@ -81,10 +81,29 @@ test('chats move into a project, and stay when it is deleted', async ({ page, op
 
   await page.getByRole('button', { name: 'Options for Sea' }).click()
   await page.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('dialog')).toContainText('“Sea” will be gone for good, with its chat, everything made in it, its files')
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible()
+  await expect(side(page).getByRole('button', { name: 'Softer water waves', exact: true })).toHaveCount(0)
+  await expect(page.getByText('Sea', { exact: true })).toHaveCount(0)
+})
+
+test('deleting a project takes the chat on the screen with it, also while it is answered', async ({ page, open }) => {
+  await open('ollama')
+  await ask(page, 'land')
+  await expect(answer(page)).toContainText('You said: land')
+  await make(page, 'Sea')
+  await ask(page, 'slowly now')
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+  const sea = side(page).getByRole('region', { name: 'Recent chats' }).getByRole('button', { name: 'Sea', exact: true })
+  await sea.click({ button: 'right' })
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible()
+  await expect(sea).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await side(page).getByRole('button', { name: 'Softer water waves', exact: true }).click()
-  await expect(answer(page)).toContainText('You said: tides')
+  await expect(answer(page)).toContainText('You said: land')
 })
 
 test('files too long for the model are said to be read in part', async ({ page, open }) => {

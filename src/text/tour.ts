@@ -13,10 +13,13 @@ export const tour = {
   notes: 'Read more',
 
   max: {
-    more: ['Max: all that your model has in it', 'Choose Max under “Reasoning effort”. Your model answers the question 8 times, compares, improves the best answer, and looks for mistakes until it finds none.'],
-    tries: ['It tries out what it makes', 'With Max, pages and games are opened and their buttons and keys pressed before you get them. The ones that break are repaired or left out.'],
-    time: ['Give it time', 'Max can take minutes or hours. Go on with something else: your PC stays awake. Press Stop whenever you want the best answer so far.'],
     agree: ['Max chooses better', 'When several of its 8 answers come to the same result, Max now counts them together. So a right answer is lost less often.'],
+  },
+
+  projects: {
+    all: ['Deleting a project deletes all of it', 'Its chats, creations, files, instructions and memory now go with it. Before you confirm, you see what goes. A linked folder on your PC always stays.'],
+    /** The project in the picture. */
+    sample: 'Old game',
   },
 
   files: {

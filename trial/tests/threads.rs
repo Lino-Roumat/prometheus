@@ -26,10 +26,8 @@ async fn a_project_has_one_main_chat_with_its_name() {
     assert_eq!(g.t.chat(&main).await["chat"]["title"], "Space game");
     let other = g.t.call("save_project", json!({ "name": "Other" })).await;
     assert_eq!(g.t.code("change_chat", json!({ "id": main, "projectId": other["id"] })).await, "bad_request");
-    // without its project it is a chat like any other
     g.t.call("delete_project", json!({ "id": g.project })).await;
-    let c = g.t.chat(&main).await["chat"].clone();
-    assert_eq!((&c["main"], &c["projectId"]), (&json!(false), &Value::Null));
+    assert_eq!(g.t.code("chat", json!({ "id": main })).await, "not_found");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -166,6 +164,34 @@ async fn a_deleted_thread_is_not_waited_for() {
     g.t.done(&g.id("Act one").await).await;
     g.t.call("delete_chat", json!({ "id": g.id("Act two").await })).await;
     let all = g.answered(&main, 2).await;
+    assert_eq!(all[2]["brings"].as_array().unwrap().iter().map(|b| b["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Act one"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_project_is_quiet_and_not_waited_for() {
+    let g = Game::new().await;
+    // its main chat and its threads all go while they work
+    let main = g.share(&[("Act one", "slowly"), ("Act two", "slowly")], json!({ "yes": true })).await;
+    g.t.done(&main).await;
+    g.id("Act two").await;
+    g.t.call("delete_project", json!({ "id": g.project })).await;
+    assert!(g.chats().await.is_empty());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(g.chats().await.is_empty(), "nothing goes on in it");
+    assert!(!g.t.events.lock().unwrap().iter().any(|e| matches!(e, Event::Problem { .. })));
+
+    // a chat that was moved out goes on without the thread that was still in there
+    let g = Game::new().await;
+    let giver = g.with(QWEN, false, &give(&[("Act one", "Write this: The hero leaves home."), ("Act two", "slowly")])).await;
+    g.answer(&giver, json!({ "yes": true })).await;
+    g.t.done(&giver).await;
+    let one = g.id("Act one").await;
+    g.t.done(&one).await;
+    for chat in [&giver, &one] {
+        g.t.call("change_chat", json!({ "id": chat, "projectId": "" })).await;
+    }
+    g.t.call("delete_project", json!({ "id": g.project })).await;
+    let all = g.answered(&giver, 2).await;
     assert_eq!(all[2]["brings"].as_array().unwrap().iter().map(|b| b["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Act one"]);
 }
 
