@@ -95,7 +95,7 @@ pub fn is_talk(words: &str) -> String {
 }
 
 /// The first letter after the last "Best", or the last one in the last line.
-pub fn best_in(said: &str, of: usize) -> Option<usize> {
+fn best_in(said: &str, of: usize) -> Option<usize> {
     let lines: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty()).collect();
     let name = |word: &&str| matches!(word.as_bytes(), [b'A'..=b'Z']);
     let words = |t: &str| t.split(|c: char| !c.is_alphanumeric()).filter(name).map(|w| (w.as_bytes()[0] - b'A') as usize).collect::<Vec<_>>();
@@ -105,6 +105,12 @@ pub fn best_in(said: &str, of: usize) -> Option<usize> {
     });
     let last = lines.last().and_then(|l| words(l).pop());
     after.or(last).filter(|n| *n < of)
+}
+
+/// The answer that somebody took who read those with these results. Some name the result they find right, and no letter.
+pub fn chosen(said: &str, results: &[Option<String>]) -> Option<usize> {
+    let named = || result(said).and_then(|r| results.iter().position(|a| a.as_ref() == Some(&r)));
+    best_in(said, results.len()).or_else(named)
 }
 
 /// What it found, when it says that there is something to repair.
@@ -126,9 +132,58 @@ pub fn same(a: &str, b: &str) -> bool {
     bare(a) == bare(b)
 }
 
+/// What an answer comes down to, when its last line is short and says so: what stands behind a label like "Answer:",
+/// or a line with a number in it. Two answers with the same result are right or wrong together.
+pub fn result(said: &str) -> Option<String> {
+    let last = said.lines().rev().find(|l| l.chars().any(|c| c.is_alphanumeric() || c == '`'))?.trim();
+    let digit = |t: &str| t.contains(|c: char| c.is_ascii_digit());
+    let (label, what) = last.split_once(':').filter(|(label, _)| !digit(label) && label.split_whitespace().count() <= 3).unwrap_or(("", last));
+    if last.starts_with("```") || what.chars().count() > 80 || label.is_empty() && !digit(what) {
+        return None;
+    }
+    // a minus, a point, or what stands between hours or days belongs to a number, and the comma in 10,000 does not
+    let c: Vec<char> = what.chars().collect();
+    let number = |at: usize| c.get(at).is_some_and(char::is_ascii_digit);
+    let thousands = |at: usize| (1..4).all(|n| number(at + n)) && !number(at + 4);
+    let bare = |(at, l): (usize, &char)| match l {
+        ',' if thousands(at) => None,
+        ',' if number(at + 1) => Some('.'),
+        '-' | '.' | ':' | '/' if number(at + 1) => Some(*l),
+        l => Some(if l.is_alphanumeric() { l.to_ascii_lowercase() } else { ' ' }),
+    };
+    let words: String = c.iter().enumerate().filter_map(bare).collect();
+    let numbers: Vec<&str> = words.split_whitespace().filter(|w| digit(w)).collect();
+    // "10 packs" and "10" are the same
+    let short = if let ([one], false) = (&numbers[..], label.is_empty()) { one.to_string() } else { words.split_whitespace().collect() };
+    Some(short).filter(|s| !s.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_result_is_what_the_last_line_says() {
+        let same = |a: &str, b: &str| result(a).is_some() && result(a) == result(b);
+        assert!(same("7 and 12.\n\nAnswer: 10", "So it is this.\n**Answer:** 10 packs.\n\n"));
+        assert!(same("Answer: 317,403", "answer: 317403"));
+        assert!(same("Answer: Thursday", "It was a Friday? No.\n\n**Answer: thursday**"));
+        assert!(same("Answer: 22:47", "Final answer: 22:47"));
+        assert!(same("The total is **16**.", "Let me see.\nThe total is 16"));
+        assert!(!same("Answer: 12:47", "Answer: 22:47"));
+        assert!(!same("Answer: 3.5", "Answer: 35"));
+        assert!(!same("Réponse : 3,5", "Réponse : 35"));
+        assert!(!same("Answer: -5", "Answer: 5"));
+        assert!(!same("Answer: 6 hours 47 minutes", "Answer: 6 hours 40 minutes"));
+        let all = [result("Answer: 413"), None, result("Answer: 407")];
+        assert_eq!(chosen("Both B and C are clear. 445 - 38 = 407.\n\nAnswer: 407 minutes", &all), Some(2));
+        assert_eq!(chosen("407 is wrong.\nBest: A\n\nAnswer: 413", &all), Some(0));
+        assert_eq!(chosen("None is right.\nAnswer: 12", &all), None);
+        // these don't come down to one
+        for t in ["", "I hope this helps!", "Here it is:\n```js\nadd(2, 3)\n```", "Answer:", "1. Boil it for 10 minutes in a large pot with salt, and stir it now and then so that nothing sticks to it."] {
+            assert_eq!(result(t), None, "{t}");
+        }
+    }
 
     #[test]
     fn a_choice_is_found_however_it_is_written() {
