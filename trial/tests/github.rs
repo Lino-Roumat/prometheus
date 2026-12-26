@@ -156,3 +156,24 @@ async fn without_a_repository_or_a_key_there_are_no_tools() {
     // reading the folder needs no key
     assert_eq!(b.state().await["branch"], "main");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn large_reviews_include_late_failures_and_report_missing_pages() {
+    let b = Boat::new().await;
+    b.hub.now.lock().unwrap().large_pr = true;
+    let changes = json!({"number":7,"part":"changes","file":"f1001.txt"});
+    let checks = json!({"number":7,"part":"checks"});
+    let m = b.all(&[("read_github", changes.clone())]).await;
+    assert_eq!(m["steps"][0]["shown"]["count"], 1001);
+    assert!(m["body"].as_str().unwrap().contains("+line1001"));
+    let m = b.all(&[("read_github", checks.clone())]).await;
+    let shown = &m["steps"][0]["shown"];
+    assert_eq!((&shown["count"], &shown["failed"]), (&json!(202), &json!(2)));
+
+    b.hub.now.lock().unwrap().short_page = true;
+    for input in [changes, checks] {
+        let m = b.all(&[("read_github", input)]).await;
+        assert_eq!(m["steps"][0]["state"], "failed");
+        assert!(m["body"].as_str().unwrap().contains("complete, consistent list"));
+    }
+}

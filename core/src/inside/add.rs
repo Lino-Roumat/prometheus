@@ -89,7 +89,7 @@ impl Add {
 
     /// Everything the model wrote in its last answer, for "save that in the project".
     fn last_answer(&self, message: &str) -> Result<String, String> {
-        let all = self.0.store().messages_before(message).map_err(broke)?;
+        let all = self.0.store().history(message, self.0.cloud()).map_err(broke)?;
         let n = all.iter().rposition(|m| m.role == "assistant" && !m.body.trim().is_empty()).ok_or("There is no earlier answer here. Write the words into \"text\".")?;
         Ok(told::result(&all[..=n], usize::MAX))
     }

@@ -92,3 +92,50 @@ async fn enabling_automatic_updates_needs_a_yes() {
     t.done(&chat).await;
     assert_eq!(t.call("start", json!({})).await["settings"]["updates"], false);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cloud_starts_after_local_history_and_keeps_its_own_followups() {
+    let t = Trial::new(&["strata"]).await;
+    t.connect_online().await;
+    let f = t.call("add_file", json!({ "name": "local.md", "mime": "text/markdown", "size": 12, "text": "PrivateNotes" })).await;
+    let v = t.call("ask", json!({ "text": "Write this: LocalOnly", "files": [f["id"]], "model": QWEN, "effort": "off" })).await;
+    let id = v["chat"]["id"].as_str().unwrap();
+    t.done(id).await;
+    for words in ["CloudFirst", "CloudSecond"] {
+        t.ask(Some(id), ONLINE, words).await;
+        t.done(id).await;
+    }
+    let requests = t.world.state.questions("online");
+    for q in &requests {
+        let messages = q["messages"].to_string();
+        assert!(!messages.contains("LocalOnly") && !messages.contains("PrivateNotes") && !messages.contains("local.md"));
+    }
+    let last = requests.last().unwrap()["messages"].to_string();
+    assert!(last.contains("CloudFirst") && last.contains("CloudSecond"));
+    assert!(t.chat(id).await["messages"].to_string().contains("LocalOnly"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_local_reply_cannot_reintroduce_a_deleted_fact_online() {
+    let t = Trial::new(&["ollama"]).await;
+    t.connect_online().await;
+    t.call("set", json!({"key":"memoryCloud","value":false})).await;
+    t.call("write_fact", json!({"kind":"you","text":"You live in Sampletown867."})).await;
+    let id = t.ask(None, GEMMA, "Where do I live today?").await;
+    let first = t.done(&id).await;
+    assert!(first["body"].as_str().unwrap().contains("Sampletown867"));
+    t.call("delete_facts", json!({})).await;
+    let branch = t.call("branch", json!({"id":first["id"]})).await;
+    for chat in [id.as_str(), branch["chat"]["id"].as_str().unwrap()] {
+        t.ask(Some(chat), ONLINE, "Tell me about trees.").await;
+        let reply = t.done(chat).await;
+        t.call("again", json!({"messageId":reply["id"], "model":ONLINE, "effort":"off"})).await;
+        t.done(chat).await;
+    }
+    let requests = t.world.state.questions("online");
+    assert!(requests.len() >= 4);
+    for request in &requests {
+        let messages = request["messages"].to_string();
+        assert!(!messages.contains("Sampletown867") && !messages.contains("Where do I live today?"));
+    }
+}

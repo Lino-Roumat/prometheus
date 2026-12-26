@@ -126,36 +126,57 @@ pub fn wrong_in(said: &str) -> Option<&str> {
     Some(what).filter(|w| !w.trim().is_empty())
 }
 
-/// Two answers that only differ in spaces and in what makes words bold are the same.
-pub fn same(a: &str, b: &str) -> bool {
-    let bare = |t: &str| t.chars().filter(|c| !c.is_whitespace() && !"*_`#".contains(*c)).flat_map(char::to_lowercase).collect::<String>();
-    bare(a) == bare(b)
+/// Ignore simple bold spans, but keep operators such as 2**3, case, signs and word boundaries.
+fn plain(t: &str) -> String {
+    let mut out = String::new();
+    let mut rest = t;
+    while let Some((before, after)) = rest.split_once("**") {
+        out.push_str(before);
+        let span = after.split_once("**").filter(|(bold, tail)| {
+            (before.is_empty() || before.ends_with(char::is_whitespace))
+                && !bold.is_empty() && !bold.contains('*') && !bold.contains('\n')
+                && !tail.starts_with(char::is_alphanumeric)
+        });
+        if let Some((bold, tail)) = span {
+            out.push_str(bold);
+            rest = tail;
+        } else {
+            out.push_str("**");
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// What an answer comes down to, when its last line is short and says so: what stands behind a label like "Answer:",
-/// or a line with a number in it. Two answers with the same result are right or wrong together.
+pub fn same(a: &str, b: &str) -> bool {
+    plain(a) == plain(b)
+}
+
+/// Prefer missing an agreement over giving two votes to different quantities.
 pub fn result(said: &str) -> Option<String> {
-    let last = said.lines().rev().find(|l| l.chars().any(|c| c.is_alphanumeric() || c == '`'))?.trim();
-    let digit = |t: &str| t.contains(|c: char| c.is_ascii_digit());
-    let (label, what) = last.split_once(':').filter(|(label, _)| !digit(label) && label.split_whitespace().count() <= 3).unwrap_or(("", last));
-    if last.starts_with("```") || what.chars().count() > 80 || label.is_empty() && !digit(what) {
+    let last = said.lines().rev().find(|l| !l.trim().is_empty())?.trim();
+    if last.starts_with("```") {
         return None;
     }
-    // a minus, a point, or what stands between hours or days belongs to a number, and the comma in 10,000 does not
-    let c: Vec<char> = what.chars().collect();
-    let number = |at: usize| c.get(at).is_some_and(char::is_ascii_digit);
-    let thousands = |at: usize| (1..4).all(|n| number(at + n)) && !number(at + 4);
-    let bare = |(at, l): (usize, &char)| match l {
-        ',' if thousands(at) => None,
-        ',' if number(at + 1) => Some('.'),
-        '-' | '.' | ':' | '/' if number(at + 1) => Some(*l),
-        l => Some(if l.is_alphanumeric() { l.to_ascii_lowercase() } else { ' ' }),
-    };
-    let words: String = c.iter().enumerate().filter_map(bare).collect();
-    let numbers: Vec<&str> = words.split_whitespace().filter(|w| digit(w)).collect();
-    // "10 packs" and "10" are the same
-    let short = if let ([one], false) = (&numbers[..], label.is_empty()) { one.to_string() } else { words.split_whitespace().collect() };
-    Some(short).filter(|s| !s.is_empty())
+    let line = plain(last);
+    let labeled = line.split_once(':').filter(|(label, _)| {
+        matches!(label.trim().to_lowercase().as_str(), "answer" | "final answer" | "result" | "réponse" | "réponse finale" | "résultat")
+    });
+    let text = labeled.map_or(line.as_str(), |(_, t)| t.trim());
+    let text = text.strip_suffix('.').unwrap_or(text).trim_end();
+    if text.chars().count() > 80 || !text.contains(char::is_alphanumeric) {
+        return None;
+    }
+    if !text.contains(|c: char| c.is_ascii_digit()) {
+        labeled?;
+        // A weekday has no case-sensitive units.
+        let lower = text.to_lowercase();
+        if matches!(lower.as_str(), "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") {
+            return Some(lower);
+        }
+    }
+    Some(text.into())
 }
 
 #[cfg(test)]
@@ -165,8 +186,12 @@ mod tests {
     #[test]
     fn a_result_is_what_the_last_line_says() {
         let same = |a: &str, b: &str| result(a).is_some() && result(a) == result(b);
-        assert!(same("7 and 12.\n\nAnswer: 10", "So it is this.\n**Answer:** 10 packs.\n\n"));
-        assert!(same("Answer: 317,403", "answer: 317403"));
+        assert!(same("7 and 12.\n\nAnswer: 10 packs", "So it is this.\n**Answer:** 10 packs.\n\n"));
+        assert!(!same("Answer: 317,403", "answer: 317403"));
+        assert!(same("Réponse : 3,5 kg", "Answer: **3,5 kg**."));
+        for (a, b) in [("5 hours", "5 minutes"), ("5%", "5"), ("−5", "5"), ("5 > 3", "5 < 3"), ("5 MB", "5 Mb"), ("2**3", "23"), ("10 packs", "10")] {
+            assert!(!same(a, b), "{a} vs {b}");
+        }
         assert!(same("Answer: Thursday", "It was a Friday? No.\n\n**Answer: thursday**"));
         assert!(same("Answer: 22:47", "Final answer: 22:47"));
         assert!(same("The total is **16**.", "Let me see.\nThe total is 16"));
@@ -175,7 +200,7 @@ mod tests {
         assert!(!same("Réponse : 3,5", "Réponse : 35"));
         assert!(!same("Answer: -5", "Answer: 5"));
         assert!(!same("Answer: 6 hours 47 minutes", "Answer: 6 hours 40 minutes"));
-        let all = [result("Answer: 413"), None, result("Answer: 407")];
+        let all = [result("Answer: 413"), None, result("Answer: 407 minutes")];
         assert_eq!(chosen("Both B and C are clear. 445 - 38 = 407.\n\nAnswer: 407 minutes", &all), Some(2));
         assert_eq!(chosen("407 is wrong.\nBest: A\n\nAnswer: 413", &all), Some(0));
         assert_eq!(chosen("None is right.\nAnswer: 12", &all), None);

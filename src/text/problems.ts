@@ -83,6 +83,7 @@ const said: Record<string, Say> = {
   github_huge: () => 'GitHub takes no files over 100 MB. Move this one out of the project’s folder, or make it smaller.',
   github_made_empty: () => 'The repository is on GitHub, but the project’s files did not get there. Create it again with the same name, and they are sent.',
   github_made: () => 'The repository is on GitHub with everything in it, but this folder could not be connected to it. Choose the repository on the project’s page.',
+  github_partial: () => 'GitHub returned an incomplete list. Review the files and checks on GitHub before merging.',
   github_missing: () => 'This is not on GitHub, or Prometheus may not see it. Check in Settings, under Connectors, that you chose this repository.',
   github_refused: () => 'GitHub did not accept this.',
   github_no_copy: () => 'The project’s folder is not a copy of this repository any more. Choose the repository again.',

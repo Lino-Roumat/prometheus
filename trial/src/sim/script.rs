@@ -152,6 +152,7 @@ fn answer(b: &Value, thinks: bool, state: &Shared) -> (Vec<Line>, u64) {
         return (out, 5);
     }
     match () {
+        _ if q.contains("Where do I live today?") && b.to_string().contains("Sampletown867") => out.extend(words("You live in Sampletown867.")),
         _ if !found(b).is_empty() && q.contains("silent") && !b["messages"].as_array().unwrap().iter().any(is_aside) => {}
         _ if !found(b).is_empty() => {
             let all = format!("I found: {}", found(b).concat());

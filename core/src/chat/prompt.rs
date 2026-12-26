@@ -162,7 +162,7 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
 
 /// Everything up to the question this answer belongs to, and what had to be left out.
 pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>, tools: &Tools) -> Result<(Vec<Turn>, Left)> {
-    let history = store.messages_before(&answer.id)?;
+    let history = store.history(&answer.id, model.place == Place::Cloud)?;
     let mut system = Turn::new("system", instructions(tools.iter().any(|t| t.writes_files()), &history));
     for hint in tools.iter().map(|t| t.hint()).filter(|h| !h.is_empty()) {
         system.text.push_str(&format!("\n\n{hint}"));

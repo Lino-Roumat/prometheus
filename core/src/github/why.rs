@@ -25,6 +25,7 @@ pub fn why(p: &Problem) -> String {
         "github_huge" => "GitHub takes no files over 100 MB. Add this one to .gitignore, or make it smaller.",
         "github_made_empty" => "The new repository is on GitHub, but the project's files did not get there, so it is empty. Use create_repository with the same name to try again.",
         "github_made" => "The new repository is on GitHub with everything in it, but the project's folder could not be connected to it. The person can choose it on the project's page.",
+        "github_partial" => "GitHub did not return a complete, consistent list. Do not claim all tests passed or that a file is unchanged. Check the pull request on GitHub.",
         "github_missing" => "There is nothing like that on GitHub, or Prometheus may not see it.",
         "github_busy" => "GitHub takes no more questions for a while. Go on without it, or tell the person to try again later.",
         "github_foreign" => "This pull request comes from someone else's copy of the repository. It can be read, but not brought into the folder.",

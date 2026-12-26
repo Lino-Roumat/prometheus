@@ -34,7 +34,7 @@ pub fn offered(web: &Arc<Web>, store: &Arc<Store>, model: &Model, max: bool) -> 
         Place::Local => model.memory.unwrap_or(u64::MAX).min(16_384),
         Place::Cloud => model.memory.unwrap_or(32_768),
     };
-    let new = |act, room| Arc::new(Lookup { web: web.clone(), store: store.clone(), act, room, most: if max { MOST_WITH_MAX } else { MOST } }) as Arc<dyn Tool>;
+    let new = |act, room| Arc::new(Lookup { web: web.clone(), store: store.clone(), act, room, online: model.place == Place::Cloud, most: if max { MOST_WITH_MAX } else { MOST } }) as Arc<dyn Tool>;
     vec![new(SEARCH, (memory / 8).clamp(600, 3000)), new(READ, (memory / 4).clamp(1000, 10_000))]
 }
 
@@ -46,6 +46,7 @@ pub fn looked(steps: &[Step]) -> impl Iterator<Item = Looked> + '_ {
 struct Lookup {
     web: Arc<Web>,
     store: Arc<Store>,
+    online: bool,
     act: &'static str,
     room: u64,
     /// Look-ups in one answer.
@@ -54,9 +55,13 @@ struct Lookup {
 
 impl Lookup {
     /// What was looked up in this chat before, and everything the person wrote in it.
-    fn before(&self, message: &str) -> Result<(Vec<Looked>, Vec<Looked>, Vec<String>)> {
+    fn before(&self, message: &str) -> Result<(Vec<Looked>, Vec<Looked>, Vec<String>, usize)> {
         let (mut earlier, mut person) = (vec![], vec![]);
-        for m in self.store.messages_before(message)? {
+        // Keep citation numbers unique across a switch without allowing the model to open local sources.
+        let history = self.store.messages_before(message)?;
+        let start = history.iter().rposition(|m| self.online && m.place == Some(Place::Local)).map_or(0, |i| i + 1);
+        let reserved = history[..start].iter().flat_map(|m| looked(&m.steps)).flat_map(|l| l.sources).map(|s| s.n).max().unwrap_or(0);
+        for m in history.into_iter().skip(start) {
             if m.role == "user" {
                 person.push(m.body);
             }
@@ -64,7 +69,7 @@ impl Lookup {
         }
         // the step that is running now is in there too, still without any result
         let now: Vec<Step> = self.store.message(message)?.steps.into_iter().filter(|s| s.total_ms.is_some()).collect();
-        Ok((looked(&now).collect(), earlier, person))
+        Ok((looked(&now).collect(), earlier, person, reserved))
     }
 }
 
@@ -99,11 +104,11 @@ impl Tool for Lookup {
     }
 
     async fn run(&self, inputs: Value, at: &At<'_>) -> Outcome {
-        let (before, earlier, person) = match self.before(at.message_id) {
+        let (before, earlier, person, reserved) = match self.before(at.message_id) {
             Ok(all) => all,
             Err(p) => return Outcome::failed("This did not work.", json!({ "what": "", "sources": [], "problem": p })),
         };
-        let around = Around { before: &before, earlier: &earlier, person: &person, room: self.room, most: self.most };
+        let around = Around { reserved, before: &before, earlier: &earlier, person: &person, room: self.room, most: self.most };
         let (said, looked) = if self.act == SEARCH { self.web.search(&inputs, &around).await } else { self.web.read(&inputs, &around).await };
         let shown = serde_json::to_value(&looked).unwrap_or_default();
         match looked.problem {

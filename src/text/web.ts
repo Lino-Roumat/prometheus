@@ -12,7 +12,7 @@ export const web = {
   cannot: 'This model can’t search the web',
   on: 'On in new chats',
   onAbout: 'The globe in the message box changes it for one chat.',
-  left: 'Free searches left',
+  left: 'Free searches left (estimate)',
   leftAbout: (left: number, daily: number, again: number) => `${left} of ${daily} today. They start again at about ${hour(again)}.`,
   service: 'Where searches go',
   serviceAbout: (name: string) => `${name} finds and reads the pages, so it sees the words your model searches and the addresses it opens. The rest of your chat is not sent to it.`,

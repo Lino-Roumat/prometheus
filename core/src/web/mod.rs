@@ -78,7 +78,9 @@ pub struct Looked {
 pub struct Around<'a> {
     /// What was already looked up for this answer.
     pub before: &'a [Looked],
-    /// What was looked up for earlier answers in the same chat, the first one first.
+    /// Highest citation number before the last local answer, when switching online.
+    reserved: usize,
+    /// What was looked up for earlier answers in the visible history, the first one first.
     pub earlier: &'a [Looked],
     /// Everything the person wrote in this chat, the question last.
     pub person: &'a [String],
@@ -149,7 +151,7 @@ impl Web {
             Ok(hits) if hits.is_empty() => (format!("Nothing was found for \"{words}\". Try fewer or other words."), looked),
             Ok(mut hits) => {
                 hits.truncate(((a.room / USEFUL) as usize).max(3));
-                let sources = number(&hits, &a.sources());
+                let sources = number(&hits, &a.sources(), a.reserved);
                 let tried = if a.before.len() >= a.most / 3 { " You have searched enough: if the answer is not here, say that you did not find it." } else { "" };
                 (format!("{}\n{CITE}{tried}", results(&words, &hits, &sources, a.room)), Looked { sources, ..looked })
             }
@@ -197,7 +199,7 @@ impl Web {
                     page.date = page.date.or(s.date.clone());
                 }
                 page.url = url;
-                let source = number(std::slice::from_ref(&page), &known).remove(0);
+                let source = number(std::slice::from_ref(&page), &known, a.reserved).remove(0);
                 // a short question such as "and who was second?" says little without the words searched
                 let about = [a.person.last().map_or("", String::as_str), a.before.last().map_or("", |b| &b.what)].join(" ");
                 let (text, part) = closest(&text::page(&page.passages.join("\n\n")), &about, a.room);
@@ -250,8 +252,8 @@ fn allowed(asked: &str, a: &Around) -> Option<String> {
 }
 
 /// A page keeps its number, and new ones go on counting.
-fn number(hits: &[Hit], known: &[Source]) -> Vec<Source> {
-    let mut next = known.iter().map(|s| s.n).max().unwrap_or(0);
+fn number(hits: &[Hit], known: &[Source], reserved: usize) -> Vec<Source> {
+    let mut next = known.iter().map(|s| s.n).max().unwrap_or(0).max(reserved);
     hits.iter()
         .map(|h| {
             let n = known.iter().find(|s| s.url == h.url).map(|s| s.n).unwrap_or_else(|| {
@@ -313,7 +315,7 @@ mod tests {
     }
 
     fn around<'a>(before: &'a [Looked], earlier: &'a [Looked], person: &'a [String]) -> Around<'a> {
-        Around { before, earlier, person, room: 1000, most: MOST }
+        Around { reserved: 0, before, earlier, person, room: 1000, most: MOST }
     }
 
     #[test]
@@ -336,7 +338,8 @@ mod tests {
         let (before, earlier) = ([found(2, "https://b.org/")], [found(1, "https://a.org/")]);
         let known = around(&before, &earlier, &[]).sources();
         let hit = |url: &str| Hit { url: url.into(), passages: vec!["p".into()], ..Hit::default() };
-        let s = number(&[hit("https://c.org/"), hit("https://a.org/"), hit("https://d.org/")], &known);
+        assert_eq!(number(&[hit("https://c.org/")], &[], 12)[0].n, 13);
+        let s = number(&[hit("https://c.org/"), hit("https://a.org/"), hit("https://d.org/")], &known, 0);
         assert_eq!(s.iter().map(|s| s.n).collect::<Vec<_>>(), [3, 1, 4]);
         assert_eq!(s[0].title, "c.org");
     }
@@ -344,7 +347,7 @@ mod tests {
     #[test]
     fn results_stay_within_their_room() {
         let hits: Vec<Hit> = (0..6).map(|n| Hit { title: format!("Page {n}"), url: format!("https://a.org/{n}"), date: None, passages: vec!["many words ".repeat(400), "more".into()] }).collect();
-        let text = results("x", &hits, &number(&hits, &[]), 1200);
+        let text = results("x", &hits, &number(&hits, &[], 0), 1200);
         assert!(tokens(&text) <= 1250, "{}", tokens(&text));
         assert!(text.contains("[6] Page 5 (a.org)"));
     }

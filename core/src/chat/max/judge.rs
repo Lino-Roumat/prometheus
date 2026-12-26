@@ -176,6 +176,8 @@ mod tests {
     #[test]
     fn votes_for_the_same_result_count_together() {
         let all: Vec<String> = ["Answer: 14", "Answer: 16", "It is 16.\nAnswer: 16", "Answer: 7", "I counted.\nAnswer: 16"].map(String::from).into();
+        let quantities = ["Answer: 10 minutes", "Answer: 5 hours", "Answer: 5 minutes"].map(String::from);
+        assert_eq!(elected(&quantities, &[0, 1, 2]), 0);
         // three different ones, and two of them say 16
         assert_eq!(elected(&all, &[0, 2, 4]), 2);
         assert_eq!(elected(&all, &[2, 4, 4]), 4);

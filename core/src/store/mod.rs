@@ -72,6 +72,13 @@ impl Store {
         Ok(store)
     }
 
+    /// One consistent view for an export, even if a file changes while we write the archive.
+    pub(crate) fn snapshot(&self) -> Result<Store> {
+        let db = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.execute_batch("BEGIN")?;
+        Ok(Store { path: self.path.clone(), db: Mutex::new(db) })
+    }
+
     /// Check the snapshot without migrating it or removing unsent attachments.
     pub(crate) fn verify(path: &Path) -> Result<()> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
