@@ -15,6 +15,13 @@ const BEGINS = /^\s*(?:<{0,3}|<{4,}\s*[a-z]{0,7})$/i
 /** "The rest stays the same": a fragment, not something to open or keep. */
 export const FRAGMENT = /^\s*(?:\/\/|#|--|;|<!--|\/\*|\{\/\*)?\s*(?:\.\.\.|…)\s*(?:$|.*(?:rest|existing|same|remaining|previous|unchanged|other)|(?:-->|\*\/))/im
 
+/** A linked file reaches the model between two such marks, see `file_block` in core/src/chat/parts.rs, and a small
+ *  model copies the last one along with the end of the file. */
+const bare = (lines: string[]) => {
+  const words = lines.join('\n')
+  return /<file[\s>]/i.test(words) ? words : words.replace(/\n[ \t]*<\/file>\s*$/i, '')
+}
+
 /** Null for something that is written whole. Empty while that can't be known yet. */
 export function swapsOf(content: string, closed: boolean): Swap[] | null {
   if (!closed && BEGINS.test(content)) return []
@@ -31,7 +38,7 @@ export function swapsOf(content: string, closed: boolean): Swap[] | null {
     else into?.push(line)
   }
   // without the second mark nobody knows what goes there, and it must not turn into nothing
-  return out.map(({ find, put }) => ({ find: put ? find.join('\n') : '', put: put?.join('\n') ?? '' }))
+  return out.map(({ find, put }) => ({ find: put ? bare(find) : '', put: put ? bare(put) : '' }))
 }
 
 interface Line {

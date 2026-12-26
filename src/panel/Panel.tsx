@@ -8,11 +8,12 @@ import { onPhone } from '../phone/on'
 import { ProjectSide } from '../projects/About'
 import { projectOf } from '../projects/state'
 import { turnTo } from '../split/state'
-import { Beside, useApp } from '../store'
+import { Beside, openChat, useApp } from '../store'
 import { text } from '../text'
 import type { FileInfo } from '../types'
-import { IconButton, Pick } from '../ui/parts'
+import { Button, IconButton, Pick } from '../ui/parts'
 import { useKnownSources } from '../web/state'
+import { nameOf } from '../threads/state'
 import { titleOf } from './Card'
 import { ChangeNote } from './ChangeBar'
 import { CodeView } from './CodeView'
@@ -39,6 +40,12 @@ function Head({ title, hint = title, children }: { title: string; hint?: string;
   )
 }
 
+/** Says that this version came from another conversation, and leads there. */
+function From({ chat: id }: { chat?: string | null }) {
+  const chat = useApp((s) => (id && id !== s.open?.chat.id ? s.chats.find((c) => c.id === id) : undefined))
+  return chat && <div className="panel-note"><span>{text.links.from(nameOf(chat))}</span><Button onClick={() => void openChat(chat.id)}>{text.links.toChat}</Button></div>
+}
+
 /** Code, a document or a web page that a model wrote. */
 function PieceView({ place: { item, version }, hidesChat }: { place: Place; hidesChat: () => boolean }) {
   const { found, asked, toVersion } = usePanel()
@@ -52,7 +59,7 @@ function PieceView({ place: { item, version }, hidesChat }: { place: Place; hide
       // a newer one is being written, or this one never was to its end
       can={version === last && !v.live && !v.cut && !item.changing}
       head={(name, buttons) => <Head title={name}>{buttons}</Head>}
-      note={<ChangeNote title={title} changing={item.changing} missed={item.missed} changed={found.items.some((i) => i.versions.some((x) => x.messageId === asked))} hidesChat={hidesChat} />}
+      note={<><From chat={v.held?.chat} /><ChangeNote title={title} changing={item.changing} missed={item.missed} changed={found.items.some((i) => i.versions.some((x) => x.messageId === asked))} hidesChat={hidesChat} /></>}
     >
       {item.kind === 'code' && <CodeView key={v.ref} code={v.content} language={item.language} file={item.name ?? undefined} live={v.live} />}
       {item.kind === 'document' && <div key={v.ref} className="panel-document" tabIndex={0}><Markdown text={v.content} sources={sources} /></div>}

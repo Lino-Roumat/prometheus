@@ -2,14 +2,14 @@
 
 import { useMemo, useSyncExternalStore } from 'react'
 import { send } from '../chat/send'
-import { fileIn, opensFile } from '../files/steps'
+import { fileIn, opensFile, versionIn } from '../files/steps'
 import { onPhone } from '../phone/on'
 import { projectOf } from '../projects/state'
 import { attempt, get, goTo, openChat, openProject, saveSetting, useApp } from '../store'
 import { text } from '../text'
 import type { Model, OpenChat } from '../types'
 import { contentsOf, type Contents } from './contents'
-import { findItems, type Found, type Place } from './items'
+import { findItems, refOf, type Found, type Place } from './items'
 
 /** What the panel is open at. */
 export type At =
@@ -122,11 +122,11 @@ export function usePart(): [Part, (to: Part) => void] {
 }
 
 // several parts of the screen ask for the same chat, so it is only worked out once
-const known = new WeakMap<OpenChat['messages'], { running: string | null; found: Found }>()
-function foundIn({ messages, running }: OpenChat): Found {
+const known = new WeakMap<OpenChat['messages'], { running: string | null; versions: OpenChat['versions']; found: Found }>()
+function foundIn({ messages, running, versions }: OpenChat): Found {
   const now = running?.messageId ?? null
   let last = known.get(messages)
-  if (last?.running !== now || !last) known.set(messages, (last = { running: now, found: findItems(messages, now) }))
+  if (last?.running !== now || last.versions !== versions) known.set(messages, (last = { running: now, versions, found: findItems(messages, now, versions) }))
   return last.found
 }
 const NOTHING: Found = { items: [], answers: new Map(), places: new Map() }
@@ -195,7 +195,7 @@ export function usePanel() {
       // a short piece can be finished before it was ever seen being written
       const made = found.items.flatMap((i) => i.versions).filter((v) => v.messageId === watched).sort((a, b) => a.at - b.at).map((v): [string, At] => [v.ref, { is: 'piece', ref: v.ref, latest: true }])
       const steps = get().open?.messages.find((m) => m.id === watched)?.steps ?? []
-      const files = steps.filter(opensFile).map((s): [string, At] => [s.id, { is: 'file', id: fileIn(s)!, own: true }])
+      const files = steps.filter(opensFile).map((s): [string, At] => [s.id, versionIn(s) ? { is: 'piece', ref: refOf(versionIn(s)!), latest: true } : { is: 'file', id: fileIn(s)!, own: true }])
       const fresh = [...made, ...files].filter(([ref]) => !now.followed.includes(ref))
       if (fresh.length && now.mine !== watched) change(chatId, { on: now.on || (onPhone ? 0 : ++times), at: fresh.at(-1)![1], watched, followed: [...now.followed, ...fresh.map(([ref]) => ref)] })
       else if (watched !== now.watched) change(chatId, { watched })

@@ -13,7 +13,7 @@ mod journal;
 mod learn;
 mod lessons;
 mod max;
-mod parts;
+pub(crate) mod parts;
 mod project;
 mod prompt;
 mod recall;
@@ -56,6 +56,8 @@ pub struct Answers {
     pub(crate) toolbox: Arc<Toolbox>,
     /// Where screens put the creations a model asked for.
     pub(crate) creations: Arc<Screens<Vec<Creation>>>,
+    /// Held while a creation is changed, so that no change is lost to another one.
+    pub(crate) making: Arc<tokio::sync::Mutex<()>>,
     /// The same for opening the pages of an answer with Max. What went wrong in each, or None without a page.
     pub(crate) opened: Arc<Screens<Option<Vec<String>>>>,
     /// Steps that wait for the person.
@@ -94,7 +96,7 @@ pub struct Progress {
 
 impl Answers {
     pub fn new(store: Arc<Store>, hub: Arc<Hub>, tell: Tell, toolbox: Toolbox) -> Answers {
-        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), creations: Arc::default(), opened: Arc::default(), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), leaving: Arc::default(), extras: Arc::default(), closing: Arc::default() }
+        Answers { store, hub, tell, one: Arc::default(), gate: Gate::default(), toolbox: Arc::new(toolbox), creations: Arc::default(), making: Arc::default(), opened: Arc::default(), asking: Arc::default(), no_tools: Arc::default(), running: Arc::default(), leaving: Arc::default(), extras: Arc::default(), closing: Arc::default() }
     }
 
     /// Models that turned out not to accept tools say so from then on.

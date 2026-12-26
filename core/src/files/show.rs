@@ -1,6 +1,7 @@
 //! Puts a file of the project in front of the person, and gives the model its words when it doesn't have them.
 
-use super::{shown, Shelf, HINT};
+use super::made::MADE;
+use super::{shown, Found, Shelf, HINT};
 use crate::agent::look::number;
 use crate::agent::text::part;
 use crate::tools::{At, Deed, Outcome, Tool, ToolSpec};
@@ -25,7 +26,7 @@ impl Tool for Show {
     }
 
     fn hint(&self) -> String {
-        HINT.into()
+        if self.0.made.is_empty() { HINT.into() } else { format!("{HINT} {MADE}") }
     }
 
     fn deed(&self) -> Deed {
@@ -38,7 +39,8 @@ impl Tool for Show {
 
     async fn run(&self, inputs: Value, at: &At<'_>) -> Outcome {
         let file = match self.0.find(&inputs) {
-            Ok(f) => f,
+            Ok(Found::File(f)) => f,
+            Ok(Found::Made(c)) => return self.0.show_made(&c, &inputs, at).await.unwrap_or_else(|said| Outcome::failed(said, self.starting(&inputs))),
             Err(said) => return Outcome::failed(said, self.starting(&inputs)),
         };
         let (name, shown) = (&file.info.name, shown(&file.info, "show"));

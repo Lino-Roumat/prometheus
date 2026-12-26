@@ -6,7 +6,7 @@ import { canOpenBeside, closeBeside, openBeside, turnTo } from './state'
 
 vi.mock('../host', () => ({ call: vi.fn(), asProblem: (e: unknown) => e }))
 const chat = (id: string, more: Partial<Chat> = {}) => ({ id, main: false, projectId: null, ...more }) as Chat
-const open = (id: string): OpenChat => ({ chat: get().chats.find((c) => c.id === id) ?? chat(id), messages: [], running: null })
+const open = (id: string): OpenChat => ({ chat: get().chats.find((c) => c.id === id) ?? chat(id), messages: [], running: null, versions: [] })
 const ids = () => onScreen().map((o) => o.chat.id)
 const inUse = () => get().open?.chat.id
 

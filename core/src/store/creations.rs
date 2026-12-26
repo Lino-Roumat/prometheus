@@ -1,6 +1,7 @@
 //! What a model made, as far as it is saved apart from the answer it is in. The screen finds the things
 //! themselves in the answers, see src/panel/find.ts.
 
+use super::links::{self, Version};
 use super::Store;
 use crate::problem::{Problem, Result};
 use rusqlite::{params, OptionalExtension, Transaction};
@@ -65,6 +66,8 @@ pub struct StepAt {
 pub struct ChatMakers {
     pub chat_id: String,
     pub answers: Vec<Maker>,
+    /// What it holds of creations besides the words of its answers.
+    pub versions: Vec<Version>,
 }
 
 #[derive(Serialize, Debug, Default)]
@@ -80,8 +83,10 @@ const CHANGES: &str = "<<<<";
 
 /// Makes sure there is a row for a creation. The first part of its id is the answer it is in.
 fn known(tx: &Transaction, id: &str) -> Result<()> {
-    let answer = id.split('/').next().unwrap_or_default();
-    let chat: Option<String> = tx.query_row("SELECT chat_id FROM messages WHERE id = ?1", [answer], |r| r.get(0)).optional()?;
+    // one that outlived the chat it was made in belongs to a chat that has it
+    let sql = "SELECT chat_id FROM messages WHERE id = ?1
+        UNION ALL SELECT m.chat_id FROM links l JOIN message_files x ON x.file_id = l.file_id JOIN messages m ON m.id = x.message_id WHERE l.creation_id = ?2 LIMIT 1";
+    let chat: Option<String> = tx.query_row(sql, [links::answer_of(id), id], |r| r.get(0)).optional()?;
     let chat = chat.ok_or_else(|| Problem::new("not_found"))?;
     tx.execute("INSERT INTO creations (id, chat_id) VALUES (?1, ?2) ON CONFLICT DO NOTHING", params![id, chat])?;
     Ok(())
@@ -167,7 +172,8 @@ impl Store {
                SELECT m.id, m.parent_id, 0 FROM chats c JOIN messages m ON m.id = c.head WHERE c.id = ?1
                UNION ALL SELECT m.id, m.parent_id, depth + 1 FROM line JOIN messages m ON m.id = line.parent)
              SELECT m.id, m.body, m.created_at, m.copy_of IS NOT NULL, m.state = 'done' AND m.problem IS NULL FROM line JOIN messages m ON m.id = line.id
-             WHERE m.role = 'assistant' AND m.state NOT IN ('waiting', 'running') AND (instr(m.body, '```') OR instr(m.body, '~~~')) ORDER BY depth DESC",
+             WHERE m.role = 'assistant' AND m.state NOT IN ('waiting', 'running') AND (instr(m.body, '```') OR instr(m.body, '~~~')
+               OR EXISTS (SELECT 1 FROM message_files x JOIN links l ON l.file_id = x.file_id WHERE x.message_id = m.id AND l.creation_id IS NOT NULL)) ORDER BY depth DESC",
         )?;
         let mut steps = db.prepare("SELECT round, body_at FROM steps WHERE message_id = ?1 ORDER BY position")?;
         let mut out = Makers::default();
@@ -186,7 +192,9 @@ impl Store {
                 a.steps = steps.query_map([&a.id], |r| Ok(StepAt { round: r.get(0)?, body_at: r.get(1)? }))?.collect::<rusqlite::Result<_>>()?;
             }
             if !answers.is_empty() {
-                out.chats.push(ChatMakers { chat_id: chat.clone(), answers });
+                let versions = links::versions(&db, chat)?;
+                size += versions.iter().map(|v| v.content.len()).sum::<usize>();
+                out.chats.push(ChatMakers { chat_id: chat.clone(), answers, versions });
             }
         }
         drop((line, steps));

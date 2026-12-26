@@ -30,7 +30,7 @@ import { withSources } from '../web/sources'
 import { useSources } from '../web/state'
 import { usePopup } from '../ui/Popup'
 import { UsageCard } from './UsageCard'
-import { FileChip } from './FileChip'
+import { SentChip } from './FileChip'
 
 const t = text.chat
 
@@ -78,7 +78,7 @@ export function Question({ m, busy }: { m: Message; busy: boolean }) {
   const said = readParts(m.body)
   const files = m.files.length + said.parts.length > 0 && (
     <div className="chips">
-      {m.files.map((f) => <FileChip key={f.id} file={f} />)}
+      {m.files.map((f) => <SentChip key={f.id} file={f} />)}
       {said.parts.map((p, n) => <span key={n} className="chip" title={p.code}><Icon name="point" size={16} /><span>{p.name}</span></span>)}
     </div>
   )

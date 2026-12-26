@@ -6,9 +6,10 @@ use super::fit;
 use super::parts::whole;
 use super::{project, recall};
 use crate::cards;
+use crate::files::news;
 use crate::models::{Model, Place};
 use crate::problem::{Problem, Result};
-use crate::store::{FilesLeft, Message, State, Store, Used, ALONE, ANSWERS, JOB, RESULTS};
+use crate::store::{Chat, FilesLeft, Message, State, Store, Used, ALONE, ANSWERS, JOB, RESULTS};
 use crate::threads::told;
 use crate::tools::Tools;
 use crate::wire::{call_id, Picture, ToolCall, Turn};
@@ -27,22 +28,46 @@ fn clicked(said: &str) -> String {
 }
 
 /// Kept short on purpose: small local models pay for every extra word in speed and attention.
-fn instructions(files: bool, history: &[Message]) -> String {
+fn instructions(files: bool, history: &[Message], shared: &[String]) -> String {
     let today = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc()).date();
     let first = format!("Today is {today}. Answer in the language of the question, in Markdown.");
     if files {
         return first;
     }
-    let changes = if history.iter().any(|m| m.role == "assistant" && m.body.contains("```")) { CHANGES } else { WHOLE };
+    let linked = |m: &Message| m.role == "user" && m.files.iter().any(|f| f.link.as_ref().is_some_and(|l| l.creation.is_some()) && !shared.contains(&f.id));
+    let changes = if history.iter().any(|m| m.role == "assistant" && m.body.contains("```") || linked(m)) { CHANGES } else { WHOLE };
     // without the first of these sentences a small model answers "hi" with a web page
     format!("{first} Most questions only need words. When asked to make something, write a web page, app, game or chart as one ```html file, a diagram as ```mermaid, a document as ```markdown Its title, and any other file with its name after the language, like ```python main.py. The ```html file runs without internet, but Chart.js, D3, three.js, React and Tailwind load from their usual address, and localStorage is kept. {changes}")
 }
 
+/// The creations the person linked that belong to this project, so that a tool changes them for every chat in it.
+/// Any other link is a copy, which the model changes in its answer.
+fn shared(store: &Store, history: &[Message], chat: &Chat, tools: &Tools) -> Result<Vec<String>> {
+    let mut out = vec![];
+    if chat.project_id.is_none() || !tools.iter().any(|t| t.spec().name == "change_project_file") {
+        return Ok(out);
+    }
+    for f in history.iter().flat_map(|m| &m.files) {
+        let home = f.link.as_ref().and_then(|l| l.creation.as_ref()).map(|c| store.home_of(c)).transpose()?.flatten();
+        if home.is_some_and(|id| id != chat.id && store.chat(&id).is_ok_and(|c| c.project_id == chat.project_id)) {
+            out.push(f.id.clone());
+        }
+    }
+    Ok(out)
+}
+
 /// `apart` when the files come with the last question instead.
-fn turn(store: &Store, m: &Message, model: &Model, is_question: bool, added: &Attached, apart: bool) -> Result<Turn> {
+fn turn(store: &Store, m: &Message, model: &Model, is_question: bool, added: &Added) -> Result<Turn> {
+    let Added { all: added, shared, folder, apart } = *added;
     let mut text = String::new();
     let mut pictures = vec![];
-    for f in &m.files {
+    for f in m.files.iter().filter(|_| m.role == "user") {
+        if shared.contains(&f.id) {
+            text.push_str(&format!("[I linked \"{}\", which was made in this project. To change it, call change_project_file with this name.]\n\n", f.name));
+        } else if !folder && f.link.as_ref().is_some_and(|l| l.creation.is_some()) {
+            // without this a small model looked for a tool to change it with
+            text.push_str(&format!("[I linked \"{}\", a copy of something made earlier. You can change it without a tool: write the lines to change into your answer, between SEARCH and REPLACE, and they are put in.]\n\n", f.name));
+        }
         let Some(file) = added.files.get(&f.id) else { continue };
         match &file.data {
             None if apart && is_question => {}
@@ -101,9 +126,19 @@ pub struct Left {
     pub facts: i64,
 }
 
+/// The files that come with the questions.
+#[derive(Clone, Copy)]
+struct Added<'a> {
+    all: &'a Attached,
+    shared: &'a [String],
+    /// The model writes files itself, in the project's folder.
+    folder: bool,
+    apart: bool,
+}
+
 /// The conversation after the instructions, up to the question. `results` is the room for what threads bring, in
 /// letters.
-fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools, added: &Attached, apart: bool, results: usize) -> Result<Vec<Turn>> {
+fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools, added: &Added, results: usize) -> Result<Vec<Turn>> {
     let mut out: Vec<Turn> = vec![];
     let question = history.len().saturating_sub(1);
     let mut aside = String::new();
@@ -133,7 +168,7 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
             // an answer that failed before its first word; its question goes with the next one
             continue;
         }
-        let mut t = turn(store, m, model, n == question, added, apart)?;
+        let mut t = turn(store, m, model, n == question, added)?;
         if m.written_by.as_deref() == Some(ANSWERS) {
             t.text.push_str(&clicked(&std::mem::take(&mut said)));
         }
@@ -163,11 +198,13 @@ fn conversation(store: &Store, history: &[Message], model: &Model, tools: &Tools
 /// Everything up to the question this answer belongs to, and what had to be left out.
 pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>, tools: &Tools) -> Result<(Vec<Turn>, Left)> {
     let history = store.history(&answer.id, model.place == Place::Cloud)?;
-    let mut system = Turn::new("system", instructions(tools.iter().any(|t| t.writes_files()), &history));
+    let chat = store.chat(&answer.chat_id)?;
+    let shared = shared(store, &history, &chat, tools)?;
+    let folder = tools.iter().any(|t| t.writes_files());
+    let mut system = Turn::new("system", instructions(folder, &history, &shared));
     for hint in tools.iter().map(|t| t.hint()).filter(|h| !h.is_empty()) {
         system.text.push_str(&format!("\n\n{hint}"));
     }
-    let chat = store.chat(&answer.chat_id)?;
     let project = chat.project_id.as_ref().map(|id| store.project(id)).transpose()?;
     // what tools find needs room too
     let memory = if tools.is_empty() { memory } else { memory.map(|m| m / 4 * 3) };
@@ -183,19 +220,24 @@ pub fn turns(store: &Store, answer: &Message, model: &Model, memory: Option<u64>
     // half of the memory, at a careful three letters for each token
     let results = memory.map_or(100_000, |m| fit::room(m) as usize / 2 * 3);
     let mut out = vec![system];
-    out.extend(conversation(store, &history, model, tools, &added, false, results)?);
+    out.extend(conversation(store, &history, model, tools, &Added { all: &added, shared: &shared, folder, apart: false }, results)?);
     let mut attached = 0;
     if let Some(m) = memory {
         let taken = files.cost(fit::room(m));
         if !added.stay(&out, m, taken) {
             out.truncate(1);
-            out.extend(conversation(store, &history, model, tools, &added, true, results)?);
+            out.extend(conversation(store, &history, model, tools, &Added { all: &added, shared: &shared, folder, apart: true }, results)?);
             attached = added.with_last(&mut out, m, taken, &asked);
         }
     }
     if chat.project_id.is_some() && !tools.is_empty() {
         let last = out.len() - 1;
         out[last].text.insert_str(0, &told::list(store, &chat, model.place == Place::Cloud)?);
+    }
+    if chat.project_id.is_some() {
+        let can = tools.iter().any(|t| t.spec().name == "change_project_file");
+        let last = out.len() - 1;
+        out[last].text.insert_str(0, &news(store, &chat.id, model, can, memory.map_or(u64::MAX, |m| fit::room(m) / 4))?);
     }
     if let Some(p) = &project {
         left.files = project::add(&mut out, p, files, memory, &asked);

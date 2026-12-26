@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { text } from '../text'
-import type { GitHubStatus, Project } from '../types'
+import type { GitHubStatus } from './types'
+import type { Project } from '../types'
 import { Icon } from '../ui/Icon'
 import { Button, Dialog, FindBox } from '../ui/parts'
 import { useRepos, Wrong } from './Connect'

@@ -5,7 +5,7 @@ import type { Chat, OpenChat } from './types'
 
 vi.mock('./host', () => ({ call: vi.fn(), asProblem: (e: unknown) => e }))
 const request = vi.mocked(call)
-const chat = (id: string): OpenChat => ({ chat: { id } as Chat, messages: [], running: null })
+const chat = (id: string): OpenChat => ({ chat: { id } as Chat, messages: [], running: null, versions: [] })
 
 function pending<T>() {
   let reply!: (value: T) => void

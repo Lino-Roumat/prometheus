@@ -1,6 +1,7 @@
 // Puts the pieces of a whole chat together: the same file written again is a new version of it.
 
 import { told } from '../steps/say'
+import type { Held } from '../links/types'
 import type { Message } from '../types'
 import { changed, type Swap } from './edits'
 import { findPieces, ownTitle, type Kind, type Part, type Piece } from './find'
@@ -16,6 +17,8 @@ export interface Version {
   cut: boolean
   /** Its place in the chat, to know what came before what. */
   at: number
+  /** When no answer of this chat holds it: where it came from. */
+  held?: Held
 }
 export interface Item {
   /** Where its first version was written. It stays the same when there are more. */
@@ -30,6 +33,8 @@ export interface Item {
   /** The last change had no clear place in it, so nothing was changed. */
   missed: boolean
 }
+/** The id of a version that no answer holds. */
+export const refOf = (file: string) => `file/${file}`
 export type Shown = { type: 'text'; text: string } | { type: 'card'; ref: string }
 
 export interface Place {
@@ -94,12 +99,31 @@ interface Changing {
   cut: boolean
 }
 
-export function findItems(messages: Message[], running: string | null): Found {
+/** Puts the creations of a chat together. `held` is what it holds besides its own words. */
+export function findItems(messages: Message[], running: string | null, held: Held[] = []): Found {
   const items: Item[] = []
   const answers: Found['answers'] = new Map()
   const places: Found['places'] = new Map()
   let at = 0
+  const own = new Set(messages.map((m) => m.id))
+  const elsewhere = held.filter((b) => !b.message || !own.has(b.message)).sort((a, b) => a.at - b.at)
+  const bring = (b: Held) => {
+    const ref = refOf(b.file)
+    // what is only shown here is nothing this answer wrote
+    const version: Version = { ref, messageId: (b.changed && b.message) || '', content: b.content, live: false, cut: false, at: at++, held: b }
+    let item = items.find((i) => i.id === b.creation)
+    if (!item) items.push((item = { id: b.creation, kind: b.kind, name: b.name, named: true, language: b.language, versions: [version], changing: false, missed: false }))
+    else if (item.versions.at(-1)!.content !== b.content) item.versions.push(version)
+    item.missed = false
+    places.set(ref, { item, version: item.versions.length - 1 })
+  }
+  /** Changed in the words of this chat, something from another one becomes a creation of its own. */
+  const isOwn = (item: Item, ref: string) => {
+    if (item.versions.every((v) => v.held)) item.id = ref
+  }
   for (const m of messages) {
+    while (elsewhere[0] && elsewhere[0].at < m.createdAt) bring(elsewhere.shift()!)
+    held.filter((b) => b.message === m.id).forEach(bring)
     if (m.role !== 'assistant') continue
     const changes = new Map<Item, Changing>()
     // small models sometimes leave out the last marks, but this one had no more to say
@@ -125,6 +149,7 @@ export function findItems(messages: Message[], running: string | null): Found {
         if (p.named) [item.name, item.named] = [p.name, true]
         else if (!item.named && p.name) item.name = p.name
         // written again without a change
+        if (item.versions.at(-1)!.content !== p.content) isOwn(item, ref)
         if (item.versions.at(-1)!.content !== p.content) item.versions.push(version)
         item.missed = false
       }
@@ -139,11 +164,13 @@ export function findItems(messages: Message[], running: string | null): Found {
       item.changing = change === 'live'
       item.missed = change === 'missed'
       if (content !== null && content !== last.content) {
+        isOwn(item, refs[0]!)
         item.versions.push({ ref: refs[0]!, messageId: m.id, content, live: false, cut: false, at: at++ })
         if (!item.named) item.name = ownTitle(item.kind, content) ?? item.name
       }
       for (const ref of refs) places.set(ref, { item, version: item.versions.length - 1, change })
     }
   }
+  elsewhere.forEach(bring)
   return { items, answers, places }
 }

@@ -306,7 +306,7 @@ async fn creations_are_found_by_the_screen() {
     // stands for a screen that is open
     let screen = async |chat: &str| {
         for _ in 0..500 {
-            let ask = i.0.events.lock().unwrap().iter().rev().find_map(|e| if let Event::Creations { ask } = e { Some(ask.clone()) } else { None });
+            let ask = i.0.events.lock().unwrap().iter().rev().find_map(|e| if let Event::Creations { ask, .. } = e { Some(ask.clone()) } else { None });
             if let Some(ask) = ask {
                 i.0.call("creations_found", json!({ "ask": ask, "all": all })).await;
             }

@@ -43,3 +43,10 @@ test('the marks as models write them', () => {
   expect(['', '<', '<<<<<<<', '<<<<<<< SEAR'].map((s) => swapsOf(s, false))).toEqual([[], [], [], []])
   expect(swapsOf('<!doctype', false)).toBeNull()
 })
+
+test('the mark that ends a linked file is not a part of it', () => {
+  const swaps = swapsOf('<<<<<<< SEARCH\n<p>one</p>\n</file>\n\n=======\n<p>two</p>\n</file>\n>>>>>>> REPLACE', true)!
+  expect(changed('<h1>Hi</h1>\n<p>one</p>', swaps)).toBe('<h1>Hi</h1>\n<p>two</p>')
+  // in a file that really holds one it stays
+  expect(swapsOf('<<<<<<< SEARCH\n<file a="1">\n</file>\n=======\nx\n>>>>>>> REPLACE', true)![0]!.find).toBe('<file a="1">\n</file>')
+})

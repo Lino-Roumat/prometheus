@@ -161,7 +161,7 @@ impl Inside {
 
     /// What models made in the conversations this model may know of.
     async fn creations(&self, chats: &[Chat]) -> std::result::Result<Vec<creations::Creation>, String> {
-        let all = self.all.creations.ask(&self.all.tell, creations::PATIENCE, |ask| Event::Creations { ask }).await;
+        let all = self.all.creations.ask(&self.all.tell, creations::PATIENCE, |ask| Event::Creations { ask, project_id: None, whole: None }).await;
         let mut all = all.ok_or_else(|| "The list of creations could not be read just now. Say so.".to_string())?;
         all.retain(|c| chats.iter().any(|chat| chat.id == c.chat_id));
         Ok(all)

@@ -4,7 +4,8 @@ import { useEffect } from 'react'
 import { asProblem, call, shell } from '../host'
 import { put } from '../projects/state'
 import { attempt, get, notify, set, useApp } from '../store'
-import type { GitHubStatus, Project } from '../types'
+import type { GitHubStatus } from './types'
+import type { Project } from '../types'
 
 export async function lookAtGitHub() {
   const github = await attempt(call<GitHubStatus>('github'))

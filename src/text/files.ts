@@ -16,6 +16,7 @@ export const files = {
   lines: (added: number, removed: number) => `Changed and saved: ${[added && `${lines(added)} added`, removed && `${lines(removed)} removed`].filter(Boolean).join(', ')}`,
   undone: 'The change was taken back',
   gone: 'No longer in the project',
+  goneMade: 'No longer there',
   undo: 'Undo',
   open: (name: string) => `Open ${name}`,
 }

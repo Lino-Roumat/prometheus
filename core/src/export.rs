@@ -49,8 +49,10 @@ fn page(title: &str, giver: &str, messages: &[Message]) -> String {
         for b in m.brings.iter().filter(|b| b.answer.is_some()) {
             out.push_str(&format!("*Result of the thread: {}*\n\n", b.name));
         }
-        for f in &m.files {
-            out.push_str(&format!("*Attached: {}*\n\n", f.name));
+        // what an answer opened is not from the person
+        for f in m.files.iter().filter(|_| m.role == "user") {
+            let what = if f.link.is_some() { "Linked" } else { "Attached" };
+            out.push_str(&format!("*{what}: {}*\n\n", f.name));
         }
         out.push_str(&cards::page(m));
         out.push('\n');
@@ -136,7 +138,12 @@ fn write_all(store: &Store, to: &mut File) -> Result<usize> {
                     history.insert(f.id.clone(), json!({ "versions": versions, "kept": kept }));
                 }
             }
-            let (stem, ending) = f.name.rsplit_once('.').map_or((f.name.as_str(), String::new()), |(s, e)| (s, format!(".{e}")));
+            let named = match &f.link {
+                Some(l) if l.chat.is_some() => format!("{}.md", f.name),
+                Some(l) if !f.name.ends_with(&format!(".{}", l.language)) => format!("{}.{}", f.name, l.language),
+                _ => f.name.clone(),
+            };
+            let (stem, ending) = named.rsplit_once('.').map_or((named.as_str(), String::new()), |(s, e)| (s, format!(".{e}")));
             // the words of a PDF or a zip are kept, not the PDF or the zip
             let ending = if file.zip.is_some() || file.text.is_some() && file.mime == "application/pdf" { format!("{ending}.txt") } else { ending };
             let words = file.zip.map(|z| z.page()).or(file.text);

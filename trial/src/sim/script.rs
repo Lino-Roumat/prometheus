@@ -50,8 +50,9 @@ impl Drop for Writing {
     }
 }
 
-/// Without the list that stands in front of a question in a project.
+/// Without what stands in front of a question in a project: what changed in another chat, and the list of threads.
 fn bare(q: &str) -> &str {
+    let q = q.strip_prefix("[Changed in another conversation").and_then(|q| q.split_once("]\n\n")).map_or(q, |(_, q)| q);
     q.strip_prefix("[The threads of this project now:").and_then(|q| q.split_once("]\n\n")).map_or(q, |(_, q)| q)
 }
 

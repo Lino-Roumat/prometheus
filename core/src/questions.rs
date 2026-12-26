@@ -46,7 +46,7 @@ impl App {
         let chat = self.store.chat(id)?;
         let mut messages = self.store.messages(id)?;
         let running = self.answers.catch_up(id, &mut messages);
-        answer(json!({ "chat": chat, "messages": messages, "running": running }))
+        answer(json!({ "chat": chat, "messages": messages, "running": running, "versions": self.store.versions(id)? }))
     }
 
     /// Refused before anything is saved, so the person's text and picture stay in the message box.

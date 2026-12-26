@@ -142,13 +142,13 @@ test('the enter key makes a new line, and nothing opens the keyboard by itself',
 
 test('a file is added from the phone', async ({ add }) => {
   const { phone } = await add('strata')
-  await button(phone, 'Add files').tap()
+  await button(phone, 'Add to your message').tap()
   const picked = phone.waitForEvent('filechooser')
   await dialog(phone).getByRole('button', { name: 'Choose a file' }).tap()
   await (await picked).setFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('waves') }])
   await expect(dialog(phone)).toHaveCount(0)
   await expect(phone.locator('.composer .chip')).toContainText('notes.txt')
-  await button(phone, 'Add files').tap()
+  await button(phone, 'Add to your message').tap()
   const photo = phone.waitForEvent('filechooser')
   await dialog(phone).getByRole('button', { name: 'Take a photo' }).tap()
   await photo

@@ -47,6 +47,6 @@ impl Tool for Change {
     }
 
     async fn run(&self, inputs: Value, at: &At<'_>) -> Outcome {
-        self.0.rewrite(&inputs, at, |before| change(before, &inputs)).unwrap_or_else(|said| Outcome::failed(said, self.starting(&inputs)))
+        self.0.rewrite(&inputs, at, |before| change(before, &inputs)).await.unwrap_or_else(|said| Outcome::failed(said, self.starting(&inputs)))
     }
 }

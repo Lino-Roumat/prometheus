@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { call } from '../host'
-import { Attach } from '../phone/Attach'
 import { ModelButton } from '../phone/ModelButton'
 import { onPhone } from '../phone/on'
+import { Plus } from '../links/Plus'
 import { answerCard, askedBy } from '../cards/state'
 import { chosenModel } from '../chosen'
 import { attempt, get, notify, useApp } from '../store'
 import { text } from '../text'
+import type { FileInfo } from '../types'
 import { projectOf } from '../projects/state'
 import { IconButton } from '../ui/parts'
 import { EffortMenu } from './EffortMenu'
@@ -28,9 +29,11 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
   const model = useApp(chosenModel)
   const afterLocal = useApp((s) => !!chatId && s.open?.chat.id === chatId && s.open.messages.at(-1)?.place === 'local')
   const busy = useApp((s) => !!chatId && s.busy.includes(chatId))
+  const inProject = useApp((s) => projectId ?? (chatId ? s.chats.find((c) => c.id === chatId)?.projectId : null) ?? null)
   const folder = useApp((s) => projectOf(s, projectId ?? s.open?.chat.projectId)?.folder)
   const sharesOut = useApp((s) => main || !!(chatId && s.open?.chat.main))
   const cannot = model && !model.tools && (folder ? text.agent.folder.noTools : sharesOut ? text.threads.cannot : null)
+  const fromHere = draft.files.find((f) => f.link?.local)
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
 
@@ -47,12 +50,13 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
     a.style.height = `${a.scrollHeight}px`
   }, [draft.words])
 
+  const put = (info: FileInfo) => change((d) => ({ ...d, files: [...d.files, info] }))
   const attach = (files: Iterable<File>) => {
     if (get().opening) return
     for (const f of files) {
       setReading((n) => n + 1)
       addFile(f, !!folder)
-        .then((info) => change((d) => ({ ...d, files: [...d.files, info] })), notify)
+        .then(put, notify)
         .finally(() => setReading((n) => n - 1))
     }
   }
@@ -97,6 +101,7 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
         </div>
       )}
       {afterLocal && model?.place === 'cloud' && !busy && <p className="cannot" role="status">{text.box.cloudStart}</p>}
+      {model?.place === 'cloud' && fromHere && <p className="cannot" role="status">{text.links.local(fromHere.name)}</p>}
       {cannot && <p className="cannot">{cannot(model.name)}</p>}
       <textarea
         ref={area} disabled={opening} rows={1} aria-label={text.box.label} placeholder={over ? text.box.drop : asks ? text.cards.ask.instead : question ? text.agent.ask.instead : placeholder} value={draft.words}
@@ -114,7 +119,7 @@ export function Composer({ chatId, projectId, main, placeholder }: { chatId?: st
         }}
       />
       <div className="box-row">
-        {onPhone ? <Attach picker={picker} /> : <IconButton icon="plus" label={text.box.attach} onClick={() => picker.current!.click()} />}
+        <Plus picker={picker} chatId={chatId} projectId={inProject} onLink={put} />
         <input ref={picker} type="file" multiple hidden onChange={(e) => { attach([...e.target.files!]); e.target.value = '' }} />
         <Globe />
         <span className="space" />

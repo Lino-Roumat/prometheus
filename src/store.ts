@@ -6,7 +6,8 @@ import { asProblem, call, listen, shell } from './host'
 import { keepOwn, withOwn } from './phone/own'
 import { onPhone } from './phone/on'
 import { makers, openers, phoneWatchers } from './ears'
-import type { Apps, Chat, CoreEvent, Effort, GitHubStatus, Message, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
+import type { GitHubStatus } from './github/types'
+import type { Apps, Chat, CoreEvent, Effort, Message, OpenChat, Preset, Problem, Progress, Project, Question, Settings, Source, Start, Step, Update } from './types'
 import { addWords, putStep } from './words'
 
 export type View = 'home' | 'chat' | 'settings' | 'projects' | 'project' | 'memory' | 'creations' | 'archive'
@@ -208,7 +209,8 @@ function onEvent(e: CoreEvent) {
   if (e.type === 'elsewhere') return void (state.update.state !== 'leaving' && renew())
   if (e.type === 'app') return set({ apps: { ...state.apps, [e.step]: e } })
   if (e.type === 'update') return heard++, set({ update: e.update })
-  if (e.type === 'creations') return makers.forEach((w) => w(e.ask))
+  if (e.type === 'creations') return makers.forEach((w) => w(e))
+  if (e.type === 'versions') return e.chats.forEach((id) => void refreshOpen(id))
   if (e.type === 'tryout') return openers.forEach((w) => w(e))
   if (e.type === 'phones') return phoneWatchers.forEach((w) => w())
   if (e.type === 'away') return set({ away: true })

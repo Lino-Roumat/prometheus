@@ -27,7 +27,8 @@ export function contentsOf(messages: Message[], running: string | null): Content
   const files = new Map<string, FileInfo>()
   const changed = new Map<string, ChangedFile>()
   for (const m of messages) {
-    for (const f of m.files) files.set(f.id, f)
+    // something a model made stands in the list of these
+    for (const f of m.files) if (!f.link?.creation) files.set(f.id, f)
     const c = m.changes
     if (!c || m.id === running || c.state === 'undone' || c.state === 'bringingBack') continue
     for (const { path, kind } of c.changes) {

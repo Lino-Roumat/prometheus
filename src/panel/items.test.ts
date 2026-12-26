@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { Held } from '../links/types'
 import type { Message } from '../types'
 import { findItems } from './items'
 import { fileName, wholePage } from './page'
@@ -159,4 +160,40 @@ test('ambiguous and remote references do not run a local script', () => {
   const found = items(file('index.html', html, 'html'), file('app.js', 'first()\nready()'), file('js/../app.js', 'second()\nready()'),
     file('lib.js', 'localLib()\nready()'))
   expect(wholePage(found, found[0]!, 0).html).not.toMatch(/first\(\)|second\(\)|localLib\(\)/)
+})
+
+const at = (m: Message, createdAt: number) => ({ ...m, createdAt })
+const held = (creation: string, file: string, content: string, when: number, more: Partial<Held> = {}): Held =>
+  ({ file, creation, name: 'Waves', kind: 'web', language: 'html', content, at: when, message: null, chat: 'other', changed: true, gone: false, ...more })
+const swapped = (from: string, to: string) => answer('```html Waves\n<<<<<<< SEARCH\n' + from + '\n=======\n' + to + '\n>>>>>>> REPLACE\n```')
+
+test('a change made in another chat is a version between those of the answers', () => {
+  const [a, b] = [at(page('Waves', 1), 10), at(swapped('const speed = 2', 'const speed = 3'), 30)]
+  const id = `${a.id}/0`
+  const now = findItems([a], null).items[0]!.versions[0]!.content.replace('speed = 1', 'speed = 2')
+  const { items, places } = findItems([a, b], null, [held(id, 'f', now, 20)])
+  expect(items).toHaveLength(1)
+  expect(items[0]).toMatchObject({ id, versions: [{ messageId: a.id }, { ref: 'file/f', messageId: '' }, { messageId: b.id }] })
+  expect(items[0]!.versions[2]!.content).toContain('speed = 3')
+  expect(places.get('file/f')).toMatchObject({ version: 1 })
+  // one that came after the last answer is the newest
+  expect(findItems([a], null, [held(id, 'f', now, 20)]).items[0]!.versions.at(-1)!.content).toBe(now)
+})
+
+test('something linked is shown as it is, and becomes one of its own when this chat changes it', () => {
+  const question = { id: 'q', role: 'user', steps: [], body: 'Faster', createdAt: 5 } as unknown as Message
+  const link = held('x/0', 'f', '<h1>Waves</h1>\n<p>slow</p>\n', 1, { message: 'q', changed: false })
+  const [same] = findItems([question], null, [link]).items
+  expect(same).toMatchObject({ id: 'x/0', name: 'Waves', versions: [{ ref: 'file/f' }] })
+  const b = at(swapped('<p>slow</p>', '<p>fast</p>'), 6)
+  const [own] = findItems([question, b], null, [link]).items
+  expect(own).toMatchObject({ id: `${b.id}/0`, versions: [{ ref: 'file/f' }, { content: '<h1>Waves</h1>\n<p>fast</p>\n' }] })
+})
+
+test('opening the same thing again is not a new version', () => {
+  const [a, b] = [at(answer('One moment'), 1), at(answer('Again'), 2)]
+  const all = [held('x/0', 'f', 'same', 1, { message: a.id, changed: false }), held('x/0', 'g', 'same', 2, { message: b.id, changed: false })]
+  const { items, places } = findItems([a, b], null, all)
+  expect(items[0]!.versions).toHaveLength(1)
+  expect(places.get('file/g')).toEqual({ item: items[0], version: 0 })
 })

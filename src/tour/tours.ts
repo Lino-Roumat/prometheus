@@ -6,6 +6,7 @@ import { text } from '../text'
 import { Tried } from './max'
 import { Goes } from './deleting'
 import { Listed, Online } from './filing'
+import { Shared } from './sharing'
 
 const t = text.tour
 
@@ -26,6 +27,10 @@ export interface Tour {
 }
 
 export const tours: Tour[] = [
+  { version: '1.23.0', stops: [
+    { words: t.links.shared, picture: Shared },
+    { words: t.links.plus, go: 'home', at: 'plus' },
+  ] },
   { version: '1.22.0', stops: [
     { words: t.projects.all, picture: Goes },
   ] },
@@ -33,8 +38,5 @@ export const tours: Tour[] = [
     { words: t.files.online, picture: Online },
     { words: t.files.history, picture: Listed },
     { words: t.max.units, picture: Tried },
-  ] },
-  { version: '1.21.2', stops: [
-    { words: t.max.agree, picture: Tried },
   ] },
 ]
