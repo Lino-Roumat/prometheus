@@ -4,9 +4,8 @@ import { openProject } from '../store'
 import { text } from '../text'
 import type { Project } from '../types'
 import { usePopup } from '../ui/Popup'
-import { Ask } from '../ui/parts'
-import { ProjectDialog } from './Dialogs'
-import { deleteProject, saveProject } from './state'
+import { DeleteProject, ProjectDialog } from './Dialogs'
+import { saveProject } from './state'
 
 export function useProjectPopup() {
   const menu = usePopup()
@@ -27,7 +26,7 @@ export function useProjectPopup() {
       <button className="item danger" onClick={() => show('delete')}>{t.remove}</button>
     </>, p.name)}
     {dialog === 'rename' && <ProjectDialog old={p} onClose={() => show(undefined)} />}
-    {dialog === 'delete' && <Ask title={t.removeAsk} about={t.removeAbout(p.name)} yes={t.remove} onYes={() => void deleteProject(p.id)} onClose={() => show(undefined)} />}
+    {dialog === 'delete' && <DeleteProject project={p} onClose={() => show(undefined)} />}
   </>
   return { open, content }
 }

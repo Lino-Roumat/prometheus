@@ -172,7 +172,7 @@ impl App {
                 })
             }
             "delete_project" => {
-                self.agent.delete_project(&given::<Id>(args)?.id)?;
+                self.answers.delete_project(&given::<Id>(args)?.id).await?;
                 Ok(Value::Null)
             }
             "end_main" => {

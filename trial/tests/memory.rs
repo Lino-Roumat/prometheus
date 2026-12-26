@@ -127,7 +127,7 @@ async fn a_project_fact_stays_in_its_project_and_goes_with_it() {
 
     t.call("delete_project", json!({ "id": p })).await;
     assert_eq!(facts(&t).await, ["You use Windows."]);
-    assert_eq!(t.chat(&id).await["messages"][1]["memory"]["facts"], json!(["You use Windows."]));
+    assert_eq!(t.code("chat", json!({ "id": id })).await, "not_found");
 }
 
 #[tokio::test]

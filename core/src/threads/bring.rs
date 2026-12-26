@@ -5,6 +5,7 @@ use crate::chat::Answers;
 use crate::events::Event;
 use crate::problem::Result;
 use crate::store::{Brought, Chat, NewAnswer, NewQuestion, State, RESULTS};
+use std::collections::HashSet;
 
 impl Answers {
     /// More is to come of its last answer: it is being written, or it waits for threads of its own. The same while
@@ -101,6 +102,49 @@ impl Answers {
         // it may have been the last one another chat waited for
         waited.iter().for_each(|m| self.share(m));
         Ok(())
+    }
+
+    /// Deletes a project with everything in it, once the answers in its chats have ended.
+    pub(crate) async fn delete_project(&self, id: &str) -> Result<()> {
+        let folder = self.store.project(id)?.folder;
+        let mut leaving = HashSet::new();
+        let gone = self.empty_project(id, &mut leaving).await;
+        self.leaving.lock().unwrap().retain(|c| !leaving.contains(c));
+        let waited = gone?;
+        self.toolbox.agent.deleted(id, folder).await?;
+        // chats elsewhere may have waited for one that was in it
+        waited.iter().for_each(|m| self.share(m));
+        Ok(())
+    }
+
+    /// Gives back the chats outside of it that waited for one inside.
+    async fn empty_project(&self, id: &str, leaving: &mut HashSet<String>) -> Result<Vec<String>> {
+        loop {
+            let chats = self.store.chats_of(id)?;
+            leaving.extend(chats.iter().cloned());
+            self.leaving.lock().unwrap().extend(chats.iter().cloned());
+            // all of them first, or one that waits for its turn would begin when another stops
+            chats.iter().for_each(|c| self.stop(c));
+            for c in &chats {
+                self.stop_and_wait(c).await;
+            }
+            // no answer begins while this is held
+            let _one = self.one.lock().unwrap_or_else(|e| e.into_inner());
+            // on a phone, the person may have gone on in it meanwhile
+            if chats.iter().any(|c| self.busy(c)) {
+                continue;
+            }
+            let mut waited = HashSet::new();
+            for c in &chats {
+                waited.extend(self.store.givers(c)?);
+            }
+            match self.store.delete_project(id, &chats) {
+                // a chat came in or left
+                Err(p) if p.code == "undo_late" => continue,
+                gone => gone?,
+            }
+            return Ok(waited.into_iter().filter(|c| !chats.contains(c)).collect());
+        }
     }
 
     /// None of them was stopped by the person.

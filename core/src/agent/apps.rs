@@ -233,7 +233,15 @@ impl Apps {
     }
 
     pub async fn close_all(&self, of: Option<&Path>) {
-        let steps: Vec<String> = self.all().iter().filter(|(_, o)| of.is_none_or(|p| o.root == p)).map(|(s, _)| s.clone()).collect();
+        self.close_those(|o| of.is_none_or(|p| o.root == p)).await;
+    }
+
+    pub async fn close_of(&self, project: &str) {
+        self.close_those(|o| o.app.project == project).await;
+    }
+
+    async fn close_those(&self, those: impl Fn(&One) -> bool) {
+        let steps: Vec<String> = self.all().iter().filter(|(_, o)| those(o)).map(|(s, _)| s.clone()).collect();
         for step in steps {
             self.close(&step).await;
         }

@@ -33,6 +33,11 @@ impl Store {
         Ok(self.db().query_row("SELECT message_id, task FROM changes WHERE message_id = ?1", [message_id], |r| Ok(Copy { message_id: r.get(0)?, task: r.get(1)? }))?)
     }
 
+    /// The copies that an answer still has.
+    pub fn copies_in_use(&self) -> Result<Vec<String>> {
+        Ok(self.db().prepare("SELECT task FROM changes")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Answers that were changing files when Prometheus closed.
     pub fn unfinished_changes(&self) -> Result<Vec<Copy>> {
         Ok(self

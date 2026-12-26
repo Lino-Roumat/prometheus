@@ -101,10 +101,17 @@ impl Agent {
         self.undo.check(folder).map(|p| place::plain(&p))
     }
 
-    pub fn delete_project(&self, id: &str) -> Result<()> {
-        let folder = self.store.project(id)?.folder;
-        self.store.delete_project(id)?;
+    /// A project was deleted. What was kept outside of the saved data for it goes as well, but never its folder.
+    pub async fn deleted(&self, project: &str, folder: Option<String>) -> Result<()> {
+        self.apps.close_of(project).await;
         self.zips.tidy(&self.store);
+        let (store, undo, tell) = (self.store.clone(), self.undo.clone(), self.tell.clone());
+        // copies of a big folder take a while, and nothing waits for it
+        tokio::task::spawn_blocking(move || {
+            if let Err(problem) = undo.tidy(|| store.copies_in_use()) {
+                tell(Event::Problem { problem });
+            }
+        });
         self.left(folder)
     }
 

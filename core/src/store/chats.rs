@@ -171,15 +171,21 @@ impl Store {
         if let Some(expected) = original {
             Self::unchanged(&tx, id, expected)?;
         }
-        Self::forget_jobs(&tx, id)?;
-        let had = files::of_chat(&tx, id)?;
+        let had = Self::drop_chat(&tx, id)?;
+        files::drop_unused(&tx, &had)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Everything of one chat but its files, which something else may need. Gives back which it had.
+    pub(super) fn drop_chat(tx: &rusqlite::Transaction, id: &str) -> Result<Vec<String>> {
+        Self::forget_jobs(tx, id)?;
+        let had = files::of_chat(tx, id)?;
         // Avoid recursive cascades beyond SQLite's trigger depth on long threads.
         tx.execute("UPDATE messages SET parent_id = NULL WHERE chat_id = ?1", [id])?;
         tx.execute("DELETE FROM words WHERE chat_id = ?1", [id])?;
         tx.execute("DELETE FROM chats WHERE id = ?1", [id])?;
-        files::drop_unused(&tx, &had)?;
-        tx.commit()?;
-        Ok(())
+        Ok(had)
     }
 
     pub(super) fn insert_chat(tx: &rusqlite::Transaction, id: &str, c: &NewChat, a: &NewAnswer) -> Result<()> {

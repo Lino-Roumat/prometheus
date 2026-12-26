@@ -297,3 +297,29 @@ async fn read_file_can_continue_inside_the_last_line() {
     let last = w.all(&[("read_file", json!({ "path": "a.txt", "from_line": 2, "from_char": "90001" }))]).await;
     assert!(last["body"].as_str().unwrap().trim_end().ends_with("THE END"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_project_leaves_its_folder_and_no_copies() {
+    let w = Work::new(&[("a.txt", "before")]).await;
+    let kept = || fs::read_dir(w.t.folder.path().join("undo")).map_or(0, |d| d.count());
+    let m = w.all(&[("write_file", json!({ "path": "b.txt", "text": "new" }))]).await;
+    assert_eq!(changes(&m), [("new", "b.txt")]);
+    // another project works in a folder of its own
+    let elsewhere = tempfile::tempdir().unwrap();
+    let other = w.t.call("save_project", json!({ "name": "Car" })).await["id"].clone();
+    w.t.app.set_folder(other.as_str().unwrap(), elsewhere.path()).unwrap();
+    let words = format!("Use: write_file {}", json!({ "path": "c.txt", "text": "car" }));
+    let chat = w.t.call("ask", json!({ "projectId": other, "text": words, "model": QWEN, "effort": "off" })).await["chat"]["id"].as_str().unwrap().to_string();
+    let car = w.t.done(&chat).await;
+    assert_eq!(kept(), 2);
+
+    // it is changing files when it goes
+    let busy = w.begin(&[("write_file", json!({ "path": "d.txt", "text": "late" })), ("delete", json!({ "path": "a.txt" }))]).await;
+    w.t.until(&busy, |m, _| asking(m).is_some()).await;
+    w.t.call("delete_project", json!({ "id": w.project })).await;
+    assert_eq!((w.read("a.txt").as_deref(), w.read("b.txt").as_deref(), w.read("d.txt").as_deref()), (Some("before"), Some("new"), Some("late")));
+    wait_for("the copies to go", async || kept() == 1).await;
+    let undone = w.t.call("undo_changes", json!({ "id": car["id"], "edited": "ask" })).await;
+    assert_eq!((undone["is"].as_str(), elsewhere.path().join("c.txt").exists()), (Some("done"), false), "the other project can still be undone");
+    assert!(!w.t.events.lock().unwrap().iter().any(|e| matches!(e, prometheus_core::events::Event::Problem { .. })));
+}

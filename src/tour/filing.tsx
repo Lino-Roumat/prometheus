@@ -1,4 +1,4 @@
-// The picture for the tour of 1.21.1: the files of a project.
+// The pictures for the tour of 1.21.3: the files of a project, and where an online model starts.
 
 import { FileRow } from '../files/Files'
 import { text } from '../text'
