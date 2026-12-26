@@ -3,7 +3,19 @@
 import type { Item } from './items'
 import { componentPage, diagramPage, withLibraries } from './libraries'
 
-const base = (path: string) => path.replace(/[?#].*$/, '').split(/[/\\]/).pop()!.toLowerCase()
+/** A path in the preview's own files. A URL must never select a local script with the same name. */
+function localPath(value: string, folder = ''): string | null {
+  const path = value.trim().replace(/[?#].*$/, '').replace(/\\/g, '/')
+  if (!path || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(path) || path.endsWith('/')) return null
+  const parts: string[] = []
+  for (const part of (path.startsWith('/') ? path : folder + path).split('/')) {
+    if (!part || part === '.') continue
+    if (part === '..') {
+      if (!parts.pop()) return null
+    } else parts.push(part.toLowerCase())
+  }
+  return parts.join('/') || null
+}
 
 export const isSvg = (item: Item, content: string) => item.language === 'svg' || /^\s*(?:<\?xml[^>]*>\s*)?<svg/i.test(content)
 export const isComponent = (item: Item) => /^(?:jsx|tsx)$/.test(item.language)
@@ -35,10 +47,21 @@ export const withKept = ({ marks, html }: Page, kept: Record<string, string>) =>
 /** A page written as several files is put back together, because the preview cannot fetch the others. */
 function oneFile(items: Item[], item: Item, version: number): string {
   const until = item.versions[version + 1]?.at ?? Infinity
+  const page = item.named && item.name ? localPath(item.name) : null
+  const folder = page ? page.slice(0, page.lastIndexOf('/') + 1) : ''
   const other = (path: string): string | null => {
-    if (/^(?:[a-z]+:)?\/\//i.test(path)) return null
-    const file = items.find((i) => i !== item && i.kind === 'code' && i.name && base(i.name) === base(path))
-    return file?.versions.findLast((v) => v.at < until)?.content ?? null
+    const target = localPath(path, folder)
+    if (!target) return null
+    let content: string | null = null
+    for (const file of items) {
+      if (file === item || file.kind !== 'code' || !file.name || localPath(file.name) !== target) continue
+      const available = file.versions.findLast((v) => v.at < until)
+      if (!available) continue
+      // Two names can resolve to the same path. Never guess which script to run.
+      if (content !== null) return null
+      content = available.content
+    }
+    return content
   }
   return item.versions[version]!.content
     .replace(/<link\b[^>]*>/gi, (tag) => {

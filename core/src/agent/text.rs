@@ -102,24 +102,41 @@ pub struct Part {
     pub of: usize,
 }
 
-pub fn part(name: &str, words: &str, from: Option<usize>, most: Option<usize>, room: usize) -> Option<Part> {
-    let lines: Vec<&str> = words.lines().collect();
-    if lines.is_empty() {
+/// Both coordinates are one-based. A partial line resumes on that line, even at the end of the file.
+pub fn part(name: &str, words: &str, from: Option<usize>, character: Option<usize>, most: Option<usize>, room: usize) -> Option<Part> {
+    let count = words.lines().count();
+    if count == 0 {
         return None;
     }
-    let from = from.unwrap_or(1).clamp(1, lines.len());
-    let most = most.filter(|n| *n > 0).unwrap_or(usize::MAX);
-    let mut size = 0;
-    let part: Vec<&str> = lines[from - 1..].iter().take(most).take_while(|l| { let first = size == 0; size += l.len() + 1; first || size <= room }).copied().collect();
-    let to = from + part.len() - 1;
-    let mut text = part.join("\n");
-    if text.len() > room * 2 {
-        text = text.chars().take(room).collect::<String>() + " [... this line goes on]";
+    let from = from.unwrap_or(1).clamp(1, count);
+    let at = character.unwrap_or(1).max(1);
+    let mut lines = words.lines().skip(from - 1);
+    let mut first = lines.next()?;
+    if at > 1 {
+        let Some((start, _)) = first.char_indices().nth(at - 1) else {
+            return Some(Part { said: format!("{name}: character {at} is past line {from}. Read again with from_line {from}."), from, to: from, of: count });
+        };
+        first = &first[start..];
     }
-    let whole = from == 1 && to == lines.len();
-    let head = if whole { name.to_string() } else { format!("{name}, lines {from} to {to} of {}", lines.len()) };
-    let more = if to < lines.len() { format!("\n[Read on with from_line {}]", to + 1) } else { String::new() };
-    Some(Part { said: format!("{head}:\n{text}{more}"), from, to, of: lines.len() })
+    // Count bytes for the budget but never split a Unicode character. Even a tiny budget makes progress.
+    let end = first.floor_char_boundary(room).max(first.chars().next().map_or(0, char::len_utf8));
+    let mut text = first[..end].to_owned();
+    let mut to = from;
+    let more = if end < first.len() {
+        let next = at + text.chars().count();
+        format!("\n[Read on with from_line {from}, from_char {next}]")
+    } else {
+        for line in lines.take(most.filter(|n| *n > 0).unwrap_or(usize::MAX) - 1) {
+            if text.len() + 1 + line.len() > room { break; }
+            text.push('\n');
+            text.push_str(line);
+            to += 1;
+        }
+        if to < count { format!("\n[Read on with from_line {}]", to + 1) } else { String::new() }
+    };
+    let mut head = if from == 1 && at == 1 && to == count && more.is_empty() { name.to_string() } else { format!("{name}, lines {from} to {to} of {count}") };
+    if at > 1 { head.push_str(&format!(", starting at character {at}")); }
+    Some(Part { said: format!("{head}:\n{text}{more}"), from, to, of: count })
 }
 
 /// Puts `new` in place of `old`. When `old` is not there letter by letter, the space at the start and end of
@@ -250,6 +267,32 @@ fn format_changes(old: &str, new: &str, limit: usize) -> (String, usize, usize) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_lines_continue_without_losing_or_repeating_a_character() {
+        let source = "aé🚀b海".repeat(53);
+        for room in [1, 4, 17, 1000] {
+            let mut at = 1;
+            let mut all = String::new();
+            for _ in 0..=source.len() {
+                let piece = part("a", &source, None, Some(at), None, room).unwrap();
+                let body = piece.said.split_once(":\n").unwrap().1;
+                let Some((text, next)) = body.split_once("\n[Read on with from_line 1, from_char ") else {
+                    all.push_str(body);
+                    break;
+                };
+                all.push_str(text);
+                at = next.trim_end_matches(']').parse().unwrap();
+                assert_eq!(at, 1 + all.chars().count());
+            }
+            assert_eq!(all, source);
+        }
+        let words = "first\n123456\nend";
+        let last = part("a", words, Some(2), Some(5), Some(1), 8).unwrap();
+        assert!(last.said.ends_with("56\n[Read on with from_line 3]"));
+        assert!(part("a", words, Some(2), Some(10), None, 8).unwrap().said.contains("past line"));
+        assert!(part("a", "\nend", None, None, None, 12).unwrap().said.ends_with("\n\nend"));
+    }
 
     const CODE: &str = "fn a() {\n    one();\n    two();\n}\n\nfn b() {\n    one();\n}\n";
 

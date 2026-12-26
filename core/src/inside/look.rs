@@ -117,11 +117,16 @@ impl Look {
                 return Ok((format!("Project \"{}\". Open it for its details.", names[n]), json!({ "names": [p.name], "go": { "project": p.id } })));
             }
             let or_none = |t: String| if t.is_empty() { "none".into() } else { t };
-            // its instructions go to the models used in it, and to no other service online
-            let instructions = if own || !me.cloud() { or_none(p.instructions.clone()) } else { "(not shown to a model that runs online in another conversation)".into() };
+            // The project is already selected. Its absolute folder can include the Windows account name.
+            let folder = match &p.folder {
+                None => "none",
+                Some(_) if me.cloud() => "connected",
+                Some(path) => path.as_str(),
+            };
+            let instructions = or_none(p.instructions.clone());
             let said = format!(
                 "Project \"{}\"\nAbout: {}\nInstructions: {instructions}\nFiles: {}\nFolder on this PC: {}\nGitHub: {}\nConversations: {}\nPicture: {} {}{}",
-                names[n], or_none(p.about.clone()), or_none(p.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>().join(", ")), or_none(p.folder.clone().unwrap_or_default()),
+                names[n], or_none(p.about.clone()), or_none(p.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>().join(", ")), folder,
                 or_none(p.repo.as_ref().map(|r| r.name.clone()).unwrap_or_default()), or_none(inside(&p.id).iter().map(|c| format!("\"{}\"", c.title)).collect::<Vec<_>>().join(", ")),
                 p.colour, p.icon, when(p.archived, "\nIt is archived."),
             );

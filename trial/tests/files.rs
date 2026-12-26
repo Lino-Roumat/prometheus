@@ -197,3 +197,13 @@ async fn what_is_done_in_a_file_that_runs_is_kept_with_it() {
     s.t.call("remove_project_file", json!({ "id": s.project, "file": file })).await;
     assert_eq!(s.t.code("creation_keep", json!({ "id": id["id"], "changes": { "score": "9" } })).await, "not_found");
 }
+
+#[tokio::test]
+async fn one_long_project_line_can_be_read_to_its_end() {
+    let text = format!("{}End of file", "a".repeat(200_000));
+    let s = Shelf::new(&[("one.txt", &text)]).await;
+    let (_, first) = s.does("show_project_file", json!({ "name": "one.txt" })).await;
+    assert!(first.contains("[Read on with from_line 1, from_char "));
+    let (_, last) = s.does("show_project_file", json!({ "name": "one.txt", "from_line": 1, "from_char": 200001 })).await;
+    assert!(last.ends_with("End of file"));
+}
